@@ -534,7 +534,7 @@ public class ContainerManagerImpl extends CompositeService implements
           new InetSocketAddress(hostOverride, connectAddress.getPort()));
     }
     return NodeId.newInstance(
-        connectAddress.getAddress().getCanonicalHostName(),
+        connectAddress.getAddress().getHostAddress(),
         connectAddress.getPort());
   }
 
