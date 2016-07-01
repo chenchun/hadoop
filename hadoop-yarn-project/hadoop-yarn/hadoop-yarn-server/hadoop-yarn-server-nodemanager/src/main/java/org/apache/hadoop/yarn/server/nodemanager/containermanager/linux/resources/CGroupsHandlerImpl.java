@@ -34,6 +34,7 @@ import org.apache.hadoop.yarn.server.nodemanager.containermanager.linux.privileg
 import org.apache.hadoop.yarn.server.nodemanager.containermanager.linux.privileged.PrivilegedOperationExecutor;
 import org.apache.hadoop.yarn.util.Clock;
 import org.apache.hadoop.yarn.util.SystemClock;
+import org.apache.hadoop.yarn.webapp.Controller;
 
 import java.io.*;
 import java.nio.file.Files;
@@ -69,6 +70,7 @@ class CGroupsHandlerImpl implements CGroupsHandler {
   private final ReadWriteLock rwLock;
   private final PrivilegedOperationExecutor privilegedOperationExecutor;
   private final Clock clock;
+  private final boolean usingSystemd ;
 
   public CGroupsHandlerImpl(Configuration conf, PrivilegedOperationExecutor
       privilegedOperationExecutor) throws ResourceHandlerException {
@@ -88,6 +90,9 @@ class CGroupsHandlerImpl implements CGroupsHandler {
     this.controllerPaths = new HashMap<>();
     this.rwLock = new ReentrantReadWriteLock();
     this.privilegedOperationExecutor = privilegedOperationExecutor;
+    this.usingSystemd = conf.getBoolean(
+        YarnConfiguration.NM_LINUX_CONTAINER_CGROUPS_USING_SYSTEMD,
+        YarnConfiguration.DEFAULT_NM_LINUX_CONTAINER_CGROUPS_USING_SYSTEMD);
     this.clock = new SystemClock();
 
     init();
@@ -243,8 +248,13 @@ class CGroupsHandlerImpl implements CGroupsHandler {
         String hierarchy = cGroupPrefix;
         StringBuffer controllerPath = new StringBuffer()
             .append(cGroupMountPath).append('/').append(controller.getName());
+        String controllerName = controller.getName();
+        if (controller.equals(CGroupController.CPU) && usingSystemd) {
+          controllerName = "cpu,cpuacct";
+          LOG.info("using cpu,cpuacct to mount cpu cgroup");
+        }
         StringBuffer cGroupKV = new StringBuffer()
-            .append(controller.getName()).append('=').append(controllerPath);
+            .append(controllerName).append('=').append(controllerPath);
         PrivilegedOperation.OperationType opType = PrivilegedOperation
             .OperationType.MOUNT_CGROUPS;
         PrivilegedOperation op = new PrivilegedOperation(opType);
@@ -252,6 +262,7 @@ class CGroupsHandlerImpl implements CGroupsHandler {
         op.appendArgs(hierarchy, cGroupKV.toString());
         LOG.info("Mounting controller " + controller.getName() + " at " +
               controllerPath);
+        LOG.info("op:" + op.getOperationType() + ",args:" + op.getArguments());
         privilegedOperationExecutor.executePrivilegedOperation(op, false);
 
         //if privileged operation succeeds, update controller paths
