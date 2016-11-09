@@ -151,7 +151,6 @@ public class FSParentQueue extends FSQueue {
   public void updateDemand() {
     // Compute demand by iterating through apps in the queue
     // Limit demand to maxResources
-    Resource maxRes = scheduler.getAllocationConfiguration().getMaxResources(getName());
     showRealDemand = scheduler.getConf().getShowRealDemand();
     writeLock.lock();
     try {
@@ -167,16 +166,16 @@ public class FSParentQueue extends FSQueue {
         demand = Resources.add(demand, toAdd);
         if (demand.getMemorySize() < 0 || demand.getVirtualCores() < 0) {
           if (!showRealDemand) {
-                demand = maxRes;
+                demand = maxShare;
             } else {
               demand.setMemorySize(Integer.MAX_VALUE);
               demand.setVirtualCores(Integer.MAX_VALUE);
               break;
           }
         } else if(!showRealDemand){
-          demand = Resources.componentwiseMin(demand, maxRes);
+          demand = Resources.componentwiseMin(demand, maxShare);
         }
-        if (Resources.equals(demand, maxRes) && !showRealDemand){
+        if (Resources.equals(demand, maxShare) && !showRealDemand){
           break;
         }
       }
@@ -185,7 +184,7 @@ public class FSParentQueue extends FSQueue {
     }
     if (LOG.isDebugEnabled()) {
       LOG.debug("The updated demand for " + getName() + " is " + demand +
-          "; the max is " + maxRes);
+          "; the max is " + maxShare);
     }    
   }
   
