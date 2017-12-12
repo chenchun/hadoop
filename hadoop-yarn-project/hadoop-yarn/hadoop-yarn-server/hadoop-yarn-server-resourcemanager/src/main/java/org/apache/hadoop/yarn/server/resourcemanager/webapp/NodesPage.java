@@ -76,8 +76,10 @@ class NodesPage extends RmView {
               .th(".containers", "Containers")
               .th(".mem", "Mem Used")
               .th(".mem", "Mem Avail")
+              .th(".mem", "Phys Mem Used %")
               .th(".vcores", "VCores Used")
               .th(".vcores", "VCores Avail")
+              .th(".vcores", "Phys VCores Used %")
               .th(".nodeManagerVersion", "Version")._()._().tbody();
       NodeState stateFilter = null;
       if (type != null && !type.isEmpty()) {
@@ -146,8 +148,10 @@ class NodesPage extends RmView {
             ._(StringUtils.byteDesc(usedMemory * BYTES_IN_MB))._().td().br()
             .$title(String.valueOf(availableMemory))._()
             ._(StringUtils.byteDesc(availableMemory * BYTES_IN_MB))._()
+            .td(String.valueOf(info.getMemUtilization()))
             .td(String.valueOf(info.getUsedVirtualCores()))
             .td(String.valueOf(info.getAvailableVirtualCores()))
+            .td(String.valueOf(info.getVcoreUtilization()))
             .td(ni.getNodeManagerVersion())._();
       }
       tbody._()._();

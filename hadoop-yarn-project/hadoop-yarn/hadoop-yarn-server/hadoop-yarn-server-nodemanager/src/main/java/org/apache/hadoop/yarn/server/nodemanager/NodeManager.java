@@ -163,7 +163,7 @@ public class NodeManager extends CompositeService
   }
 
   protected NodeResourceMonitor createNodeResourceMonitor() {
-    return new NodeResourceMonitorImpl();
+    return new NodeResourceMonitorImpl(context);
   }
 
   protected ContainerManagerImpl createContainerManager(Context context,
@@ -188,8 +188,10 @@ public class NodeManager extends CompositeService
       NMContainerTokenSecretManager containerTokenSecretManager,
       NMTokenSecretManagerInNM nmTokenSecretManager,
       NMStateStoreService stateStore) {
-    return new NMContext(containerTokenSecretManager, nmTokenSecretManager,
+    NMContext nmContext =  new NMContext(containerTokenSecretManager, nmTokenSecretManager,
         dirsHandler, aclsManager, stateStore);
+    nmContext.setNodeManagerMetrics(metrics);
+    return nmContext;
   }
 
   protected void doSecureLogin() throws IOException {
@@ -465,6 +467,8 @@ public class NodeManager extends CompositeService
         logAggregationReportForApps;
     private NodeStatusUpdater nodeStatusUpdater;
 
+    private NodeManagerMetrics metrics = null;
+
     public NMContext(NMContainerTokenSecretManager containerTokenSecretManager,
         NMTokenSecretManagerInNM nmTokenSecretManager,
         LocalDirsHandlerService dirsHandler, ApplicationACLsManager aclsManager,
@@ -598,6 +602,20 @@ public class NodeManager extends CompositeService
 
     public void setNodeStatusUpdater(NodeStatusUpdater nodeStatusUpdater) {
       this.nodeStatusUpdater = nodeStatusUpdater;
+    }
+
+    /**
+     * Returns the {@link NodeManagerMetrics} instance of this node.
+     * This might return a null if the instance was not set to the context.
+     * @return node manager metrics.
+     */
+    @Override
+    public NodeManagerMetrics getNodeManagerMetrics() {
+        return metrics;
+    }
+
+    public void setNodeManagerMetrics(NodeManagerMetrics nmMetrics) {
+        this.metrics = nmMetrics;
     }
   }
 

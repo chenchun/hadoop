@@ -113,6 +113,19 @@ public interface RMNode {
   public ResourceUtilization getNodeUtilization();
 
   /**
+   * the physical resources in the node.
+   * @return the physical resources in the node.
+   */
+  Resource getPhysicalResource();
+
+  /**
+   * the physical resources in the node.
+   * added to ensure backward compatibility,See YARN-10089
+   */
+  void setPhysicalResource(Resource physicalResource);
+
+
+  /**
    * The rack name for this node manager.
    * @return the rack name.
    */

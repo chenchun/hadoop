@@ -345,7 +345,8 @@ public class ResourceTrackerService extends AbstractService implements
     int httpPort = request.getHttpPort();
     Resource capability = request.getResource();
     String nodeManagerVersion = request.getNMVersion();
-
+    Resource physicalResource = request.getPhysicalResource();
+    LOG.info(String.format("Nodemanager {} physicalResource is set to: {}" +nodeId.getHost(), physicalResource));
     RegisterNodeManagerResponse response = recordFactory
         .newRecordInstance(RegisterNodeManagerResponse.class);
 
@@ -414,7 +415,7 @@ public class ResourceTrackerService extends AbstractService implements
         .getCurrentKey());
 
     RMNode rmNode = new RMNodeImpl(nodeId, rmContext, host, cmPort, httpPort,
-        resolve(host), capability, nodeManagerVersion);
+        resolve(host), capability, nodeManagerVersion, physicalResource);
 
     RMNode oldNode = this.rmContext.getRMNodes().putIfAbsent(nodeId, rmNode);
     if (oldNode == null) {
@@ -449,6 +450,10 @@ public class ResourceTrackerService extends AbstractService implements
       } else {
         // Reset heartbeat ID since node just restarted.
         oldNode.resetLastNodeHeartBeatResponse();
+
+        if (physicalResource != null && !(physicalResource.equals(oldNode.getPhysicalResource()))) {
+          oldNode.setPhysicalResource(physicalResource);
+        }
 
         this.rmContext.getDispatcher().getEventHandler()
             .handle(new RMNodeReconnectEvent(nodeId, rmNode,

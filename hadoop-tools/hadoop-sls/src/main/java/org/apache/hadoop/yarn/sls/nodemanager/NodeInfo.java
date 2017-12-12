@@ -201,6 +201,17 @@ public class NodeInfo {
     @Override
     public void setUntrackedTimeStamp(long timeStamp) {
     }
+
+    @Override
+    public Resource getPhysicalResource() {
+      return null;
+    }
+
+    //set to track the PhysicalResource.
+    @Override
+    public void setPhysicalResource(Resource physicalResource) {
+
+    }
   }
 
   public static RMNode newNodeInfo(String rackName, String hostName,

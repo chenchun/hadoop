@@ -138,9 +138,13 @@ public class TestNMReconnect {
         rmNodeEvents.get(0).getType());
 
     rmNodeEvents.clear();
+    //set the physicalresource and reconnect,see YARN-10089
+    request1.setPhysicalResource(BuilderUtils.newResource(1024, 2));
     resourceTrackerService.registerNodeManager(request1);
     capability = BuilderUtils.newResource(1024, 2);
     request1.setResource(capability);
+    Assert.assertEquals(BuilderUtils.newResource(1024, 2),
+            context.getRMNodes().get(nodeId1).getPhysicalResource());
     Assert.assertEquals(RMNodeEventType.RECONNECTED,
         rmNodeEvents.get(0).getType());
   }
