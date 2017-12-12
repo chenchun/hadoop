@@ -39,7 +39,6 @@ import org.apache.hadoop.yarn.server.nodemanager.ContainerExecutor;
 import org.apache.hadoop.yarn.server.nodemanager.Context;
 import org.apache.hadoop.yarn.server.nodemanager.containermanager.container.Container;
 import org.apache.hadoop.yarn.server.nodemanager.containermanager.container.ContainerKillEvent;
-import org.apache.hadoop.yarn.server.nodemanager.metrics.NodeManagerMetrics;
 import org.apache.hadoop.yarn.server.nodemanager.util.NodeManagerHardwareUtils;
 import org.apache.hadoop.yarn.util.ResourceCalculatorProcessTree;
 import org.apache.hadoop.yarn.util.ResourceCalculatorPlugin;
@@ -564,18 +563,6 @@ public class ContainersMonitorImpl extends AbstractService implements
 
         // Save the aggregated utilization of the containers
         setContainersUtilization(trackedContainersUtilization);
-
-        // Publish the container utilization metrics to node manager
-        // metrics system.
-        NodeManagerMetrics nmMetrics = context.getNodeManagerMetrics();
-        if (nmMetrics != null) {
-          nmMetrics.setContainerUsedMemGB(
-              trackedContainersUtilization.getPhysicalMemory());
-          nmMetrics.setContainerUsedVMemGB(
-              trackedContainersUtilization.getVirtualMemory());
-          nmMetrics.setContainerCpuUtilization(
-              trackedContainersUtilization.getCPU());
-        }
 
         try {
           Thread.sleep(monitoringInterval);

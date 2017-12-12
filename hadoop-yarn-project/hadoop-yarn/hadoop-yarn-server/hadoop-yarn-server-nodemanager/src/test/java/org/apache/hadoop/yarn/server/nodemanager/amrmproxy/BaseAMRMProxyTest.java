@@ -66,7 +66,6 @@ import org.apache.hadoop.yarn.server.nodemanager.NodeResourceMonitor;
 import org.apache.hadoop.yarn.server.nodemanager.NodeStatusUpdater;
 import org.apache.hadoop.yarn.server.nodemanager.containermanager.application.Application;
 import org.apache.hadoop.yarn.server.nodemanager.containermanager.container.Container;
-import org.apache.hadoop.yarn.server.nodemanager.metrics.NodeManagerMetrics;
 import org.apache.hadoop.yarn.server.nodemanager.recovery.NMStateStoreService;
 import org.apache.hadoop.yarn.server.nodemanager.security.NMContainerTokenSecretManager;
 import org.apache.hadoop.yarn.server.nodemanager.security.NMTokenSecretManagerInNM;
@@ -682,11 +681,6 @@ public abstract class BaseAMRMProxyTest {
 
     @Override
     public NodeStatusUpdater getNodeStatusUpdater() {
-      return null;
-    }
-
-    @Override
-    public NodeManagerMetrics getNodeManagerMetrics() {
       return null;
     }
   }

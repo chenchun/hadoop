@@ -20,7 +20,12 @@ package org.apache.hadoop.yarn.server.nodemanager.metrics;
 import org.apache.hadoop.metrics2.MetricsSystem;
 import org.apache.hadoop.metrics2.annotation.Metric;
 import org.apache.hadoop.metrics2.annotation.Metrics;
-import org.apache.hadoop.metrics2.lib.*;
+import org.apache.hadoop.metrics2.lib.DefaultMetricsSystem;
+import org.apache.hadoop.metrics2.lib.MutableCounterInt;
+import org.apache.hadoop.metrics2.lib.MutableCounterLong;
+import org.apache.hadoop.metrics2.lib.MutableGaugeInt;
+import org.apache.hadoop.metrics2.lib.MutableGaugeLong;
+import org.apache.hadoop.metrics2.lib.MutableRate;
 import org.apache.hadoop.metrics2.source.JvmMetrics;
 import org.apache.hadoop.yarn.api.records.Resource;
 
@@ -72,19 +77,6 @@ public class NodeManagerMetrics {
   MutableCounterInt containerLocalizeFailed;
   @Metric
   MutableCounterInt containerKilledDuringLocalization;
-
-  @Metric("Current used physical memory by all containers in GB")
-  MutableGaugeInt containerUsedMemGB;
-  @Metric("Current used virtual memory by all containers in GB")
-  MutableGaugeInt containerUsedVMemGB;
-  @Metric("Aggregated CPU utilization of all containers")
-  MutableGaugeFloat containerCpuUtilization;
-  @Metric("Current used memory by this node in GB")
-  MutableGaugeInt nodeUsedMemGB;
-  @Metric("Current used virtual memory by this node in GB")
-  MutableGaugeInt nodeUsedVMemGB;
-  @Metric("Current CPU utilization")
-  MutableGaugeFloat nodeCpuUtilization;
 
   private JvmMetrics jvmMetrics = null;
 
@@ -288,53 +280,5 @@ public class NodeManagerMetrics {
 
   public void localizationComplete(long downloadMillis) {
     localizationDurationMillis.add(downloadMillis);
-  }
-
-  public void setContainerUsedMemGB(long usedMem) {
-    this.containerUsedMemGB.set((int)Math.floor(usedMem/1024d));
-  }
-
-  public int getContainerUsedMemGB() {
-    return this.containerUsedMemGB.value();
-  }
-
-  public void setContainerUsedVMemGB(long usedVMem) {
-    this.containerUsedVMemGB.set((int)Math.floor(usedVMem/1024d));
-  }
-
-  public int getContainerUsedVMemGB() {
-    return this.containerUsedVMemGB.value();
-  }
-
-  public void setContainerCpuUtilization(float cpuUtilization) {
-    this.containerCpuUtilization.set(cpuUtilization);
-  }
-
-  public float getContainerCpuUtilization() {
-    return this.containerCpuUtilization.value();
-  }
-
-  public void setNodeUsedMemGB(long totalUsedMemGB) {
-    this.nodeUsedMemGB.set((int)Math.floor(totalUsedMemGB/1024d));
-  }
-
-  public int getNodeUsedMemGB() {
-    return nodeUsedMemGB.value();
-  }
-
-  public void setNodeUsedVMemGB(long totalUsedVMemGB) {
-    this.nodeUsedVMemGB.set((int)Math.floor(totalUsedVMemGB/1024d));
-  }
-
-  public int getNodeUsedVMemGB() {
-    return nodeUsedVMemGB.value();
-  }
-
-  public float getNodeCpuUtilization() {
-    return nodeCpuUtilization.value();
-  }
-
-  public void setNodeCpuUtilization(float cpuUtilization) {
-    this.nodeCpuUtilization.set(cpuUtilization);
   }
 }
