@@ -365,6 +365,11 @@ public class ContainerManagerImpl extends CompositeService implements
                 "Due to invalid StateStore info container was killed"
                     + " during recovery"));
       }
+      if (rcs.getStatus() != RecoveredContainerStatus.COMPLETED
+              && rcs.getCapability() != null) {
+        metrics.launchedContainer();
+        metrics.allocateContainer(rcs.getCapability());
+      }
     } else {
       if (rcs.getStatus() != RecoveredContainerStatus.COMPLETED) {
         LOG.warn(containerId + " has no corresponding application!");
