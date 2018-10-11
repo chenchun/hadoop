@@ -801,5 +801,14 @@ public class CommonConfigurationKeysPublic {
   public static final String HADOOP_DATAMAP_ENV_OPTIONS_PREFIX = "fs.datamap.env.prefix";
 
   public static final String HADOOP_DATAMAP_ENV_OPTIONS_PREFIX_DEFAULT = "datamap_";
+
+  /** Configuration option for the shutdown hook manager shutdown time:
+   *  {@value}. */
+  public static final String SERVICE_SHUTDOWN_TIMEOUT =
+      "hadoop.service.shutdown.timeout";
+
+  /** Default shutdown hook timeout: {@value} seconds. */
+  public static final long SERVICE_SHUTDOWN_TIMEOUT_DEFAULT = 30;
+
 }
 
