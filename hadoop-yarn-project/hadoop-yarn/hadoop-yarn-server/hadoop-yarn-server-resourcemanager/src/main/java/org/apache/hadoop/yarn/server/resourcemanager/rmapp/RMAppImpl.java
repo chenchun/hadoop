@@ -1369,6 +1369,7 @@ public class RMAppImpl implements RMApp, Recoverable {
       if (app.finishTime == 0 ) {
         app.finishTime = app.systemClock.getTime();
       }
+      app.ranNodes.clear();
       // Recovered apps that are completed were not added to scheduler, so no
       // need to remove them from scheduler.
       if (app.recoveredFinalState == null) {
@@ -1383,6 +1384,7 @@ public class RMAppImpl implements RMApp, Recoverable {
           .applicationFinished(app, finalState);
       app.rmContext.getSystemMetricsPublisher()
           .appFinished(app, finalState, app.finishTime);
+      app.clearUnusedFields();
     };
   }
 
@@ -1396,6 +1398,14 @@ public class RMAppImpl implements RMApp, Recoverable {
       }
     }
     return completedAttempts;
+  }
+
+  /**
+   * Clear Unused fields to free memory.
+   */
+  private void clearUnusedFields() {
+    this.submissionContext.setAMContainerSpec(null);
+    this.submissionContext.setLogAggregationContext(null);
   }
 
   private static final class AttemptFailedTransition implements
