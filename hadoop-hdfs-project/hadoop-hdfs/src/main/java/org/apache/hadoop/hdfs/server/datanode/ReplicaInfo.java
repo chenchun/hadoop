@@ -47,21 +47,21 @@ abstract public class ReplicaInfo extends Block
 
   /** volume where the replica belongs */
   private FsVolumeSpi volume;
-  
+
   /** directory where block & meta files belong */
-  
+
   /**
    * Base directory containing numerically-identified sub directories and
    * possibly blocks.
    */
   private File baseDir;
-  
+
   /**
    * Whether or not this replica's parent directory includes subdirs, in which
    * case we can generate them based on the replica's block ID
    */
   private boolean hasSubdirs;
-  
+
   private static final Map<String, File> internedBaseDirs = new HashMap<String, File>();
 
   /**
@@ -71,10 +71,10 @@ abstract public class ReplicaInfo extends Block
    * @param dir directory path where block and meta files are located
    */
   ReplicaInfo(Block block, FsVolumeSpi vol, File dir) {
-    this(block.getBlockId(), block.getNumBytes(), 
+    this(block.getBlockId(), block.getNumBytes(),
         block.getGenerationStamp(), vol, dir);
   }
-  
+
   /**
    * Constructor
    * @param blockId block id
@@ -97,7 +97,7 @@ abstract public class ReplicaInfo extends Block
   ReplicaInfo(ReplicaInfo from) {
     this(from, from.getVolume(), from.getDir());
   }
-  
+
   /**
    * Get the full path of this replica's data file
    * @return the full path of this replica's data file
@@ -105,7 +105,7 @@ abstract public class ReplicaInfo extends Block
   public File getBlockFile() {
     return new File(getDir(), getBlockName());
   }
-  
+
   /**
    * Get the full path of this replica's meta file
    * @return the full path of this replica's meta file
@@ -114,7 +114,7 @@ abstract public class ReplicaInfo extends Block
     return new File(getDir(),
         DatanodeUtil.getMetaName(getBlockName(), getGenerationStamp()));
   }
-  
+
   /**
    * Get the volume where this replica is located on disk
    * @return the volume where this replica is located on disk
@@ -122,7 +122,7 @@ abstract public class ReplicaInfo extends Block
   public FsVolumeSpi getVolume() {
     return volume;
   }
-  
+
   /**
    * Set the volume where this replica is located on disk
    */
@@ -137,7 +137,7 @@ abstract public class ReplicaInfo extends Block
   public String getStorageUuid() {
     return volume.getStorageID();
   }
-  
+
   /**
    * Return the parent directory path where this replica is located
    * @return the parent directory path where this replica is located
@@ -161,9 +161,9 @@ abstract public class ReplicaInfo extends Block
       return;
     }
 
-    ReplicaDirInfo dirInfo = parseBaseDir(dir);
+    ReplicaDirInfo dirInfo = parseBaseDir(dir, getBlockId());
     this.hasSubdirs = dirInfo.hasSubidrs;
-    
+
     synchronized (internedBaseDirs) {
       if (!internedBaseDirs.containsKey(dirInfo.baseDirPath)) {
         // Create a new String path of this file and make a brand new File object
@@ -185,18 +185,24 @@ abstract public class ReplicaInfo extends Block
       this.hasSubidrs = hasSubidrs;
     }
   }
-  
+
   @VisibleForTesting
-  public static ReplicaDirInfo parseBaseDir(File dir) {
-    
+  public static ReplicaDirInfo parseBaseDir(File dir, long blockId) {
     File currentDir = dir;
     boolean hasSubdirs = false;
     while (currentDir.getName().startsWith(DataStorage.BLOCK_SUBDIR_PREFIX)) {
       hasSubdirs = true;
       currentDir = currentDir.getParentFile();
     }
-    
-    return new ReplicaDirInfo(currentDir.getAbsolutePath(), hasSubdirs);
+
+    if (hasSubdirs) {
+      // set baseDir to currentDir if it matches id(idToBlockDir).
+      File idToBlockDir = DatanodeUtil.idToBlockDir(currentDir, blockId);
+      if (idToBlockDir.equals(dir)) {
+        return new ReplicaDirInfo(currentDir.getAbsolutePath(), true);
+      }
+    }
+    return new ReplicaDirInfo(dir.getAbsolutePath(), false);
   }
 
   /**
