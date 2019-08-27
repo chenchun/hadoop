@@ -38,7 +38,6 @@ HDFS High Availability
         * [Securing access to ZooKeeper](#Securing_access_to_ZooKeeper)
         * [Verifying automatic failover](#Verifying_automatic_failover)
     * [Automatic Failover FAQ](#Automatic_Failover_FAQ)
-    * [BookKeeper as a Shared storage (EXPERIMENTAL)](#BookKeeper_as_a_Shared_storage_EXPERIMENTAL)
 
 Purpose
 -------
