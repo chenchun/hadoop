@@ -759,6 +759,19 @@ message ListOpenFilesResponseProto {
   required bool hasMore = 2;
 }
 
+message RefreshProtectionRequestProto { // no parameters
+}
+
+message RefreshProtectionResponseProto { // void response
+}
+
+message GetProtectionRequestProto { // no parameters
+}
+
+message GetProtectionResponseProto {
+  required string value = 1;
+}
+
 service ClientNamenodeProtocol {
   rpc getBlockLocations(GetBlockLocationsRequestProto)
       returns(GetBlockLocationsResponseProto);
@@ -913,4 +926,8 @@ service ClientNamenodeProtocol {
       returns(GetQuotaUsageResponseProto);
   rpc listOpenFiles(ListOpenFilesRequestProto)
       returns(ListOpenFilesResponseProto);
+  rpc refreshProtection(RefreshProtectionRequestProto)
+      returns(RefreshProtectionResponseProto);
+  rpc getProtection(GetProtectionRequestProto)
+      returns(GetProtectionResponseProto);
 }

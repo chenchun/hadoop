@@ -258,18 +258,18 @@ public class DistributedFileSystem extends FileSystem
    * of blocks is normally constructed via a series of calls to
    * {@link DistributedFileSystem#getFileBlockLocations(Path, long, long)} to
    * get the blocks for ranges of a file.
-   * 
+   *
    * The returned array of {@link BlockStorageLocation} augments
    * {@link BlockLocation} with a {@link VolumeId} per block replica. The
    * VolumeId specifies the volume on the datanode on which the replica resides.
    * The VolumeId associated with a replica may be null because volume
    * information can be unavailable if the corresponding datanode is down or
    * if the requested block is not found.
-   * 
+   *
    * This API is unstable, and datanode-side support is disabled by default. It
    * can be enabled by setting "dfs.datanode.hdfs-blocks-metadata.enabled" to
    * true.
-   * 
+   *
    * @param blocks
    *          List of target BlockLocations to query volume location information
    * @return volumeBlockLocations Augmented array of
@@ -279,7 +279,7 @@ public class DistributedFileSystem extends FileSystem
   @InterfaceStability.Unstable
   @Deprecated
   public BlockStorageLocation[] getFileBlockStorageLocations(
-      List<BlockLocation> blocks) throws IOException, 
+      List<BlockLocation> blocks) throws IOException,
       UnsupportedOperationException, InvalidBlockTokenException {
     return dfs.getBlockStorageLocations(blocks);
   }
@@ -1202,8 +1202,8 @@ public class DistributedFileSystem extends FileSystem
   @VisibleForTesting
   public DFSClient getClient() {
     return dfs;
-  }        
-  
+  }
+
   /** @deprecated Use {@link org.apache.hadoop.fs.FsStatus} instead */
   @InterfaceAudience.Private
   @Deprecated
@@ -1220,7 +1220,7 @@ public class DistributedFileSystem extends FileSystem
       return super.getUsed();
     }
   }
-  
+
   @Override
   public FsStatus getStatus(Path p) throws IOException {
     statistics.incrementReadOps(1);
@@ -1229,17 +1229,17 @@ public class DistributedFileSystem extends FileSystem
   }
 
   /** Return the disk usage of the filesystem, including total capacity,
-   * used space, and remaining space 
-   * @deprecated Use {@link org.apache.hadoop.fs.FileSystem#getStatus()} 
+   * used space, and remaining space
+   * @deprecated Use {@link org.apache.hadoop.fs.FileSystem#getStatus()}
    * instead */
    @Deprecated
   public DiskStatus getDiskStatus() throws IOException {
     return new DiskStatus(dfs.getDiskStatus());
   }
-  
+
   /** Return the total raw capacity of the filesystem, disregarding
    * replication.
-   * @deprecated Use {@link org.apache.hadoop.fs.FileSystem#getStatus()} 
+   * @deprecated Use {@link org.apache.hadoop.fs.FileSystem#getStatus()}
    * instead */
    @Deprecated
   public long getRawCapacity() throws IOException{
@@ -1248,13 +1248,13 @@ public class DistributedFileSystem extends FileSystem
 
   /** Return the total raw used space in the filesystem, disregarding
    * replication.
-   * @deprecated Use {@link org.apache.hadoop.fs.FileSystem#getStatus()} 
+   * @deprecated Use {@link org.apache.hadoop.fs.FileSystem#getStatus()}
    * instead */
    @Deprecated
   public long getRawUsed() throws IOException{
     return dfs.getDiskStatus().getUsed();
   }
-   
+
   /**
    * Returns count of blocks with no good replicas left. Normally should be
    * zero.
@@ -1361,13 +1361,13 @@ public class DistributedFileSystem extends FileSystem
 
   /**
    * Save namespace image.
-   * 
+   *
    * @see org.apache.hadoop.hdfs.protocol.ClientProtocol#saveNamespace()
    */
   public void saveNamespace() throws IOException {
     dfs.saveNamespace();
   }
-  
+
   /**
    * Rolls the edit log on the active NameNode.
    * Requires super-user privileges.
@@ -2602,6 +2602,20 @@ public class DistributedFileSystem extends FileSystem
       DFSClient.LOG.warn("Cannot get all encrypted trash roots", e);
     }
     return ret;
+  }
+
+  /**
+   * Refreshes the protection configurations.
+   */
+  public void refreshProtection() throws IOException {
+    dfs.refreshProtection();
+  }
+
+  /**
+   * Gets the protection configurations.
+   */
+  public String getProtection() throws IOException {
+    return dfs.getProtection();
   }
 
   @Override

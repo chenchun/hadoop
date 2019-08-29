@@ -851,7 +851,7 @@ public interface ClientProtocol {
    * <p>
    * Saves current namespace into storage directories and reset edits log.
    * Requires superuser privilege and safe mode.
-   * 
+   *
    * @throws AccessControlException if the superuser privilege is violated.
    * @throws IOException if image creation failed.
    */
@@ -1526,4 +1526,19 @@ public interface ClientProtocol {
    */
   @Idempotent
   BatchedEntries<OpenFileEntry> listOpenFiles(long prevId) throws IOException;
+
+  /**
+   * Tells the namenode to reread the protection related configurations.
+   * @throws IOException
+   */
+  @Idempotent
+  public void refreshProtection() throws IOException;
+
+  /**
+   * Gets the protection related configurations from namenode.
+   * @return current protection configuration as a String.
+   * @throws IOException
+   */
+  @Idempotent
+  public String getProtection() throws IOException;
 }

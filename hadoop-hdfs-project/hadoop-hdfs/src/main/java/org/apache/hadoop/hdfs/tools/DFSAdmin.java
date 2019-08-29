@@ -105,7 +105,7 @@ public class DFSAdmin extends FsShell {
   static {
     HdfsConfiguration.init();
   }
-  
+
   private static final Log LOG = LogFactory.getLog(DFSAdmin.class);
 
   /**
@@ -129,7 +129,7 @@ public class DFSAdmin extends FsShell {
       run(pathData.path);
     }
   }
-  
+
   /** A class that supports command clearQuota */
   private static class ClearQuotaCommand extends DFSAdminCommand {
     private static final String NAME = "clrQuota";
@@ -140,7 +140,7 @@ public class DFSAdmin extends FsShell {
     "\t\t1. the directory does not exist or is a file, or\n" +
     "\t\t2. user is not an administrator.\n" +
     "\t\tIt does not fault if the directory has no quota.";
-    
+
     /** Constructor */
     ClearQuotaCommand(String[] args, int pos, Configuration conf) {
       super(conf);
@@ -148,14 +148,14 @@ public class DFSAdmin extends FsShell {
       List<String> parameters = c.parse(args, pos);
       this.args = parameters.toArray(new String[parameters.size()]);
     }
-    
+
     /** Check if a command is the clrQuota command
-     * 
+     *
      * @param cmd A string representation of a command starting with "-"
      * @return true if this is a clrQuota command; false otherwise
      */
     public static boolean matches(String cmd) {
-      return ("-"+NAME).equals(cmd); 
+      return ("-"+NAME).equals(cmd);
     }
 
     @Override
@@ -168,7 +168,7 @@ public class DFSAdmin extends FsShell {
       dfs.setQuota(path, HdfsConstants.QUOTA_RESET, HdfsConstants.QUOTA_DONT_SET);
     }
   }
-  
+
   /** A class that supports command setQuota */
   private static class SetQuotaCommand extends DFSAdminCommand {
     private static final String NAME = "setQuota";
@@ -195,14 +195,14 @@ public class DFSAdmin extends FsShell {
       this.quota = Long.parseLong(parameters.remove(0));
       this.args = parameters.toArray(new String[parameters.size()]);
     }
-    
+
     /** Check if a command is the setQuota command
-     * 
+     *
      * @param cmd A string representation of a command starting with "-"
      * @return true if this is a count command; false otherwise
      */
     public static boolean matches(String cmd) {
-      return ("-"+NAME).equals(cmd); 
+      return ("-"+NAME).equals(cmd);
     }
 
     @Override
@@ -215,7 +215,7 @@ public class DFSAdmin extends FsShell {
       dfs.setQuota(path, quota, HdfsConstants.QUOTA_DONT_SET);
     }
   }
-  
+
   /** A class that supports command clearSpaceQuota */
   private static class ClearSpaceQuotaCommand extends DFSAdminCommand {
     private static final String NAME = "clrSpaceQuota";
@@ -250,14 +250,14 @@ public class DFSAdmin extends FsShell {
       }
       this.args = parameters.toArray(new String[parameters.size()]);
     }
-    
+
     /** Check if a command is the clrQuota command
-     * 
+     *
      * @param cmd A string representation of a command starting with "-"
      * @return true if this is a clrQuota command; false otherwise
      */
     public static boolean matches(String cmd) {
-      return ("-"+NAME).equals(cmd); 
+      return ("-"+NAME).equals(cmd);
     }
 
     @Override
@@ -274,7 +274,7 @@ public class DFSAdmin extends FsShell {
       }
     }
   }
-  
+
   /** A class that supports command setQuota */
   private static class SetSpaceQuotaCommand extends DFSAdminCommand {
     private static final String NAME = "setSpaceQuota";
@@ -301,7 +301,7 @@ public class DFSAdmin extends FsShell {
 
     private long quota; // the quota to be set
     private StorageType type;
-    
+
     /** Constructor */
     SetSpaceQuotaCommand(String[] args, int pos, Configuration conf) {
       super(conf);
@@ -327,14 +327,14 @@ public class DFSAdmin extends FsShell {
       }
       this.args = parameters.toArray(new String[parameters.size()]);
     }
-    
+
     /** Check if a command is the setQuota command
-     * 
+     *
      * @param cmd A string representation of a command starting with "-"
      * @return true if this is a count command; false otherwise
      */
     public static boolean matches(String cmd) {
-      return ("-"+NAME).equals(cmd); 
+      return ("-"+NAME).equals(cmd);
     }
 
     @Override
@@ -361,12 +361,12 @@ public class DFSAdmin extends FsShell {
         + "  finalize: finalize the current rolling upgrade.";
 
     /** Check if a command is the rollingUpgrade command
-     * 
+     *
      * @param cmd A string representation of a command starting with "-"
      * @return true if this is a clrQuota command; false otherwise
      */
     static boolean matches(String cmd) {
-      return ("-"+NAME).equals(cmd); 
+      return ("-"+NAME).equals(cmd);
     }
 
     private static void printMessage(RollingUpgradeInfo info,
@@ -454,6 +454,8 @@ public class DFSAdmin extends FsShell {
     "\t[-metasave filename]\n" +
     "\t[-triggerBlockReport [-incremental] <datanode_host:ipc_port>]\n" +
     "\t[-listOpenFiles]\n" +
+    "\t[-refreshProtection]\n" +
+    "\t[-printProtection]\n" +
     "\t[-help [cmd]]\n";
 
   /**
@@ -469,16 +471,16 @@ public class DFSAdmin extends FsShell {
   public DFSAdmin(Configuration conf) {
     super(conf);
   }
-  
+
   protected DistributedFileSystem getDFS() throws IOException {
     FileSystem fs = getFS();
     if (!(fs instanceof DistributedFileSystem)) {
-      throw new IllegalArgumentException("FileSystem " + fs.getUri() + 
+      throw new IllegalArgumentException("FileSystem " + fs.getUri() +
       " is not an HDFS file system");
     }
     return (DistributedFileSystem)fs;
   }
-  
+
   /**
    * Gives a report on how the FileSystem is doing.
    * @exception IOException if the filesystem does not exist.
@@ -515,17 +517,17 @@ public class DFSAdmin extends FsShell {
                        + " (" + StringUtils.byteDesc(used) + ")");
     System.out.println("DFS Used%: "
         + StringUtils.formatPercent(used/(double)presentCapacity, 2));
-    
-    /* These counts are not always upto date. They are updated after  
-     * iteration of an internal list. Should be updated in a few seconds to 
-     * minutes. Use "-metaSave" to list of all such blocks and accurate 
+
+    /* These counts are not always upto date. They are updated after
+     * iteration of an internal list. Should be updated in a few seconds to
+     * minutes. Use "-metaSave" to list of all such blocks and accurate
      * counts.
      */
-    System.out.println("Under replicated blocks: " + 
+    System.out.println("Under replicated blocks: " +
                        dfs.getUnderReplicatedBlocksCount());
-    System.out.println("Blocks with corrupt replicas: " + 
+    System.out.println("Blocks with corrupt replicas: " +
                        dfs.getCorruptBlocksCount());
-    System.out.println("Missing blocks: " + 
+    System.out.println("Missing blocks: " +
                        dfs.getMissingBlocksCount());
     System.out.println("Missing blocks (with replication factor 1): " +
                       dfs.getMissingReplOneBlocksCount());
@@ -535,7 +537,7 @@ public class DFSAdmin extends FsShell {
     System.out.println();
 
     System.out.println("-------------------------------------------------");
-    
+
     // Parse arguments for filtering the node list
     List<String> args = Arrays.asList(argv);
     // Truncate already handled arguments before parsing report()-specific ones
@@ -724,7 +726,7 @@ public class DFSAdmin extends FsShell {
     }
     System.out.println("Allowing snaphot on " + argv[1] + " succeeded");
   }
-  
+
   /**
    * Disallow snapshot on a directory.
    * Usage: hdfs dfsadmin -disallowSnapshot snapshotDir
@@ -741,11 +743,11 @@ public class DFSAdmin extends FsShell {
     }
     System.out.println("Disallowing snaphot on " + argv[1] + " succeeded");
   }
-  
+
   /**
    * Command to ask the namenode to save the namespace.
    * Usage: hdfs dfsadmin -saveNamespace
-   * @exception IOException 
+   * @exception IOException
    * @see org.apache.hadoop.hdfs.protocol.ClientProtocol#saveNamespace()
    */
   public int saveNamespace() throws IOException {
@@ -770,7 +772,7 @@ public class DFSAdmin extends FsShell {
       System.out.println("Save namespace successful");
     }
     exitCode = 0;
-   
+
     return exitCode;
   }
 
@@ -781,11 +783,11 @@ public class DFSAdmin extends FsShell {
     System.out.println("New segment starts at txid " + txid);
     return 0;
   }
-  
+
   /**
    * Command to enable/disable/check restoring of failed storage replicas in the namenode.
    * Usage: hdfs dfsadmin -restoreFailedStorage true|false|check
-   * @exception IOException 
+   * @exception IOException
    * @see org.apache.hadoop.hdfs.protocol.ClientProtocol#restoreFailedStorage(String arg)
    */
   public int restoreFailedStorage(String arg) throws IOException {
@@ -794,7 +796,7 @@ public class DFSAdmin extends FsShell {
       System.err.println("restoreFailedStorage valid args are true|false|check");
       return exitCode;
     }
-    
+
     DistributedFileSystem dfs = getDFS();
     Configuration dfsConf = dfs.getConf();
     URI dfsUri = dfs.getUri();
@@ -820,10 +822,10 @@ public class DFSAdmin extends FsShell {
   }
 
   /**
-   * Command to ask the namenode to reread the hosts and excluded hosts 
+   * Command to ask the namenode to reread the hosts and excluded hosts
    * file.
    * Usage: hdfs dfsadmin -refreshNodes
-   * @exception IOException 
+   * @exception IOException
    */
   public int refreshNodes() throws IOException {
     int exitCode = -1;
@@ -848,7 +850,7 @@ public class DFSAdmin extends FsShell {
       System.out.println("Refresh nodes successful");
     }
     exitCode = 0;
-   
+
     return exitCode;
   }
 
@@ -897,7 +899,7 @@ public class DFSAdmin extends FsShell {
    * Usage: hdfs dfsadmin -setBalancerBandwidth bandwidth
    * @param argv List of of command line parameters.
    * @param idx The index of the command that is being processed.
-   * @exception IOException 
+   * @exception IOException
    */
   public int setBalancerBandwidth(String[] argv, int idx) throws IOException {
     long bandwidth;
@@ -969,7 +971,7 @@ public class DFSAdmin extends FsShell {
   /**
    * Download the most recent fsimage from the name node, and save it to a local
    * file in the given directory.
-   * 
+   *
    * @param argv
    *          List of of command line parameters.
    * @param idx
@@ -1024,10 +1026,10 @@ public class DFSAdmin extends FsShell {
 
     String rollEdits = "-rollEdits:\t" +
     "Rolls the edit log.\n";
-    
+
     String restoreFailedStorage = "-restoreFailedStorage:\t" +
     "Set/Unset/Check flag to attempt restore of failed storage replicas if they become available.\n";
-    
+
     String refreshNodes = "-refreshNodes: \tUpdates the namenode with the " +
       "set of datanodes allowed to connect to the namenode.\n\n" +
       "\t\tNamenode re-reads datanode hostnames from the file defined by \n" +
@@ -1036,14 +1038,14 @@ public class DFSAdmin extends FsShell {
       "\t\tthe cluster. If there are entries in dfs.hosts, only the hosts \n" +
       "\t\tin it are allowed to register with the namenode.\n\n" +
       "\t\tEntries in dfs.hosts.exclude are datanodes that need to be \n" +
-      "\t\tdecommissioned. Datanodes complete decommissioning when \n" + 
+      "\t\tdecommissioned. Datanodes complete decommissioning when \n" +
       "\t\tall the replicas from them are replicated to other datanodes.\n" +
       "\t\tDecommissioned nodes are not automatically shutdown and \n" +
       "\t\tare not chosen for writing new replicas.\n";
 
     String finalizeUpgrade = "-finalizeUpgrade: Finalize upgrade of HDFS.\n" +
       "\t\tDatanodes delete their previous version working directories,\n" +
-      "\t\tfollowed by Namenode doing the same.\n" + 
+      "\t\tfollowed by Namenode doing the same.\n" +
       "\t\tThis completes the upgrade process.\n";
 
     String metaSave = "-metasave <filename>: \tSave Namenode's primary data structures\n" +
@@ -1057,11 +1059,11 @@ public class DFSAdmin extends FsShell {
 
     String refreshServiceAcl = "-refreshServiceAcl: Reload the service-level authorization policy file\n" +
       "\t\tNamenode will reload the authorization policy file.\n";
-    
-    String refreshUserToGroupsMappings = 
+
+    String refreshUserToGroupsMappings =
       "-refreshUserToGroupsMappings: Refresh user-to-groups mappings\n";
-    
-    String refreshSuperUserGroupsConfiguration = 
+
+    String refreshSuperUserGroupsConfiguration =
       "-refreshSuperUserGroupsConfiguration: Refresh superuser proxy groups mappings\n";
 
     String refreshCallQueue = "-refreshCallQueue: Reload the call queue from config\n";
@@ -1078,12 +1080,12 @@ public class DFSAdmin extends FsShell {
 
     String printTopology = "-printTopology: Print a tree of the racks and their\n" +
                            "\t\tnodes as reported by the Namenode\n";
-    
+
     String refreshNamenodes = "-refreshNamenodes: Takes a datanodehost:port as argument,\n"+
                               "\t\tFor the given datanode, reloads the configuration files,\n" +
                               "\t\tstops serving the removed block-pools\n"+
                               "\t\tand starts serving new block-pools\n";
-    
+
     String deleteBlockPool = "-deleteBlockPool: Arguments are datanodehost:port, blockpool id\n"+
                              "\t\t and an optional argument \"force\". If force is passed,\n"+
                              "\t\t block pool directory for the given blockpool id on the given\n"+
@@ -1110,10 +1112,10 @@ public class DFSAdmin extends FsShell {
     String fetchImage = "-fetchImage <local directory>:\n" +
       "\tDownloads the most recent fsimage from the Name Node and saves it in" +
       "\tthe specified local directory.\n";
-    
+
     String allowSnapshot = "-allowSnapshot <snapshotDir>:\n" +
         "\tAllow snapshots to be taken on a directory.\n";
-    
+
     String disallowSnapshot = "-disallowSnapshot <snapshotDir>:\n" +
         "\tDo not allow snapshots to be taken on a directory any more.\n";
 
@@ -1254,11 +1256,11 @@ public class DFSAdmin extends FsShell {
   /**
    * Command to ask the namenode to finalize previously performed upgrade.
    * Usage: hdfs dfsadmin -finalizeUpgrade
-   * @exception IOException 
+   * @exception IOException
    */
   public int finalizeUpgrade() throws IOException {
     DistributedFileSystem dfs = getDFS();
-    
+
     Configuration dfsConf = dfs.getConf();
     URI dfsUri = dfs.getUri();
     boolean isHaAndLogicalUri = HAUtilClient.isLogicalUri(dfsConf, dfsUri);
@@ -1284,7 +1286,7 @@ public class DFSAdmin extends FsShell {
       dfs.finalizeUpgrade();
       System.out.println("Finalize upgrade successful");
     }
-    
+
     return 0;
   }
 
@@ -1325,7 +1327,7 @@ public class DFSAdmin extends FsShell {
    * Display each rack and the nodes assigned to that rack, as determined
    * by the NameNode, in a hierarchical manner.  The nodes and racks are
    * sorted alphabetically.
-   * 
+   *
    * @throws IOException If an error while getting datanode report
    */
   public int printTopology() throws IOException {
@@ -1337,18 +1339,18 @@ public class DFSAdmin extends FsShell {
       for(DatanodeInfo dni : report) {
         String location = dni.getNetworkLocation();
         String name = dni.getName();
-        
+
         if(!tree.containsKey(location)) {
           tree.put(location, new TreeSet<String>());
         }
-        
+
         tree.get(location).add(name);
       }
-      
+
       // Sort the racks (and nodes) alphabetically, display in order
       ArrayList<String> racks = new ArrayList<String>(tree.keySet());
       Collections.sort(racks);
-      
+
       for(String r : racks) {
         System.out.println("Rack: " + r);
         TreeSet<String> nodes = tree.get(r);
@@ -1365,8 +1367,8 @@ public class DFSAdmin extends FsShell {
       }
     return 0;
   }
-  
-  private static UserGroupInformation getUGI() 
+
+  private static UserGroupInformation getUGI()
   throws IOException {
     return UserGroupInformation.getCurrentUser();
   }
@@ -1381,9 +1383,9 @@ public class DFSAdmin extends FsShell {
     Configuration conf = getConf();
 
     // for security authorization
-    // server principal for this call   
+    // server principal for this call
     // should be NN's one.
-    conf.set(CommonConfigurationKeys.HADOOP_SECURITY_SERVICE_USER_NAME_KEY, 
+    conf.set(CommonConfigurationKeys.HADOOP_SECURITY_SERVICE_USER_NAME_KEY,
         conf.get(DFSConfigKeys.DFS_NAMENODE_KERBEROS_PRINCIPAL_KEY, ""));
 
     DistributedFileSystem dfs = getDFS();
@@ -1410,10 +1412,10 @@ public class DFSAdmin extends FsShell {
       refreshProtocol.refreshServiceAcl();
       System.out.println("Refresh service acl successful");
     }
-    
+
     return 0;
   }
-  
+
   /**
    * Refresh the user-to-groups mappings on the {@link NameNode}.
    * @return exitcode 0 on success, non-zero on failure
@@ -1422,11 +1424,11 @@ public class DFSAdmin extends FsShell {
   public int refreshUserToGroupsMappings() throws IOException {
     // Get the current configuration
     Configuration conf = getConf();
-    
+
     // for security authorization
-    // server principal for this call   
+    // server principal for this call
     // should be NN's one.
-    conf.set(CommonConfigurationKeys.HADOOP_SECURITY_SERVICE_USER_NAME_KEY, 
+    conf.set(CommonConfigurationKeys.HADOOP_SECURITY_SERVICE_USER_NAME_KEY,
         conf.get(DFSConfigKeys.DFS_NAMENODE_KERBEROS_PRINCIPAL_KEY, ""));
 
     DistributedFileSystem dfs = getDFS();
@@ -1454,10 +1456,10 @@ public class DFSAdmin extends FsShell {
       refreshProtocol.refreshUserToGroupsMappings();
       System.out.println("Refresh user to groups mapping successful");
     }
-    
+
     return 0;
   }
-  
+
 
   /**
    * refreshSuperUserGroupsConfiguration {@link NameNode}.
@@ -1469,9 +1471,9 @@ public class DFSAdmin extends FsShell {
     Configuration conf = getConf();
 
     // for security authorization
-    // server principal for this call 
+    // server principal for this call
     // should be NAMENODE's one.
-    conf.set(CommonConfigurationKeys.HADOOP_SECURITY_SERVICE_USER_NAME_KEY, 
+    conf.set(CommonConfigurationKeys.HADOOP_SECURITY_SERVICE_USER_NAME_KEY,
         conf.get(DFSConfigKeys.DFS_NAMENODE_KERBEROS_PRINCIPAL_KEY, ""));
 
     DistributedFileSystem dfs = getDFS();
@@ -1506,11 +1508,11 @@ public class DFSAdmin extends FsShell {
   public int refreshCallQueue() throws IOException {
     // Get the current configuration
     Configuration conf = getConf();
-    
+
     // for security authorization
-    // server principal for this call   
+    // server principal for this call
     // should be NN's one.
-    conf.set(CommonConfigurationKeys.HADOOP_SECURITY_SERVICE_USER_NAME_KEY, 
+    conf.set(CommonConfigurationKeys.HADOOP_SECURITY_SERVICE_USER_NAME_KEY,
         conf.get(DFSConfigKeys.DFS_NAMENODE_KERBEROS_PRINCIPAL_KEY, ""));
 
     DistributedFileSystem dfs = getDFS();
@@ -1801,6 +1803,12 @@ public class DFSAdmin extends FsShell {
           + " [-triggerBlockReport [-incremental] <datanode_host:ipc_port>]");
     } else if ("-listOpenFiles".equals(cmd)) {
       System.err.println("Usage: hdfs dfsadmin [-listOpenFiles]");
+    } else if ("-refreshProtection".equals(cmd)) {
+      System.err.println("Usage: hdfs dfsadmin"
+          + " [-refreshProtection]");
+    } else if ("-printProtection".equals(cmd)) {
+      System.err.println("Usage: hdfs dfsadmin"
+          + " [-printProtection]");
     } else {
       System.err.println("Usage: hdfs dfsadmin");
       System.err.println("Note: Administrative commands can only be run as the HDFS superuser.");
@@ -1858,7 +1866,7 @@ public class DFSAdmin extends FsShell {
       if (argv.length != 1) {
         printUsage(cmd);
         return exitCode;
-      }      
+      }
     } else if ("-restoreFailedStorage".equals(cmd)) {
       if (argv.length != 2) {
         printUsage(cmd);
@@ -1955,7 +1963,7 @@ public class DFSAdmin extends FsShell {
         return exitCode;
       }
     }
-    
+
     // initialize DFSAdmin
     try {
       init();
@@ -2035,6 +2043,10 @@ public class DFSAdmin extends FsShell {
         exitCode = triggerBlockReport(argv);
       } else if ("-listOpenFiles".equals(cmd)) {
         exitCode = listOpenFiles();
+      } else if ("-refreshProtection".equals(cmd)) {
+        exitCode = refreshProtection();
+      } else if ("-printProtection".equals(cmd)) {
+        exitCode = printProtection();
       } else if ("-help".equals(cmd)) {
         if (i < argv.length) {
           printHelp(argv[i]);
@@ -2090,12 +2102,12 @@ public class DFSAdmin extends FsShell {
         conf.get(DFSConfigKeys.DFS_DATANODE_KERBEROS_PRINCIPAL_KEY, ""));
 
     // Create the client
-    ClientDatanodeProtocol dnProtocol =     
+    ClientDatanodeProtocol dnProtocol =
         DFSUtilClient.createClientDatanodeProtocolProxy(datanodeAddr, getUGI(), conf,
             NetUtils.getSocketFactory(conf, ClientDatanodeProtocol.class));
     return dnProtocol;
   }
-  
+
   private int deleteBlockPool(String[] argv, int i) throws IOException {
     ClientDatanodeProtocol dnProxy = getDataNodeProxy(argv[i]);
     boolean force = false;
@@ -2110,12 +2122,12 @@ public class DFSAdmin extends FsShell {
     dnProxy.deleteBlockPool(argv[i+1], force);
     return 0;
   }
-  
+
   private int refreshNamenodes(String[] argv, int i) throws IOException {
     String datanode = argv[i];
     ClientDatanodeProtocol refreshProtocol = getDataNodeProxy(datanode);
     refreshProtocol.refreshNamenodes();
-    
+
     return 0;
   }
 
@@ -2157,6 +2169,66 @@ public class DFSAdmin extends FsShell {
       throw new IOException("Datanode unreachable. " + ioe, ioe);
     }
     return 0;
+  }
+
+
+  /**
+   * Command to ask the namenode to refresh protection configuration.
+   * file.
+   * Usage: hdfs dfsadmin -refreshProtection
+   * @exception IOException
+   */
+  public int refreshProtection() throws IOException {
+    int exitCode = -1;
+
+    DistributedFileSystem dfs = getDFS();
+    Configuration dfsConf = dfs.getConf();
+    URI dfsUri = dfs.getUri();
+    boolean isHaEnabled = HAUtilClient.isLogicalUri(dfsConf, dfsUri);
+
+    if (isHaEnabled) {
+      String nsId = dfsUri.getHost();
+      List<ProxyAndInfo<ClientProtocol>> proxies =
+          HAUtil.getProxiesForAllNameNodesInNameservice(dfsConf,
+          nsId, ClientProtocol.class);
+      for (ProxyAndInfo<ClientProtocol> proxy: proxies) {
+        proxy.getProxy().refreshProtection();
+        System.out.println("Refresh protection successful for " +
+            proxy.getAddress());
+      }
+    } else {
+      dfs.refreshProtection();
+      System.out.println("Refresh protection successful");
+    }
+    exitCode = 0;
+
+    return exitCode;
+  }
+
+  /**
+   * Command to print the protection configuration retrieved from namenode.
+   *
+   * Usage: hdfs dfsadmin -printProtection
+   * @exception IOException
+   */
+  public int printProtection() throws IOException {
+    int exitCode = -1;
+
+    DistributedFileSystem dfs = getDFS();
+    Configuration dfsConf = dfs.getConf();
+    URI dfsUri = dfs.getUri();
+    boolean isHaEnabled = HAUtilClient.isLogicalUri(dfsConf, dfsUri);
+
+    String ret = dfs.getProtection();
+
+    if (isHaEnabled) {
+      System.out.println("Protection configurations retrieved from Active NameNode:");
+      System.out.println("---------------------------------------------------------");
+    }
+    System.out.println(ret);
+    exitCode = 0;
+
+    return exitCode;
   }
 
   /**
