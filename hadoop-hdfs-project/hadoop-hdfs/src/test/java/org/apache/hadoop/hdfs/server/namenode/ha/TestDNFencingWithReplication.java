@@ -56,7 +56,7 @@ public class TestDNFencingWithReplication {
   // shutdown time.
   private static final long RUNTIME = 35000;
   private static final int BLOCK_SIZE = 1024;
-  
+
   private static class ReplicationToggler extends RepeatingTestThread {
     private final FileSystem fs;
     private final Path path;
@@ -74,7 +74,7 @@ public class TestDNFencingWithReplication {
       fs.setReplication(path, (short)2);
       waitForReplicas(2);
     }
-    
+
     private void waitForReplicas(final int replicas) throws Exception {
       try {
         GenericTestUtils.waitFor(new Supplier<Boolean>() {
@@ -94,16 +94,17 @@ public class TestDNFencingWithReplication {
             "on path " + path);
       }
     }
-    
+
     @Override
     public String toString() {
       return "Toggler for " + path;
     }
   }
-  
+
   @Test
   public void testFencingStress() throws Exception {
     HAStressTestHarness harness = new HAStressTestHarness();
+    harness.setNumberOfNameNodes(3);
     harness.conf.setInt(
         DFSConfigKeys.DFS_BLOCKREPORT_INTERVAL_MSEC_KEY, 1000);
     harness.conf.setInt(
@@ -115,15 +116,15 @@ public class TestDNFencingWithReplication {
     try {
       cluster.waitActive();
       cluster.transitionToActive(0);
-      
+
       FileSystem fs = harness.getFailoverFs();
       TestContext togglers = new TestContext();
       for (int i = 0; i < NUM_THREADS; i++) {
         Path p = new Path("/test-" + i);
-        DFSTestUtil.createFile(fs, p, BLOCK_SIZE*10, (short)3, (long)i);
+        DFSTestUtil.createFile(fs, p, BLOCK_SIZE*10, (short)3, i);
         togglers.addThread(new ReplicationToggler(togglers, fs, p));
       }
-      
+
       // Start a separate thread which will make sure that replication
       // happens quickly by triggering deletion reports and replication
       // work calculation frequently.
@@ -131,7 +132,7 @@ public class TestDNFencingWithReplication {
       harness.addFailoverThread(5000);
       harness.startThreads();
       togglers.startThreads();
-      
+
       togglers.waitFor(RUNTIME);
       togglers.stop();
       harness.stopThreads();

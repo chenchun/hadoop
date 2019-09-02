@@ -57,15 +57,15 @@ import static org.junit.Assert.*;
 /**
  * This tests data transfer protocol handling in the Datanode. It sends
  * various forms of wrong data and verifies that Datanode handles it well.
- * 
+ *
  * This test uses the following items from src/test/.../dfs directory :
- *   1) hadoop-22-dfs-dir.tgz and other tarred pre-upgrade NN / DN 
+ *   1) hadoop-22-dfs-dir.tgz and other tarred pre-upgrade NN / DN
  *      directory images
  *   2) hadoop-dfs-dir.txt : checksums that are compared in this test.
- * Please read hadoop-dfs-dir.txt for more information.  
+ * Please read hadoop-dfs-dir.txt for more information.
  */
 public class TestDFSUpgradeFromImage {
-  
+
   private static final Log LOG = LogFactory
       .getLog(TestDFSUpgradeFromImage.class);
   private static final File TEST_ROOT_DIR =
@@ -83,9 +83,9 @@ public class TestDFSUpgradeFromImage {
     String path;
     long checksum;
   }
-  
+
   static final Configuration upgradeConf;
-  
+
   static {
     upgradeConf = new HdfsConfiguration();
     upgradeConf.setInt(DFSConfigKeys.DFS_DATANODE_SCAN_PERIOD_HOURS_KEY, -1); // block scanning off
@@ -93,16 +93,16 @@ public class TestDFSUpgradeFromImage {
       System.setProperty("test.build.data", "build/test/data");
     }
   }
-  
+
   public interface ClusterVerifier {
     public void verifyClusterPostUpgrade(final MiniDFSCluster cluster) throws IOException;
   }
 
   final LinkedList<ReferenceFileInfo> refList = new LinkedList<ReferenceFileInfo>();
   Iterator<ReferenceFileInfo> refIter;
-  
+
   boolean printChecksum = false;
-  
+
   void unpackStorage(String tarFileName, String referenceName)
       throws IOException {
     String tarFile = System.getProperty("test.cache.data", "build/test/cache")
@@ -115,13 +115,13 @@ public class TestDFSUpgradeFromImage {
     LOG.info("Unpacking " + tarFile);
     FileUtil.unTar(new File(tarFile), new File(dataDir));
     //Now read the reference info
-    
+
     BufferedReader reader = new BufferedReader(new FileReader(
         System.getProperty("test.cache.data", "build/test/cache")
             + "/" + referenceName));
     String line;
     while ( (line = reader.readLine()) != null ) {
-      
+
       line = line.trim();
       if (line.length() <= 0 || line.startsWith("#")) {
         continue;
@@ -149,7 +149,7 @@ public class TestDFSUpgradeFromImage {
     if ( refIter == null ) {
       refIter = refList.iterator();
     }
-    
+
     if ( printChecksum ) {
       LOG.info("CRC info for reference file : " + path + " \t " + checksum);
     } else {
@@ -158,16 +158,16 @@ public class TestDFSUpgradeFromImage {
                               "Not enough elements in the refList");
       }
       ReferenceFileInfo info = refIter.next();
-      // The paths are expected to be listed in the same order 
+      // The paths are expected to be listed in the same order
       // as they are traversed here.
       assertEquals(info.path, path);
       assertEquals("Checking checksum for " + path, info.checksum, checksum);
     }
   }
-  
+
   /**
    * Try to open a file for reading several times.
-   * 
+   *
    * If we fail because lease recovery hasn't completed, retry the open.
    */
   private static FSInputStream dfsOpenFileWithRetries(DistributedFileSystem dfs,
@@ -190,23 +190,23 @@ public class TestDFSUpgradeFromImage {
     }
     throw exc;
   }
-  
+
   private void verifyDir(DistributedFileSystem dfs, Path dir,
       CRC32 overallChecksum) throws IOException {
     FileStatus[] fileArr = dfs.listStatus(dir);
     TreeMap<Path, Boolean> fileMap = new TreeMap<Path, Boolean>();
-    
+
     for(FileStatus file : fileArr) {
       fileMap.put(file.getPath(), Boolean.valueOf(file.isDirectory()));
     }
-    
+
     for(Iterator<Path> it = fileMap.keySet().iterator(); it.hasNext();) {
       Path path = it.next();
       boolean isDir = fileMap.get(path);
-      
+
       String pathName = path.toUri().getPath();
       overallChecksum.update(pathName.getBytes());
-      
+
       if ( isDir ) {
         verifyDir(dfs, path, overallChecksum);
       } else {
@@ -218,26 +218,26 @@ public class TestDFSUpgradeFromImage {
         while ( (nRead = in.read(buf, 0, buf.length)) > 0 ) {
           fileCRC.update(buf, 0, nRead);
         }
-        
+
         verifyChecksum(pathName, fileCRC.getValue());
       }
     }
   }
-  
+
   private void verifyFileSystem(DistributedFileSystem dfs) throws IOException {
-  
+
     CRC32 overallChecksum = new CRC32();
     verifyDir(dfs, new Path("/"), overallChecksum);
-    
+
     verifyChecksum("overallCRC", overallChecksum.getValue());
-    
+
     if ( printChecksum ) {
       throw new IOException("Checksums are written to log as requested. " +
                             "Throwing this exception to force an error " +
                             "for this test.");
     }
   }
-  
+
   /**
    * Test that sets up a fake image from Hadoop 0.3.0 and tries to start a
    * NN, verifying that the correct error message is thrown.
@@ -288,7 +288,7 @@ public class TestDFSUpgradeFromImage {
       }
     }
   }
-  
+
   /**
    * Test upgrade from 0.22 image
    */
@@ -298,7 +298,7 @@ public class TestDFSUpgradeFromImage {
     upgradeAndVerify(new MiniDFSCluster.Builder(upgradeConf).
         numDataNodes(4), null);
   }
-  
+
   /**
    * Test upgrade from 0.22 image with corrupt md5, make sure it
    * fails to upgrade
@@ -306,16 +306,16 @@ public class TestDFSUpgradeFromImage {
   @Test
   public void testUpgradeFromCorruptRel22Image() throws IOException {
     unpackStorage(HADOOP22_IMAGE, HADOOP_DFS_DIR_TXT);
-    
+
     // Overwrite the md5 stored in the VERSION files
-    File baseDir = new File(MiniDFSCluster.getBaseDirectory());
+    File[] nnDirs = MiniDFSCluster.getNameNodeDirectory(MiniDFSCluster.getBaseDirectory(), 0, 0);
     FSImageTestUtil.corruptVersionFile(
-        new File(baseDir, "name1/current/VERSION"),
+        new File(nnDirs[0], "current/VERSION"),
         "imageMD5Digest", "22222222222222222222222222222222");
     FSImageTestUtil.corruptVersionFile(
-        new File(baseDir, "name2/current/VERSION"),
-        "imageMD5Digest", "22222222222222222222222222222222");
-    
+        new File(nnDirs[1], "current/VERSION"),
+        "imageMD5Digest", "22222222222222222222222222222222");;
+
     // Attach our own log appender so we can verify output
     final LogVerificationAppender appender = new LogVerificationAppender();
     final Logger logger = Logger.getRootLogger();
@@ -565,8 +565,8 @@ public class TestDFSUpgradeFromImage {
       }
     }
   }
-    
-  static void recoverAllLeases(DFSClient dfs, 
+
+  static void recoverAllLeases(DFSClient dfs,
       Path path) throws IOException {
     String pathStr = path.toString();
     HdfsFileStatus status = dfs.getFileInfo(pathStr);
@@ -594,7 +594,7 @@ public class TestDFSUpgradeFromImage {
       prev = dirList.getLastName();
     } while (dirList.hasMore());
   }
-  
+
   void upgradeAndVerify(MiniDFSCluster.Builder bld, ClusterVerifier verifier)
       throws IOException {
     MiniDFSCluster cluster = null;
@@ -620,7 +620,7 @@ public class TestDFSUpgradeFromImage {
       }
     } finally {
       if (cluster != null) { cluster.shutdown(); }
-    } 
+    }
   }
 
   /**
@@ -630,10 +630,10 @@ public class TestDFSUpgradeFromImage {
   public void testUpgradeFromRel1BBWImage() throws IOException {
     unpackStorage(HADOOP1_BBW_IMAGE, HADOOP_DFS_DIR_TXT);
     Configuration conf = new Configuration(upgradeConf);
-    conf.set(DFSConfigKeys.DFS_DATANODE_DATA_DIR_KEY, 
-        System.getProperty("test.build.data") + File.separator + 
-        "dfs" + File.separator + 
-        "data" + File.separator + 
+    conf.set(DFSConfigKeys.DFS_DATANODE_DATA_DIR_KEY,
+        System.getProperty("test.build.data") + File.separator +
+        "dfs" + File.separator +
+        "data" + File.separator +
         "data1");
     upgradeAndVerify(new MiniDFSCluster.Builder(conf).
           numDataNodes(1).enableManagedDfsDirsRedundancy(false).

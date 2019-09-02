@@ -17,11 +17,10 @@
  */
 package org.apache.hadoop.hdfs;
 
-import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.FS_DEFAULT_NAME_KEY;
-import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.NET_TOPOLOGY_NODE_SWITCH_MAPPING_IMPL_KEY;
 import static org.apache.hadoop.fs.CommonConfigurationKeys.IPC_CLIENT_CONNECT_MAX_RETRIES_ON_SASL_DEFAULT;
 import static org.apache.hadoop.fs.CommonConfigurationKeys.IPC_CLIENT_CONNECT_MAX_RETRIES_ON_SASL_KEY;
-import static org.apache.hadoop.hdfs.client.HdfsClientConfigKeys.DFS_DATA_TRANSFER_PROTECTION_KEY;
+import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.FS_DEFAULT_NAME_KEY;
+import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.NET_TOPOLOGY_NODE_SWITCH_MAPPING_IMPL_KEY;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_BLOCKREPORT_INITIAL_DELAY_KEY;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_DATANODE_ADDRESS_KEY;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_DATANODE_DATA_DIR_KEY;
@@ -46,6 +45,7 @@ import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_NAMENODE_SHARED_EDITS_DIR
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_NAMESERVICES;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_NAMESERVICE_ID;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_REPLICATION_KEY;
+import static org.apache.hadoop.hdfs.client.HdfsClientConfigKeys.DFS_DATA_TRANSFER_PROTECTION_KEY;
 import static org.apache.hadoop.hdfs.server.common.Util.fileAsURI;
 
 import java.io.File;
@@ -57,14 +57,12 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.security.PrivilegedExceptionAction;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
 
-import com.google.common.base.Supplier;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.classification.InterfaceAudience;
@@ -103,7 +101,6 @@ import org.apache.hadoop.hdfs.server.datanode.SecureDataNodeStarter.SecureResour
 import org.apache.hadoop.hdfs.server.datanode.SimulatedFSDataset;
 import org.apache.hadoop.hdfs.server.datanode.fsdataset.FsDatasetSpi;
 import org.apache.hadoop.hdfs.server.datanode.fsdataset.FsVolumeSpi;
-import org.apache.hadoop.hdfs.server.datanode.fsdataset.impl.FsDatasetUtil;
 import org.apache.hadoop.hdfs.server.datanode.fsdataset.impl.FsVolumeImpl;
 import org.apache.hadoop.hdfs.server.namenode.EditLogFileOutputStream;
 import org.apache.hadoop.hdfs.server.namenode.FSNamesystem;
@@ -128,7 +125,10 @@ import org.apache.hadoop.util.ToolRunner;
 
 import com.google.common.base.Joiner;
 import com.google.common.base.Preconditions;
+import com.google.common.base.Supplier;
+import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Multimap;
 import com.google.common.collect.Sets;
 
 /**
@@ -143,7 +143,8 @@ public class MiniDFSCluster implements AutoCloseable {
   private static final String NAMESERVICE_ID_PREFIX = "nameserviceId";
   private static final Log LOG = LogFactory.getLog(MiniDFSCluster.class);
   /** System property to set the data dir: {@value} */
-  public static final String PROP_TEST_BUILD_DATA = "test.build.data";
+  public static final String PROP_TEST_BUILD_DATA =
+      GenericTestUtils.SYSPROP_TEST_DATA_DIR;
   /** Configuration option to set the data dir: {@value} */
   public static final String HDFS_MINIDFS_BASEDIR = "hdfs.minidfs.basedir";
   public static final String  DFS_NAMENODE_SAFEMODE_EXTENSION_TESTING_KEY
@@ -178,7 +179,7 @@ public class MiniDFSCluster implements AutoCloseable {
     private boolean manageDataDfsDirs = true;
     private StartupOption option = null;
     private StartupOption dnOption = null;
-    private String[] racks = null; 
+    private String[] racks = null;
     private String [] hosts = null;
     private long [] simulatedCapacities = null;
     private long [][] storageCapacities = null;
@@ -192,13 +193,14 @@ public class MiniDFSCluster implements AutoCloseable {
     private boolean checkDataNodeHostConfig = false;
     private Configuration[] dnConfOverlays;
     private boolean skipFsyncForTesting = true;
-    
+    private boolean useConfiguredTopologyMappingClass = false;
+
     public Builder(Configuration conf) {
       this.conf = conf;
       this.storagesPerDatanode =
           FsDatasetTestUtils.Factory.getFactory(conf).getDefaultNumOfDataDirs();
     }
-    
+
     /**
      * Default: 0
      */
@@ -206,7 +208,7 @@ public class MiniDFSCluster implements AutoCloseable {
       this.nameNodePort = val;
       return this;
     }
-    
+
     /**
      * Default: 0
      */
@@ -318,7 +320,7 @@ public class MiniDFSCluster implements AutoCloseable {
       this.option = val;
       return this;
     }
-    
+
     /**
      * Default: null
      */
@@ -387,7 +389,7 @@ public class MiniDFSCluster implements AutoCloseable {
       this.checkDataNodeHostConfig = val;
       return this;
     }
-    
+
     /**
      * Default: null
      */
@@ -404,7 +406,7 @@ public class MiniDFSCluster implements AutoCloseable {
       this.setupHostsFile = val;
       return this;
     }
-    
+
     /**
      * Default: a single namenode.
      * See {@link MiniDFSNNTopology#simpleFederatedTopology(int)} to set up
@@ -414,13 +416,13 @@ public class MiniDFSCluster implements AutoCloseable {
       this.nnTopology = topology;
       return this;
     }
-    
+
     /**
      * Default: null
-     * 
+     *
      * An array of {@link Configuration} objects that will overlay the
      * global MiniDFSCluster Configuration for the corresponding DataNode.
-     * 
+     *
      * Useful for setting specific per-DataNode configuration parameters.
      */
     public Builder dataNodeConfOverlays(Configuration[] dnConfOverlays) {
@@ -436,7 +438,14 @@ public class MiniDFSCluster implements AutoCloseable {
       this.skipFsyncForTesting = val;
       return this;
     }
-    
+
+    public Builder useConfiguredTopologyMappingClass(
+        boolean useConfiguredTopologyMappingClass) {
+      this.useConfiguredTopologyMappingClass =
+          useConfiguredTopologyMappingClass;
+      return this;
+    }
+
     /**
      * Construct the actual MiniDFSCluster
      */
@@ -444,13 +453,13 @@ public class MiniDFSCluster implements AutoCloseable {
       return new MiniDFSCluster(this);
     }
   }
-  
+
   /**
    * Used by builder to create and return an instance of MiniDFSCluster
    */
   protected MiniDFSCluster(Builder builder) throws IOException {
     if (builder.nnTopology == null) {
-      // If no topology is specified, build a single NN. 
+      // If no topology is specified, build a single NN.
       builder.nnTopology = MiniDFSNNTopology.simpleSingleNN(
           builder.nameNodePort, builder.nameNodeHttpPort);
     }
@@ -459,14 +468,14 @@ public class MiniDFSCluster implements AutoCloseable {
     final int numNameNodes = builder.nnTopology.countNameNodes();
     LOG.info("starting cluster: numNameNodes=" + numNameNodes
         + ", numDataNodes=" + builder.numDataNodes);
-    nameNodes = new NameNodeInfo[numNameNodes];
+
     this.storagesPerDatanode = builder.storagesPerDatanode;
 
     // Duplicate the storageType setting for each DN.
     if (builder.storageTypes == null && builder.storageTypes1D != null) {
       assert builder.storageTypes1D.length == storagesPerDatanode;
       builder.storageTypes = new StorageType[builder.numDataNodes][storagesPerDatanode];
-      
+
       for (int i = 0; i < builder.numDataNodes; ++i) {
         builder.storageTypes[i] = builder.storageTypes1D;
       }
@@ -504,9 +513,10 @@ public class MiniDFSCluster implements AutoCloseable {
                        builder.checkDataNodeAddrConfig,
                        builder.checkDataNodeHostConfig,
                        builder.dnConfOverlays,
-                       builder.skipFsyncForTesting);
+                       builder.skipFsyncForTesting,
+                       builder.useConfiguredTopologyMappingClass);
   }
-  
+
   public class DataNodeProperties {
     final DataNode datanode;
     final Configuration conf;
@@ -529,9 +539,9 @@ public class MiniDFSCluster implements AutoCloseable {
   }
 
   private Configuration conf;
-  private NameNodeInfo[] nameNodes;
+  private Multimap<String, NameNodeInfo> namenodes = ArrayListMultimap.create();
   protected int numDataNodes;
-  protected final ArrayList<DataNodeProperties> dataNodes = 
+  protected final List<DataNodeProperties> dataNodes =
                          new ArrayList<DataNodeProperties>();
   private File base_dir;
   private File data_dir;
@@ -541,24 +551,22 @@ public class MiniDFSCluster implements AutoCloseable {
   protected final int storagesPerDatanode;
   private Set<FileSystem> fileSystems = Sets.newHashSet();
 
-  private List<long[]> storageCap = Lists.newLinkedList();
-
   /**
    * A unique instance identifier for the cluster. This
    * is used to disambiguate HA filesystems in the case where
-   * multiple MiniDFSClusters are used in the same test suite. 
+   * multiple MiniDFSClusters are used in the same test suite.
    */
   private int instanceId;
   private static int instanceCount = 0;
-  
+
   /**
    * Stores the information related to a namenode in the cluster
    */
   public static class NameNodeInfo {
-    final NameNode nameNode;
-    final Configuration conf;
-    final String nameserviceId;
-    final String nnId;
+    public NameNode nameNode;
+    Configuration conf;
+    String nameserviceId;
+    String nnId;
     StartupOption startOpt;
     NameNodeInfo(NameNode nn, String nameserviceId, String nnId,
         StartupOption startOpt, Configuration conf) {
@@ -568,24 +576,23 @@ public class MiniDFSCluster implements AutoCloseable {
       this.startOpt = startOpt;
       this.conf = conf;
     }
-    
+
     public void setStartOpt(StartupOption startOpt) {
       this.startOpt = startOpt;
     }
   }
-  
+
   /**
    * This null constructor is used only when wishing to start a data node cluster
    * without a name node (ie when the name node is started elsewhere).
    */
   public MiniDFSCluster() {
-    nameNodes = new NameNodeInfo[0]; // No namenode in the cluster
     storagesPerDatanode = DEFAULT_STORAGES_PER_DATANODE;
     synchronized (MiniDFSCluster.class) {
       instanceId = instanceCount++;
     }
   }
-  
+
   /**
    * Modify the config and start up the servers with the given operation.
    * Servers will be started on free ports.
@@ -593,7 +600,7 @@ public class MiniDFSCluster implements AutoCloseable {
    * The caller must manage the creation of NameNode and DataNode directories
    * and have already set {@link DFSConfigKeys#DFS_NAMENODE_NAME_DIR_KEY} and
    * {@link DFSConfigKeys#DFS_DATANODE_DATA_DIR_KEY} in the given conf.
-   * 
+   *
    * @param conf the base configuration to use in starting the servers.  This
    *          will be modified as necessary.
    * @param numDataNodes Number of DataNodes to start; may be zero
@@ -604,10 +611,10 @@ public class MiniDFSCluster implements AutoCloseable {
   public MiniDFSCluster(Configuration conf,
                         int numDataNodes,
                         StartupOption nameNodeOperation) throws IOException {
-    this(0, conf, numDataNodes, false, false, false,  nameNodeOperation, 
+    this(0, conf, numDataNodes, false, false, false,  nameNodeOperation,
           null, null, null);
   }
-  
+
   /**
    * Modify the config and start up the servers.  The rpc and info ports for
    * servers are guaranteed to use free ports.
@@ -626,9 +633,10 @@ public class MiniDFSCluster implements AutoCloseable {
                         int numDataNodes,
                         boolean format,
                         String[] racks) throws IOException {
-    this(0, conf, numDataNodes, format, true, true,  null, racks, null, null);
+    this(0, conf, numDataNodes, format, true, true, null,
+        racks, null, null);
   }
-  
+
   /**
    * Modify the config and start up the servers.  The rpc and info ports for
    * servers are guaranteed to use free ports.
@@ -648,22 +656,23 @@ public class MiniDFSCluster implements AutoCloseable {
                         int numDataNodes,
                         boolean format,
                         String[] racks, String[] hosts) throws IOException {
-    this(0, conf, numDataNodes, format, true, true, null, racks, hosts, null);
+    this(0, conf, numDataNodes, format, true, true, null,
+        racks, hosts, null);
   }
-  
+
   /**
-   * NOTE: if possible, the other constructors that don't have nameNode port 
-   * parameter should be used as they will ensure that the servers use free 
+   * NOTE: if possible, the other constructors that don't have nameNode port
+   * parameter should be used as they will ensure that the servers use free
    * ports.
    * <p>
-   * Modify the config and start up the servers.  
-   * 
+   * Modify the config and start up the servers.
+   *
    * @param nameNodePort suggestion for which rpc port to use.  caller should
    *          use getNameNodePort() to get the actual port used.
    * @param conf the base configuration to use in starting the servers.  This
    *          will be modified as necessary.
    * @param numDataNodes Number of DataNodes to start; may be zero
-   * @param format if true, format the NameNode and DataNodes before starting 
+   * @param format if true, format the NameNode and DataNodes before starting
    *          up
    * @param manageDfsDirs if true, the data directories for servers will be
    *          created and {@link DFSConfigKeys#DFS_NAMENODE_NAME_DIR_KEY} and
@@ -674,23 +683,23 @@ public class MiniDFSCluster implements AutoCloseable {
    * @param racks array of strings indicating the rack that each DataNode is on
    */
   @Deprecated // in 22 to be removed in 24. Use MiniDFSCluster.Builder instead
-  public MiniDFSCluster(int nameNodePort, 
+  public MiniDFSCluster(int nameNodePort,
                         Configuration conf,
                         int numDataNodes,
                         boolean format,
                         boolean manageDfsDirs,
                         StartupOption operation,
                         String[] racks) throws IOException {
-    this(nameNodePort, conf, numDataNodes, format, manageDfsDirs, manageDfsDirs,
-         operation, racks, null, null);
+    this(nameNodePort, conf, numDataNodes, format, manageDfsDirs,
+        manageDfsDirs, operation, racks, null, null);
   }
 
   /**
-   * NOTE: if possible, the other constructors that don't have nameNode port 
+   * NOTE: if possible, the other constructors that don't have nameNode port
    * parameter should be used as they will ensure that the servers use free ports.
    * <p>
-   * Modify the config and start up the servers.  
-   * 
+   * Modify the config and start up the servers.
+   *
    * @param nameNodePort suggestion for which rpc port to use.  caller should
    *          use getNameNodePort() to get the actual port used.
    * @param conf the base configuration to use in starting the servers.  This
@@ -707,7 +716,7 @@ public class MiniDFSCluster implements AutoCloseable {
    * @param simulatedCapacities array of capacities of the simulated data nodes
    */
   @Deprecated // in 22 to be removed in 24. Use MiniDFSCluster.Builder instead
-  public MiniDFSCluster(int nameNodePort, 
+  public MiniDFSCluster(int nameNodePort,
                         Configuration conf,
                         int numDataNodes,
                         boolean format,
@@ -715,16 +724,16 @@ public class MiniDFSCluster implements AutoCloseable {
                         StartupOption operation,
                         String[] racks,
                         long[] simulatedCapacities) throws IOException {
-    this(nameNodePort, conf, numDataNodes, format, manageDfsDirs, manageDfsDirs,
-          operation, racks, null, simulatedCapacities);
+    this(nameNodePort, conf, numDataNodes, format, manageDfsDirs,
+        manageDfsDirs, operation, racks, null, simulatedCapacities);
   }
-  
+
   /**
-   * NOTE: if possible, the other constructors that don't have nameNode port 
+   * NOTE: if possible, the other constructors that don't have nameNode port
    * parameter should be used as they will ensure that the servers use free ports.
    * <p>
-   * Modify the config and start up the servers.  
-   * 
+   * Modify the config and start up the servers.
+   *
    * @param nameNodePort suggestion for which rpc port to use.  caller should
    *          use getNameNodePort() to get the actual port used.
    * @param conf the base configuration to use in starting the servers.  This
@@ -745,7 +754,7 @@ public class MiniDFSCluster implements AutoCloseable {
    * @param simulatedCapacities array of capacities of the simulated data nodes
    */
   @Deprecated // in 22 to be removed in 24. Use MiniDFSCluster.Builder instead
-  public MiniDFSCluster(int nameNodePort, 
+  public MiniDFSCluster(int nameNodePort,
                         Configuration conf,
                         int numDataNodes,
                         boolean format,
@@ -754,19 +763,19 @@ public class MiniDFSCluster implements AutoCloseable {
                         StartupOption operation,
                         String[] racks, String hosts[],
                         long[] simulatedCapacities) throws IOException {
-    this.nameNodes = new NameNodeInfo[1]; // Single namenode in the cluster
     this.storagesPerDatanode = DEFAULT_STORAGES_PER_DATANODE;
     initMiniDFSCluster(conf, numDataNodes, null, format,
                        manageNameDfsDirs, true, manageDataDfsDirs, manageDataDfsDirs,
                        operation, null, racks, hosts,
                        null, simulatedCapacities, null, true, false,
                        MiniDFSNNTopology.simpleSingleNN(nameNodePort, 0),
-                       true, false, false, null, true);
+                       true, false, false, null, true, false);
   }
 
   private void initMiniDFSCluster(
       Configuration conf,
-      int numDataNodes, StorageType[][] storageTypes, boolean format, boolean manageNameDfsDirs,
+      int numDataNodes, StorageType[][] storageTypes, boolean format,
+      boolean manageNameDfsDirs,
       boolean manageNameDfsSharedDirs, boolean enableManagedDfsDirsRedundancy,
       boolean manageDataDfsDirs, StartupOption startOpt,
       StartupOption dnStartOpt, String[] racks,
@@ -777,7 +786,8 @@ public class MiniDFSCluster implements AutoCloseable {
       boolean checkDataNodeAddrConfig,
       boolean checkDataNodeHostConfig,
       Configuration[] dnConfOverlays,
-      boolean skipFsyncForTesting)
+      boolean skipFsyncForTesting,
+      boolean useConfiguredTopologyMappingClass)
   throws IOException {
     boolean success = false;
     try {
@@ -795,18 +805,18 @@ public class MiniDFSCluster implements AutoCloseable {
       data_dir = new File(base_dir, "data");
       this.waitSafeMode = waitSafeMode;
       this.checkExitOnShutdown = checkExitOnShutdown;
-    
+
       int replication = conf.getInt(DFS_REPLICATION_KEY, 3);
       conf.setInt(DFS_REPLICATION_KEY, Math.min(replication, numDataNodes));
       int safemodeExtension = conf.getInt(
           DFS_NAMENODE_SAFEMODE_EXTENSION_TESTING_KEY, 0);
       conf.setInt(DFS_NAMENODE_SAFEMODE_EXTENSION_KEY, safemodeExtension);
-      int decommissionInterval = conf.getInt(
-          DFS_NAMENODE_DECOMMISSION_INTERVAL_TESTING_KEY, 3);
-      conf.setInt(DFS_NAMENODE_DECOMMISSION_INTERVAL_KEY, decommissionInterval);
-      conf.setClass(NET_TOPOLOGY_NODE_SWITCH_MAPPING_IMPL_KEY, 
-                     StaticMapping.class, DNSToSwitchMapping.class);
-    
+      conf.setInt(DFS_NAMENODE_DECOMMISSION_INTERVAL_KEY, 3); // 3 second
+      if (!useConfiguredTopologyMappingClass) {
+        conf.setClass(NET_TOPOLOGY_NODE_SWITCH_MAPPING_IMPL_KEY,
+            StaticMapping.class, DNSToSwitchMapping.class);
+      }
+
       // In an HA cluster, in order for the StandbyNode to perform checkpoints,
       // it needs to know the HTTP port of the Active. So, if ephemeral ports
       // are chosen, disable checkpoints for the test.
@@ -824,13 +834,13 @@ public class MiniDFSCluster implements AutoCloseable {
       }
 
       EditLogFileOutputStream.setShouldSkipFsyncForTesting(skipFsyncForTesting);
-    
+
       federation = nnTopology.isFederated();
       try {
         createNameNodesAndSetConf(
             nnTopology, manageNameDfsDirs, manageNameDfsSharedDirs,
             enableManagedDfsDirsRedundancy,
-            format, startOpt, clusterId, conf);
+            format, startOpt, clusterId);
       } catch (IOException ioe) {
         LOG.error("IOE creating namenodes. Permissions dump:\n" +
             createPermissionsDiagnosisString(data_dir), ioe);
@@ -842,7 +852,7 @@ public class MiniDFSCluster implements AutoCloseable {
               createPermissionsDiagnosisString(data_dir));
         }
       }
-    
+
       if (startOpt == StartupOption.RECOVER) {
         return;
       }
@@ -861,10 +871,49 @@ public class MiniDFSCluster implements AutoCloseable {
         shutdown();
       }
     }
+  }
 
-    for (NameNodeInfo nn : nameNodes) {
+  /**
+   * @return a debug string which can help diagnose an error of why
+   * a given directory might have a permissions error in the context
+   * of a test case
+   */
+  private String createPermissionsDiagnosisString(File path) {
+    StringBuilder sb = new StringBuilder();
+    while (path != null) {
+      sb.append("path '" + path + "': ").append("\n");
+      sb.append("\tabsolute:").append(path.getAbsolutePath()).append("\n");
+      sb.append("\tpermissions: ");
+      sb.append(path.isDirectory() ? "d": "-");
+      sb.append(FileUtil.canRead(path) ? "r" : "-");
+      sb.append(FileUtil.canWrite(path) ? "w" : "-");
+      sb.append(FileUtil.canExecute(path) ? "x" : "-");
+      sb.append("\n");
+      path = path.getParentFile();
+    }
+    return sb.toString();
+  }
+
+  private void createNameNodesAndSetConf(MiniDFSNNTopology nnTopology,
+      boolean manageNameDfsDirs, boolean manageNameDfsSharedDirs,
+      boolean enableManagedDfsDirsRedundancy, boolean format,
+      StartupOption operation, String clusterId) throws IOException {
+    // do the basic namenode configuration
+    configureNameNodes(nnTopology, federation, conf);
+
+    int nnCounter = 0;
+    int nsCounter = 0;
+    // configure each NS independently
+    for (MiniDFSNNTopology.NSConf nameservice : nnTopology.getNameservices()) {
+      configureNameService(nameservice, nsCounter++, manageNameDfsSharedDirs,
+          manageNameDfsDirs, enableManagedDfsDirsRedundancy,
+          format, operation, clusterId, nnCounter);
+      nnCounter += nameservice.getNNs().size();
+    }
+
+    for (NameNodeInfo nn : namenodes.values()) {
       Configuration nnConf = nn.conf;
-      for (NameNodeInfo nnInfo : nameNodes) {
+      for (NameNodeInfo nnInfo : namenodes.values()) {
         if (nn.equals(nnInfo)) {
           continue;
         }
@@ -897,32 +946,110 @@ public class MiniDFSCluster implements AutoCloseable {
       destConf.set(key, srcConf.get(key));
     }
   }
-  
+
   /**
-   * @return a debug string which can help diagnose an error of why
-   * a given directory might have a permissions error in the context
-   * of a test case
+   * Do the rest of the NN configuration for things like shared edits,
+   * as well as directory formatting, etc. for a single nameservice
+   * @param nnCounter the count of the number of namenodes already configured/started. Also,
+   *                  acts as the <i>index</i> to the next NN to start (since indicies start at 0).
+   * @throws IOException
    */
-  private String createPermissionsDiagnosisString(File path) {
-    StringBuilder sb = new StringBuilder();
-    while (path != null) { 
-      sb.append("path '" + path + "': ").append("\n");
-      sb.append("\tabsolute:").append(path.getAbsolutePath()).append("\n");
-      sb.append("\tpermissions: ");
-      sb.append(path.isDirectory() ? "d": "-");
-      sb.append(FileUtil.canRead(path) ? "r" : "-");
-      sb.append(FileUtil.canWrite(path) ? "w" : "-");
-      sb.append(FileUtil.canExecute(path) ? "x" : "-");
-      sb.append("\n");
-      path = path.getParentFile();
+  private void configureNameService(MiniDFSNNTopology.NSConf nameservice, int nsCounter,
+      boolean manageNameDfsSharedDirs, boolean manageNameDfsDirs, boolean
+      enableManagedDfsDirsRedundancy, boolean format,
+      StartupOption operation, String clusterId,
+      final int nnCounter) throws IOException{
+    String nsId = nameservice.getId();
+    String lastDefaultFileSystem = null;
+
+    // If HA is enabled on this nameservice, enumerate all the namenodes
+    // in the configuration. Also need to set a shared edits dir
+    int numNNs = nameservice.getNNs().size();
+    if (numNNs > 1 && manageNameDfsSharedDirs) {
+      URI sharedEditsUri = getSharedEditsDir(nnCounter, nnCounter + numNNs - 1);
+      conf.set(DFS_NAMENODE_SHARED_EDITS_DIR_KEY, sharedEditsUri.toString());
+      // Clean out the shared edits dir completely, including all subdirectories.
+      FileUtil.fullyDelete(new File(sharedEditsUri));
     }
-    return sb.toString();
+
+    // Now format first NN and copy the storage directory from that node to the others.
+    int nnIndex = nnCounter;
+    Collection<URI> prevNNDirs = null;
+    for (NNConf nn : nameservice.getNNs()) {
+      initNameNodeConf(conf, nsId, nsCounter, nn.getNnId(), manageNameDfsDirs,
+          manageNameDfsDirs,  nnIndex);
+      Collection<URI> namespaceDirs = FSNamesystem.getNamespaceDirs(conf);
+      if (format) {
+        // delete the existing namespaces
+        for (URI nameDirUri : namespaceDirs) {
+          File nameDir = new File(nameDirUri);
+          if (nameDir.exists() && !FileUtil.fullyDelete(nameDir)) {
+            throw new IOException("Could not fully delete " + nameDir);
+          }
+        }
+
+        // delete the checkpoint directories, if they exist
+        Collection<URI> checkpointDirs = Util.stringCollectionAsURIs(conf
+            .getTrimmedStringCollection(DFS_NAMENODE_CHECKPOINT_DIR_KEY));
+        for (URI checkpointDirUri : checkpointDirs) {
+          File checkpointDir = new File(checkpointDirUri);
+          if (checkpointDir.exists() && !FileUtil.fullyDelete(checkpointDir)) {
+            throw new IOException("Could not fully delete " + checkpointDir);
+          }
+        }
+      }
+
+      boolean formatThisOne = format;
+      // if we are looking at not the first NN
+      if (nnIndex++ > nnCounter && format) {
+        // Don't format the second, third, etc NN in an HA setup - that
+        // would result in it having a different clusterID,
+        // block pool ID, etc. Instead, copy the name dirs
+        // from the previous one.
+        formatThisOne = false;
+        assert (null != prevNNDirs);
+        copyNameDirs(prevNNDirs, namespaceDirs, conf);
+      }
+
+      if (formatThisOne) {
+        // Allow overriding clusterID for specific NNs to test
+        // misconfiguration.
+        if (nn.getClusterId() == null) {
+          StartupOption.FORMAT.setClusterId(clusterId);
+        } else {
+          StartupOption.FORMAT.setClusterId(nn.getClusterId());
+        }
+        DFSTestUtil.formatNameNode(conf);
+      }
+      prevNNDirs = namespaceDirs;
+    }
+
+    // create all the namenodes in the namespace
+    nnIndex = nnCounter;
+    for (NNConf nn : nameservice.getNNs()) {
+      Configuration hdfsConf = new Configuration(conf);
+      initNameNodeConf(hdfsConf, nsId, nsCounter, nn.getNnId(), manageNameDfsDirs,
+          enableManagedDfsDirsRedundancy, nnIndex++);
+      createNameNode(hdfsConf, false, operation,
+          clusterId, nsId, nn.getNnId());
+      // Record the last namenode uri
+      lastDefaultFileSystem = hdfsConf.get(FS_DEFAULT_NAME_KEY);
+    }
+    if (!federation && lastDefaultFileSystem != null) {
+      // Set the default file system to the actual bind address of NN.
+      conf.set(FS_DEFAULT_NAME_KEY, lastDefaultFileSystem);
+    }
   }
 
-  private void createNameNodesAndSetConf(MiniDFSNNTopology nnTopology,
-      boolean manageNameDfsDirs, boolean manageNameDfsSharedDirs,
-      boolean enableManagedDfsDirsRedundancy, boolean format,
-      StartupOption operation, String clusterId,
+  /**
+   * Do the basic NN configuration for the topology. Does not configure things like the shared
+   * edits directories
+   * @param nnTopology
+   * @param federation
+   * @param conf
+   * @throws IOException
+   */
+  public static void configureNameNodes(MiniDFSNNTopology nnTopology, boolean federation,
       Configuration conf) throws IOException {
     Preconditions.checkArgument(nnTopology.countNameNodes() > 0,
         "empty NN topology: no namenodes specified!");
@@ -935,22 +1062,21 @@ public class MiniDFSCluster implements AutoCloseable {
       // NN is started.
       conf.set(FS_DEFAULT_NAME_KEY, "hdfs://127.0.0.1:" + onlyNN.getIpcPort());
     }
-    
+
     List<String> allNsIds = Lists.newArrayList();
     for (MiniDFSNNTopology.NSConf nameservice : nnTopology.getNameservices()) {
       if (nameservice.getId() != null) {
         allNsIds.add(nameservice.getId());
       }
     }
+
     if (!allNsIds.isEmpty()) {
       conf.set(DFS_NAMESERVICES, Joiner.on(",").join(allNsIds));
     }
-    
-    int nnCounter = 0;
+
     for (MiniDFSNNTopology.NSConf nameservice : nnTopology.getNameservices()) {
       String nsId = nameservice.getId();
-      String lastDefaultFileSystem = null;
-      
+
       Preconditions.checkArgument(
           !federation || nsId != null,
           "if there is more than one NS, they must have names");
@@ -969,128 +1095,108 @@ public class MiniDFSCluster implements AutoCloseable {
       // If HA is enabled on this nameservice, enumerate all the namenodes
       // in the configuration. Also need to set a shared edits dir
       if (nnIds.size() > 1) {
-        conf.set(DFSUtil.addKeySuffixes(DFS_HA_NAMENODES_KEY_PREFIX, nameservice.getId()),
-            Joiner.on(",").join(nnIds));
-        if (manageNameDfsSharedDirs) {
-          URI sharedEditsUri = getSharedEditsDir(nnCounter, nnCounter+nnIds.size()-1); 
-          conf.set(DFS_NAMENODE_SHARED_EDITS_DIR_KEY, sharedEditsUri.toString());
-          // Clean out the shared edits dir completely, including all subdirectories.
-          FileUtil.fullyDelete(new File(sharedEditsUri));
-        }
-      }
-
-      // Now format first NN and copy the storage directory from that node to the others.
-      int i = 0;
-      Collection<URI> prevNNDirs = null;
-      int nnCounterForFormat = nnCounter;
-      for (NNConf nn : nameservice.getNNs()) {
-        initNameNodeConf(conf, nsId, nn.getNnId(), manageNameDfsDirs,
-            enableManagedDfsDirsRedundancy, nnCounterForFormat);
-        Collection<URI> namespaceDirs = FSNamesystem.getNamespaceDirs(conf);
-        if (format) {
-          for (URI nameDirUri : namespaceDirs) {
-            File nameDir = new File(nameDirUri);
-            if (nameDir.exists() && !FileUtil.fullyDelete(nameDir)) {
-              throw new IOException("Could not fully delete " + nameDir);
-            }
-          }
-          Collection<URI> checkpointDirs = Util.stringCollectionAsURIs(conf
-              .getTrimmedStringCollection(DFS_NAMENODE_CHECKPOINT_DIR_KEY));
-          for (URI checkpointDirUri : checkpointDirs) {
-            File checkpointDir = new File(checkpointDirUri);
-            if (checkpointDir.exists() && !FileUtil.fullyDelete(checkpointDir)) {
-              throw new IOException("Could not fully delete " + checkpointDir);
-            }
-          }
-        }
-        
-        boolean formatThisOne = format;
-        if (format && i++ > 0) {
-          // Don't format the second NN in an HA setup - that
-          // would result in it having a different clusterID,
-          // block pool ID, etc. Instead, copy the name dirs
-          // from the first one.
-          formatThisOne = false;
-          assert (null != prevNNDirs);
-          copyNameDirs(prevNNDirs, namespaceDirs, conf);
-        }
-        
-        nnCounterForFormat++;
-        if (formatThisOne) {
-          // Allow overriding clusterID for specific NNs to test
-          // misconfiguration.
-          if (nn.getClusterId() == null) {
-            StartupOption.FORMAT.setClusterId(clusterId);
-          } else {
-            StartupOption.FORMAT.setClusterId(nn.getClusterId());
-          }
-          DFSTestUtil.formatNameNode(conf);
-        }
-        prevNNDirs = namespaceDirs;
-      }
-
-      // Start all Namenodes
-      for (NNConf nn : nameservice.getNNs()) {
-        Configuration hdfsConf = new Configuration(conf);
-        initNameNodeConf(hdfsConf, nsId, nn.getNnId(), manageNameDfsDirs,
-            enableManagedDfsDirsRedundancy, nnCounter);
-        createNameNode(nnCounter, hdfsConf, numDataNodes, false, operation,
-            clusterId, nsId, nn.getNnId());
-        // Record the last namenode uri
-        lastDefaultFileSystem = hdfsConf.get(FS_DEFAULT_NAME_KEY);
-        nnCounter++;
-      }
-      if (!federation && lastDefaultFileSystem != null) {
-        // Set the default file system to the actual bind address of NN.
-        conf.set(FS_DEFAULT_NAME_KEY, lastDefaultFileSystem);
+        conf.set(DFSUtil.addKeySuffixes(DFS_HA_NAMENODES_KEY_PREFIX, nameservice.getId()), Joiner
+            .on(",").join(nnIds));
       }
     }
-
   }
-  
+
   public URI getSharedEditsDir(int minNN, int maxNN) throws IOException {
     return formatSharedEditsDir(base_dir, minNN, maxNN);
   }
-  
+
   public static URI formatSharedEditsDir(File baseDir, int minNN, int maxNN)
       throws IOException {
     return fileAsURI(new File(baseDir, "shared-edits-" +
         minNN + "-through-" + maxNN));
   }
-  
+
   public NameNodeInfo[] getNameNodeInfos() {
-    return this.nameNodes;
+    return this.namenodes.values().toArray(new NameNodeInfo[0]);
   }
 
-  private void initNameNodeConf(Configuration conf,
-      String nameserviceId, String nnId,
-      boolean manageNameDfsDirs, boolean enableManagedDfsDirsRedundancy,
-      int nnIndex) throws IOException {
+  /**
+   * @param nsIndex index of the namespace id to check
+   * @return all the namenodes bound to the given namespace index
+   */
+  public NameNodeInfo[] getNameNodeInfos(int nsIndex) {
+    int i = 0;
+    for (String ns : this.namenodes.keys()) {
+      if (i++ == nsIndex) {
+        return this.namenodes.get(ns).toArray(new NameNodeInfo[0]);
+      }
+    }
+    return null;
+  }
+
+  /**
+   * @param nameservice id of nameservice to read
+   * @return all the namenodes bound to the given namespace index
+   */
+  public NameNodeInfo[] getNameNodeInfos(String nameservice) {
+    for (String ns : this.namenodes.keys()) {
+      if (nameservice.equals(ns)) {
+        return this.namenodes.get(ns).toArray(new NameNodeInfo[0]);
+      }
+    }
+    return null;
+  }
+
+
+  private void initNameNodeConf(Configuration conf, String nameserviceId, int nsIndex, String nnId,
+      boolean manageNameDfsDirs, boolean enableManagedDfsDirsRedundancy, int nnIndex)
+      throws IOException {
     if (nameserviceId != null) {
       conf.set(DFS_NAMESERVICE_ID, nameserviceId);
     }
     if (nnId != null) {
       conf.set(DFS_HA_NAMENODE_ID_KEY, nnId);
     }
-    
     if (manageNameDfsDirs) {
       if (enableManagedDfsDirsRedundancy) {
-        conf.set(DFS_NAMENODE_NAME_DIR_KEY,
-            fileAsURI(new File(base_dir, "name" + (2*nnIndex + 1)))+","+
-            fileAsURI(new File(base_dir, "name" + (2*nnIndex + 2))));
-        conf.set(DFS_NAMENODE_CHECKPOINT_DIR_KEY,
-            fileAsURI(new File(base_dir, "namesecondary" + (2*nnIndex + 1)))+","+
-            fileAsURI(new File(base_dir, "namesecondary" + (2*nnIndex + 2))));
+        File[] files = getNameNodeDirectory(nsIndex, nnIndex);
+        conf.set(DFS_NAMENODE_NAME_DIR_KEY, fileAsURI(files[0]) + "," + fileAsURI(files[1]));
+        files = getCheckpointDirectory(nsIndex, nnIndex);
+        conf.set(DFS_NAMENODE_CHECKPOINT_DIR_KEY, fileAsURI(files[0]) + "," + fileAsURI(files[1]));
       } else {
-        conf.set(DFS_NAMENODE_NAME_DIR_KEY,
-            fileAsURI(new File(base_dir, "name" + (2*nnIndex + 1))).
-              toString());
-        conf.set(DFS_NAMENODE_CHECKPOINT_DIR_KEY,
-            fileAsURI(new File(base_dir, "namesecondary" + (2*nnIndex + 1))).
-              toString());
+        File[] files = getNameNodeDirectory(nsIndex, nnIndex);
+        conf.set(DFS_NAMENODE_NAME_DIR_KEY, fileAsURI(files[0]).toString());
+        files = getCheckpointDirectory(nsIndex, nnIndex);
+        conf.set(DFS_NAMENODE_CHECKPOINT_DIR_KEY, fileAsURI(files[0]).toString());
       }
     }
   }
+
+  private File[] getNameNodeDirectory(int nameserviceIndex, int nnIndex) {
+    return getNameNodeDirectory(base_dir, nameserviceIndex, nnIndex);
+  }
+
+  public static File[] getNameNodeDirectory(String base_dir, int nsIndex, int nnIndex) {
+    return getNameNodeDirectory(new File(base_dir), nsIndex, nnIndex);
+  }
+
+  public static File[] getNameNodeDirectory(File base_dir, int nsIndex, int nnIndex) {
+    File[] files = new File[2];
+    files[0] = new File(base_dir, "name-" + nsIndex + "-" + (2 * nnIndex + 1));
+    files[1] = new File(base_dir, "name-" + nsIndex + "-" + (2 * nnIndex + 2));
+    return files;
+  }
+
+  public File[] getCheckpointDirectory(int nsIndex, int nnIndex) {
+    return getCheckpointDirectory(base_dir, nsIndex, nnIndex);
+  }
+
+  public static File[] getCheckpointDirectory(String base_dir, int nsIndex, int nnIndex) {
+    return getCheckpointDirectory(new File(base_dir), nsIndex, nnIndex);
+  }
+
+  public static File[] getCheckpointDirectory(File base_dir, int nsIndex, int nnIndex) {
+    File[] files = new File[2];
+    files[0] = new File(base_dir, "namesecondary-" + nsIndex + "-" + (2 * nnIndex + 1));
+    files[1] = new File(base_dir, "namesecondary-" + nsIndex + "-" + (2 * nnIndex + 2));
+    return files;
+  }
+
 
   public static void copyNameDirs(Collection<URI> srcDirs, Collection<URI> dstDirs,
       Configuration dstConf) throws IOException {
@@ -1131,7 +1237,7 @@ public class MiniDFSCluster implements AutoCloseable {
         nnConf.getNnId());
     conf.set(key, "127.0.0.1:" + nnConf.getIpcPort());
   }
-  
+
   private static String[] createArgs(StartupOption operation) {
     if (operation == StartupOption.ROLLINGUPGRADE) {
       return new String[]{operation.getName(),
@@ -1143,12 +1249,9 @@ public class MiniDFSCluster implements AutoCloseable {
             new String[] {} : new String[] {operation.getName()};
     return args;
   }
-  
-  private void createNameNode(int nnIndex, Configuration hdfsConf,
-      int numDataNodes, boolean format, StartupOption operation,
-      String clusterId, String nameserviceId,
-      String nnId)
-      throws IOException {
+
+  private void createNameNode(Configuration hdfsConf, boolean format, StartupOption operation,
+      String clusterId, String nameserviceId, String nnId) throws IOException {
     // Format and clean out DataNode directories
     if (format) {
       DFSTestUtil.formatNameNode(hdfsConf);
@@ -1156,14 +1259,12 @@ public class MiniDFSCluster implements AutoCloseable {
     if (operation == StartupOption.UPGRADE){
       operation.setClusterId(clusterId);
     }
-    
-    // Start the NameNode after saving the default file system.
+
     String[] args = createArgs(operation);
     NameNode nn =  NameNode.createNameNode(args, hdfsConf);
     if (operation == StartupOption.RECOVER) {
       return;
     }
-    
     // After the NN has started, set back the bound ports into
     // the conf
     hdfsConf.set(DFSUtil.addKeySuffixes(DFS_NAMENODE_RPC_ADDRESS_KEY,
@@ -1184,8 +1285,9 @@ public class MiniDFSCluster implements AutoCloseable {
     copyKeys(hdfsConf, conf, nameserviceId, nnId);
     DFSUtil.setGenericConf(hdfsConf, nameserviceId, nnId,
         DFS_NAMENODE_HTTP_ADDRESS_KEY);
-    nameNodes[nnIndex] = new NameNodeInfo(nn, nameserviceId, nnId,
+    NameNodeInfo info = new NameNodeInfo(nn, nameserviceId, nnId,
         operation, hdfsConf);
+    namenodes.put(nameserviceId, info);
   }
 
   /**
@@ -1195,13 +1297,13 @@ public class MiniDFSCluster implements AutoCloseable {
     checkSingleNameNode();
     return getURI(0);
   }
-  
+
   /**
    * @return URI of the given namenode in MiniDFSCluster
    */
   public URI getURI(int nnIndex) {
     String hostPort =
-        nameNodes[nnIndex].nameNode.getNameNodeAddressHostPortString();
+        getNN(nnIndex).nameNode.getNameNodeAddressHostPortString();
     URI uri = null;
     try {
       uri = new URI("hdfs://" + hostPort);
@@ -1210,7 +1312,7 @@ public class MiniDFSCluster implements AutoCloseable {
     }
     return uri;
   }
-  
+
   public int getInstanceId() {
     return instanceId;
   }
@@ -1219,8 +1321,20 @@ public class MiniDFSCluster implements AutoCloseable {
    * @return Configuration of for the given namenode
    */
   public Configuration getConfiguration(int nnIndex) {
-    return nameNodes[nnIndex].conf;
+    return getNN(nnIndex).conf;
   }
+
+  private NameNodeInfo getNN(int nnIndex) {
+    int count = 0;
+    for (NameNodeInfo nn : namenodes.values()) {
+      if (count == nnIndex) {
+        return nn;
+      }
+      count++;
+    }
+    return null;
+  }
+
 
   /**
    * wait for the given namenode to get out of safemode.
@@ -1234,7 +1348,7 @@ public class MiniDFSCluster implements AutoCloseable {
       }
     }
   }
-  
+
   /**
    * wait for the cluster to get out of safemode.
    */
@@ -1277,7 +1391,7 @@ public class MiniDFSCluster implements AutoCloseable {
   /**
    * Modify the config and start up additional DataNodes.  The info port for
    * DataNodes is guaranteed to use a free port.
-   *  
+   *
    *  Data nodes can run with the name node in the mini cluster or
    *  a real name node. For example, running with a real name node is useful
    *  when running simulated data nodes with a real name node.
@@ -1298,8 +1412,8 @@ public class MiniDFSCluster implements AutoCloseable {
    *
    * @throws IllegalStateException if NameNode has been shutdown
    */
-  public synchronized void startDataNodes(Configuration conf, int numDataNodes, 
-                             boolean manageDfsDirs, StartupOption operation, 
+  public synchronized void startDataNodes(Configuration conf, int numDataNodes,
+                             boolean manageDfsDirs, StartupOption operation,
                              String[] racks, String[] hosts,
                              long[] simulatedCapacities) throws IOException {
     startDataNodes(conf, numDataNodes, manageDfsDirs, operation, racks,
@@ -1309,7 +1423,7 @@ public class MiniDFSCluster implements AutoCloseable {
   /**
    * Modify the config and start up additional DataNodes.  The info port for
    * DataNodes is guaranteed to use a free port.
-   *  
+   *
    *  Data nodes can run with the name node in the mini cluster or
    *  a real name node. For example, running with a real name node is useful
    *  when running simulated data nodes with a real name node.
@@ -1331,8 +1445,8 @@ public class MiniDFSCluster implements AutoCloseable {
    *
    * @throws IllegalStateException if NameNode has been shutdown
    */
-  public synchronized void startDataNodes(Configuration conf, int numDataNodes, 
-                             boolean manageDfsDirs, StartupOption operation, 
+  public synchronized void startDataNodes(Configuration conf, int numDataNodes,
+                             boolean manageDfsDirs, StartupOption operation,
                              String[] racks, String[] hosts,
                              long[] simulatedCapacities,
                              boolean setupHostsFile) throws IOException {
@@ -1341,7 +1455,7 @@ public class MiniDFSCluster implements AutoCloseable {
   }
 
   public synchronized void startDataNodes(Configuration conf, int numDataNodes,
-      boolean manageDfsDirs, StartupOption operation, 
+      boolean manageDfsDirs, StartupOption operation,
       String[] racks, String[] hosts,
       long[] simulatedCapacities,
       boolean setupHostsFile,
@@ -1353,7 +1467,7 @@ public class MiniDFSCluster implements AutoCloseable {
   /**
    * Modify the config and start up additional DataNodes.  The info port for
    * DataNodes is guaranteed to use a free port.
-   *  
+   *
    *  Data nodes can run with the name node in the mini cluster or
    *  a real name node. For example, running with a real name node is useful
    *  when running simulated data nodes with a real name node.
@@ -1401,7 +1515,6 @@ public class MiniDFSCluster implements AutoCloseable {
     }
 
     int curDatanodesNum = dataNodes.size();
-    final int curDatanodesNumSaved = curDatanodesNum;
     // for mincluster's the default initialDelay for BRs is 0
     if (conf.get(DFS_BLOCKREPORT_INITIAL_DELAY_KEY) == null) {
       conf.setLong(DFS_BLOCKREPORT_INITIAL_DELAY_KEY, 0);
@@ -1425,16 +1538,16 @@ public class MiniDFSCluster implements AutoCloseable {
       }
     }
 
-    if (simulatedCapacities != null 
+    if (simulatedCapacities != null
         && numDataNodes > simulatedCapacities.length) {
-      throw new IllegalArgumentException( "The length of simulatedCapacities [" 
+      throw new IllegalArgumentException( "The length of simulatedCapacities ["
           + simulatedCapacities.length
           + "] is less than the number of datanodes [" + numDataNodes + "].");
     }
-    
+
     if (dnConfOverlays != null
         && numDataNodes > dnConfOverlays.length) {
-      throw new IllegalArgumentException( "The length of dnConfOverlays [" 
+      throw new IllegalArgumentException( "The length of dnConfOverlays ["
           + dnConfOverlays.length
           + "] is less than the number of datanodes [" + numDataNodes + "].");
     }
@@ -1442,7 +1555,7 @@ public class MiniDFSCluster implements AutoCloseable {
     String [] dnArgs = (operation == null ||
                         operation != StartupOption.ROLLBACK) ?
         null : new String[] {operation.getName()};
-    
+
     DataNode[] dns = new DataNode[numDataNodes];
     for (int i = curDatanodesNum; i < curDatanodesNum+numDataNodes; i++) {
       Configuration dnConf = new HdfsConfiguration(conf);
@@ -1540,21 +1653,30 @@ public class MiniDFSCluster implements AutoCloseable {
     this.numDataNodes += numDataNodes;
     waitActive();
 
-    
-    setDataNodeStorageCapacities(
-        curDatanodesNum,
-        numDataNodes,
-        dns,
-        storageCapacities);
-
-    /* memorize storage capacities */
     if (storageCapacities != null) {
-      storageCap.addAll(Arrays.asList(storageCapacities));
+      for (int i = curDatanodesNum; i < curDatanodesNum+numDataNodes; ++i) {
+        final int index = i - curDatanodesNum;
+        try (FsDatasetSpi.FsVolumeReferences volumes =
+            dns[index].getFSDataset().getFsVolumeReferences()) {
+          assert storageCapacities[index].length == storagesPerDatanode;
+          assert volumes.size() == storagesPerDatanode;
+
+          int j = 0;
+          for (FsVolumeSpi fvs : volumes) {
+            FsVolumeImpl volume = (FsVolumeImpl) fvs;
+            LOG.info("setCapacityForTesting " + storageCapacities[index][j]
+                + " for [" + volume.getStorageType() + "]" + volume
+                .getStorageID());
+            volume.setCapacityForTesting(storageCapacities[index][j]);
+            j++;
+          }
+        }
+      }
     }
   }
-  
-  
-  
+
+
+
   /**
    * Modify the config and start up the DataNodes.  The info port for
    * DataNodes is guaranteed to use a free port.
@@ -1563,7 +1685,7 @@ public class MiniDFSCluster implements AutoCloseable {
    *          will be modified as necessary.
    * @param numDataNodes Number of DataNodes to start; may be zero
    * @param manageDfsDirs if true, the data directories for DataNodes will be
-   *          created and {@link DFSConfigKeys#DFS_DATANODE_DATA_DIR_KEY} will be 
+   *          created and {@link DFSConfigKeys#DFS_DATANODE_DATA_DIR_KEY} will be
    *          set in the conf
    * @param operation the operation with which to start the DataNodes.  If null
    *          or StartupOption.FORMAT, then StartupOption.REGULAR will be used.
@@ -1571,19 +1693,19 @@ public class MiniDFSCluster implements AutoCloseable {
    *
    * @throws IllegalStateException if NameNode has been shutdown
    */
-  
-  public void startDataNodes(Configuration conf, int numDataNodes, 
-      boolean manageDfsDirs, StartupOption operation, 
+
+  public void startDataNodes(Configuration conf, int numDataNodes,
+      boolean manageDfsDirs, StartupOption operation,
       String[] racks
       ) throws IOException {
     startDataNodes(conf, numDataNodes, manageDfsDirs, operation, racks, null,
         null, false);
   }
-  
+
   /**
    * Modify the config and start up additional DataNodes.  The info port for
    * DataNodes is guaranteed to use a free port.
-   *  
+   *
    *  Data nodes can run with the name node in the mini cluster or
    *  a real name node. For example, running with a real name node is useful
    *  when running simulated data nodes with a real name node.
@@ -1594,7 +1716,7 @@ public class MiniDFSCluster implements AutoCloseable {
    *          will be modified as necessary.
    * @param numDataNodes Number of DataNodes to start; may be zero
    * @param manageDfsDirs if true, the data directories for DataNodes will be
-   *          created and {@link DFSConfigKeys#DFS_DATANODE_DATA_DIR_KEY} will 
+   *          created and {@link DFSConfigKeys#DFS_DATANODE_DATA_DIR_KEY} will
    *          be set in the conf
    * @param operation the operation with which to start the DataNodes.  If null
    *          or StartupOption.FORMAT, then StartupOption.REGULAR will be used.
@@ -1603,13 +1725,13 @@ public class MiniDFSCluster implements AutoCloseable {
    *
    * @throws IllegalStateException if NameNode has been shutdown
    */
-  public void startDataNodes(Configuration conf, int numDataNodes, 
-                             boolean manageDfsDirs, StartupOption operation, 
+  public void startDataNodes(Configuration conf, int numDataNodes,
+                             boolean manageDfsDirs, StartupOption operation,
                              String[] racks,
                              long[] simulatedCapacities) throws IOException {
     startDataNodes(conf, numDataNodes, manageDfsDirs, operation, racks, null,
                    simulatedCapacities, false);
-    
+
   }
 
   /**
@@ -1623,16 +1745,16 @@ public class MiniDFSCluster implements AutoCloseable {
     }
     ToolRunner.run(new DFSAdmin(conf), new String[]{"-finalizeUpgrade"});
   }
-  
+
   /**
-   * Finalize cluster for the namenode at the given index 
+   * Finalize cluster for the namenode at the given index
    * @see MiniDFSCluster#finalizeCluster(Configuration)
    * @param nnIndex index of the namenode
    * @param conf configuration
    * @throws Exception
    */
   public void finalizeCluster(int nnIndex, Configuration conf) throws Exception {
-    finalizeNamenode(nameNodes[nnIndex].nameNode, nameNodes[nnIndex].conf);
+    finalizeNamenode(getNN(nnIndex).nameNode, getNN(nnIndex).conf);
   }
 
   /**
@@ -1643,7 +1765,7 @@ public class MiniDFSCluster implements AutoCloseable {
    * @throws IllegalStateException if the Namenode is not running.
    */
   public void finalizeCluster(Configuration conf) throws Exception {
-    for (NameNodeInfo nnInfo : nameNodes) {
+    for (NameNodeInfo nnInfo : namenodes.values()) {
       if (nnInfo == null) {
         throw new IllegalStateException("Attempting to finalize "
             + "Namenode but it is not running");
@@ -1651,11 +1773,11 @@ public class MiniDFSCluster implements AutoCloseable {
       finalizeNamenode(nnInfo.nameNode, nnInfo.conf);
     }
   }
-  
+
   public int getNumNameNodes() {
-    return nameNodes.length;
+    return namenodes.size();
   }
-  
+
   /**
    * Gets the started NameNode.  May be null.
    */
@@ -1663,7 +1785,7 @@ public class MiniDFSCluster implements AutoCloseable {
     checkSingleNameNode();
     return getNameNode(0);
   }
-  
+
   /**
    * Get an instance of the NameNode's RPC handler.
    */
@@ -1671,32 +1793,32 @@ public class MiniDFSCluster implements AutoCloseable {
     checkSingleNameNode();
     return getNameNodeRpc(0);
   }
-  
+
   /**
    * Get an instance of the NameNode's RPC handler.
    */
   public NamenodeProtocols getNameNodeRpc(int nnIndex) {
     return getNameNode(nnIndex).getRpcServer();
   }
-  
+
   /**
    * Gets the NameNode for the index.  May be null.
    */
   public NameNode getNameNode(int nnIndex) {
-    return nameNodes[nnIndex].nameNode;
+    return getNN(nnIndex).nameNode;
   }
-  
+
   /**
    * Return the {@link FSNamesystem} object.
    * @return {@link FSNamesystem} object.
    */
   public FSNamesystem getNamesystem() {
     checkSingleNameNode();
-    return NameNodeAdapter.getNamesystem(nameNodes[0].nameNode);
+    return NameNodeAdapter.getNamesystem(getNN(0).nameNode);
   }
-  
+
   public FSNamesystem getNamesystem(int nnIndex) {
-    return NameNodeAdapter.getNamesystem(nameNodes[nnIndex].nameNode);
+    return NameNodeAdapter.getNamesystem(getNN(nnIndex).nameNode);
   }
 
   /**
@@ -1710,7 +1832,7 @@ public class MiniDFSCluster implements AutoCloseable {
     }
     return list;
   }
-  
+
   /** @return the datanode having the ipc server listen port */
   public DataNode getDataNode(int ipcPort) {
     for(DataNode dn : getDataNodes()) {
@@ -1747,34 +1869,34 @@ public class MiniDFSCluster implements AutoCloseable {
    * Gets the rpc port used by the NameNode, because the caller
    * supplied port is not necessarily the actual port used.
    * Assumption: cluster has a single namenode
-   */     
+   */
   public int getNameNodePort() {
     checkSingleNameNode();
     return getNameNodePort(0);
   }
-    
+
   /**
    * Gets the rpc port used by the NameNode at the given index, because the
    * caller supplied port is not necessarily the actual port used.
-   */     
+   */
   public int getNameNodePort(int nnIndex) {
-    return nameNodes[nnIndex].nameNode.getNameNodeAddress().getPort();
+    return getNN(nnIndex).nameNode.getNameNodeAddress().getPort();
   }
 
   /**
    * @return the service rpc port used by the NameNode at the given index.
-   */     
+   */
   public int getNameNodeServicePort(int nnIndex) {
-    return nameNodes[nnIndex].nameNode.getServiceRpcAddress().getPort();
+    return getNN(nnIndex).nameNode.getServiceRpcAddress().getPort();
   }
-    
+
   /**
    * Shutdown all the nodes in the cluster.
    */
   public void shutdown() {
       shutdown(false);
   }
-    
+
   /**
    * Shutdown all the nodes in the cluster.
    */
@@ -1806,7 +1928,7 @@ public class MiniDFSCluster implements AutoCloseable {
       fileSystems.clear();
     }
     shutdownDataNodes();
-    for (NameNodeInfo nnInfo : nameNodes) {
+    for (NameNodeInfo nnInfo : namenodes.values()) {
       if (nnInfo == null) continue;
       stopAndJoinNameNode(nnInfo.nameNode);
     }
@@ -1818,16 +1940,18 @@ public class MiniDFSCluster implements AutoCloseable {
         base_dir.deleteOnExit();
       }
     }
-
   }
-  
+
   /**
    * Shutdown all DataNodes started by this class.  The NameNode
    * is left running so that new DataNodes may be started.
    */
   public void shutdownDataNodes() {
     for (int i = dataNodes.size()-1; i >= 0; i--) {
-      shutdownDataNode(i);
+      LOG.info("Shutting down DataNode " + i);
+      DataNode dn = dataNodes.remove(i).datanode;
+      dn.shutdown();
+      numDataNodes--;
     }
   }
 
@@ -1845,21 +1969,20 @@ public class MiniDFSCluster implements AutoCloseable {
    * Shutdown all the namenodes.
    */
   public synchronized void shutdownNameNodes() {
-    for (int i = 0; i < nameNodes.length; i++) {
+    for (int i = 0; i < namenodes.size(); i++) {
       shutdownNameNode(i);
     }
   }
-  
+
   /**
    * Shutdown the namenode at a given index.
    */
   public synchronized void shutdownNameNode(int nnIndex) {
-    NameNode nn = nameNodes[nnIndex].nameNode;
-    if (nn != null) {
-      stopAndJoinNameNode(nn);
-      Configuration conf = nameNodes[nnIndex].conf;
-      nameNodes[nnIndex] = new NameNodeInfo(null, null, null, null, conf);
-    }
+    NameNodeInfo info = getNN(nnIndex);
+    stopAndJoinNameNode(info.nameNode);
+    info.nnId = null;
+    info.nameNode = null;
+    info.nameserviceId = null;
   }
 
   /**
@@ -1879,12 +2002,12 @@ public class MiniDFSCluster implements AutoCloseable {
    * Restart all namenodes.
    */
   public synchronized void restartNameNodes() throws IOException {
-    for (int i = 0; i < nameNodes.length; i++) {
+    for (int i = 0; i < namenodes.size(); i++) {
       restartNameNode(i, false);
     }
     waitActive();
   }
-  
+
   /**
    * Restart the namenode.
    */
@@ -1901,7 +2024,7 @@ public class MiniDFSCluster implements AutoCloseable {
     checkSingleNameNode();
     restartNameNode(0, waitActive);
   }
-  
+
   /**
    * Restart the namenode at a given index.
    */
@@ -1915,19 +2038,19 @@ public class MiniDFSCluster implements AutoCloseable {
    */
   public synchronized void restartNameNode(int nnIndex, boolean waitActive,
       String... args) throws IOException {
-    String nameserviceId = nameNodes[nnIndex].nameserviceId;
-    String nnId = nameNodes[nnIndex].nnId;
-    StartupOption startOpt = nameNodes[nnIndex].startOpt;
-    Configuration conf = nameNodes[nnIndex].conf;
+    NameNodeInfo info = getNN(nnIndex);
+    StartupOption startOpt = info.startOpt;
+
     shutdownNameNode(nnIndex);
     if (args.length != 0) {
       startOpt = null;
     } else {
       args = createArgs(startOpt);
     }
-    NameNode nn = NameNode.createNameNode(args, conf);
-    nameNodes[nnIndex] = new NameNodeInfo(nn, nameserviceId, nnId, startOpt,
-        conf);
+
+    NameNode nn = NameNode.createNameNode(args, info.conf);
+    info.nameNode = nn;
+    info.setStartOpt(startOpt);
     if (waitActive) {
       waitClusterUp();
       LOG.info("Restarted the namenode");
@@ -1975,7 +2098,7 @@ public class MiniDFSCluster implements AutoCloseable {
       throws IOException{
     return corruptBlockOnDataNodesHelper(block, true);
   }
-  
+
   public String readBlockOnDataNode(int i, ExtendedBlock block)
       throws IOException {
     assert (i >= 0 && i < dataNodes.size()) : "Invalid datanode "+i;
@@ -2062,7 +2185,7 @@ public class MiniDFSCluster implements AutoCloseable {
     DataNode dn = dnprop.datanode;
     LOG.info("MiniDFSCluster Stopping DataNode " +
                        dn.getDisplayName() +
-                       " from a total of " + (dataNodes.size() + 1) + 
+                       " from a total of " + (dataNodes.size() + 1) +
                        " datanodes.");
     dn.shutdown();
     numDataNodes--;
@@ -2077,8 +2200,6 @@ public class MiniDFSCluster implements AutoCloseable {
     int node = -1;
     for (int i = 0; i < dataNodes.size(); i++) {
       DataNode dn = dataNodes.get(i).datanode;
-      LOG.info("DN name=" + dnName + " found DN=" + dn +
-          " with name=" + dn.getDisplayName());
       if (dnName.equals(dn.getDatanodeId().getXferAddr())) {
         node = i;
         break;
@@ -2119,20 +2240,10 @@ public class MiniDFSCluster implements AutoCloseable {
     return restartDataNode(dnprop, false);
   }
 
-  private void waitDataNodeFullyStarted(final DataNode dn)
-      throws TimeoutException, InterruptedException {
-    GenericTestUtils.waitFor(new Supplier<Boolean>() {
-      @Override
-      public Boolean get() {
-        return dn.isDatanodeFullyStarted();
-      }
-    }, 100, 60000);
-  }
-
   /**
    * Restart a datanode, on the same port if requested
    * @param dnprop the datanode to restart
-   * @param keepPort whether to use the same port 
+   * @param keepPort whether to use the same port
    * @return true if restarting is successful
    * @throws IOException
    */
@@ -2144,72 +2255,16 @@ public class MiniDFSCluster implements AutoCloseable {
     Configuration newconf = new HdfsConfiguration(conf); // save cloned config
     if (keepPort) {
       InetSocketAddress addr = dnprop.datanode.getXferAddress();
-      conf.set(DFS_DATANODE_ADDRESS_KEY, 
+      conf.set(DFS_DATANODE_ADDRESS_KEY,
           addr.getAddress().getHostAddress() + ":" + addr.getPort());
       conf.set(DFS_DATANODE_IPC_ADDRESS_KEY,
-          addr.getAddress().getHostAddress() + ":" + dnprop.ipcPort); 
+          addr.getAddress().getHostAddress() + ":" + dnprop.ipcPort);
     }
-    final DataNode newDn = DataNode.createDataNode(args, conf, secureResources);
-
-    final DataNodeProperties dnp = new DataNodeProperties(
-        newDn,
-        newconf,
-        args,
-        secureResources,
-        newDn.getIpcPort());
-    dataNodes.add(dnp);
+    DataNode newDn = DataNode.createDataNode(args, conf, secureResources);
+    dataNodes.add(new DataNodeProperties(
+        newDn, newconf, args, secureResources, newDn.getIpcPort()));
     numDataNodes++;
-
-    setDataNodeStorageCapacities(
-        dataNodes.lastIndexOf(dnp),
-        newDn,
-        storageCap.toArray(new long[][]{}));
     return true;
-  }
-
-  private synchronized void setDataNodeStorageCapacities(
-      final int curDatanodesNum,
-      final int numDNs,
-      final DataNode[] dns,
-      long[][] storageCapacities) throws IOException {
-    if (storageCapacities != null) {
-      for (int i = curDatanodesNum; i < curDatanodesNum + numDNs; ++i) {
-        final int index = i - curDatanodesNum;
-        setDataNodeStorageCapacities(index, dns[index], storageCapacities);
-      }
-    }
-  }
-
-  private synchronized void setDataNodeStorageCapacities(
-      final int curDnIdx,
-      final DataNode curDn,
-      long[][] storageCapacities) throws IOException {
-
-    if (storageCapacities == null || storageCapacities.length == 0) {
-      return;
-    }
-
-    try {
-      waitDataNodeFullyStarted(curDn);
-    } catch (TimeoutException | InterruptedException e) {
-      throw new IOException(e);
-    }
-
-    try (FsDatasetSpi.FsVolumeReferences volumes = curDn.getFSDataset()
-        .getFsVolumeReferences()) {
-      assert storageCapacities[curDnIdx].length == storagesPerDatanode;
-      assert volumes.size() == storagesPerDatanode;
-
-      int j = 0;
-      for (FsVolumeSpi fvs : volumes) {
-        FsVolumeImpl volume = (FsVolumeImpl) fvs;
-        LOG.info("setCapacityForTesting " + storageCapacities[curDnIdx][j]
-            + " for [" + volume.getStorageType() + "]" + volume.getStorageID());
-        volume.setCapacityForTesting(storageCapacities[curDnIdx][j]);
-        j++;
-      }
-    }
-    DataNodeTestUtils.triggerHeartbeat(curDn);
   }
 
   /*
@@ -2285,13 +2340,13 @@ public class MiniDFSCluster implements AutoCloseable {
   public boolean restartDataNodes() throws IOException {
     return restartDataNodes(false);
   }
-  
+
   /**
    * Returns true if the NameNode is running and is out of Safe Mode
    * or if waiting for safe mode is disabled.
    */
   public boolean isNameNodeUp(int nnIndex) {
-    NameNode nameNode = nameNodes[nnIndex].nameNode;
+    NameNode nameNode = getNN(nnIndex).nameNode;
     if (nameNode == null) {
       return false;
     }
@@ -2309,14 +2364,14 @@ public class MiniDFSCluster implements AutoCloseable {
    * Returns true if all the NameNodes are running and is out of Safe Mode.
    */
   public boolean isClusterUp() {
-    for (int index = 0; index < nameNodes.length; index++) {
+    for (int index = 0; index < namenodes.size(); index++) {
       if (!isNameNodeUp(index)) {
         return false;
       }
     }
     return true;
   }
-  
+
   /**
    * Returns true if there is at least one DataNode running.
    */
@@ -2331,7 +2386,7 @@ public class MiniDFSCluster implements AutoCloseable {
     }
     return false;
   }
-  
+
   /**
    * Get a client handle to the DFS cluster with a single namenode.
    */
@@ -2339,15 +2394,13 @@ public class MiniDFSCluster implements AutoCloseable {
     checkSingleNameNode();
     return getFileSystem(0);
   }
-  
+
   /**
    * Get a client handle to the DFS cluster for the namenode at given index.
    */
   public DistributedFileSystem getFileSystem(int nnIndex) throws IOException {
-    DistributedFileSystem dfs = (DistributedFileSystem) FileSystem.get(
-        getURI(nnIndex), nameNodes[nnIndex].conf);
-    fileSystems.add(dfs);
-    return dfs;
+    return (DistributedFileSystem) addFileSystem(FileSystem.get(getURI(nnIndex),
+        getNN(nnIndex).conf));
   }
 
   /**
@@ -2355,17 +2408,20 @@ public class MiniDFSCluster implements AutoCloseable {
    * This simulating different threads working on different FileSystem instances.
    */
   public FileSystem getNewFileSystemInstance(int nnIndex) throws IOException {
-    FileSystem dfs = FileSystem.newInstance(getURI(nnIndex), nameNodes[nnIndex].conf);
-    fileSystems.add(dfs);
-    return dfs;
+    return addFileSystem(FileSystem.newInstance(getURI(nnIndex), getNN(nnIndex).conf));
   }
-  
+
+  private <T extends FileSystem> T addFileSystem(T fs) {
+    fileSystems.add(fs);
+    return fs;
+  }
+
   /**
    * @return a http URL
    */
   public String getHttpUri(int nnIndex) {
     return "http://"
-        + nameNodes[nnIndex].conf
+        + getNN(nnIndex).conf
             .get(DFS_NAMENODE_HTTP_ADDRESS_KEY);
   }
   
@@ -2374,8 +2430,7 @@ public class MiniDFSCluster implements AutoCloseable {
    */
   public HftpFileSystem getHftpFileSystem(int nnIndex) throws IOException {
     String uri = "hftp://"
-        + nameNodes[nnIndex].conf
-            .get(DFS_NAMENODE_HTTP_ADDRESS_KEY);
+        + getNN(nnIndex).conf.get(DFS_NAMENODE_HTTP_ADDRESS_KEY);
     try {
       return (HftpFileSystem)FileSystem.get(new URI(uri), conf);
     } catch (URISyntaxException e) {
@@ -2403,29 +2458,29 @@ public class MiniDFSCluster implements AutoCloseable {
    * Get the directories where the namenode stores its image.
    */
   public Collection<URI> getNameDirs(int nnIndex) {
-    return FSNamesystem.getNamespaceDirs(nameNodes[nnIndex].conf);
+    return FSNamesystem.getNamespaceDirs(getNN(nnIndex).conf);
   }
 
   /**
    * Get the directories where the namenode stores its edits.
    */
   public Collection<URI> getNameEditsDirs(int nnIndex) throws IOException {
-    return FSNamesystem.getNamespaceEditsDirs(nameNodes[nnIndex].conf);
+    return FSNamesystem.getNamespaceEditsDirs(getNN(nnIndex).conf);
   }
-  
+
   public void transitionToActive(int nnIndex) throws IOException,
       ServiceFailedException {
     getNameNode(nnIndex).getRpcServer().transitionToActive(
         new StateChangeRequestInfo(RequestSource.REQUEST_BY_USER_FORCED));
   }
-  
+
   public void transitionToStandby(int nnIndex) throws IOException,
       ServiceFailedException {
     getNameNode(nnIndex).getRpcServer().transitionToStandby(
         new StateChangeRequestInfo(RequestSource.REQUEST_BY_USER_FORCED));
   }
-  
-  
+
+
   public void triggerBlockReports()
       throws IOException {
     for (DataNode dn : getDataNodes()) {
@@ -2451,11 +2506,12 @@ public class MiniDFSCluster implements AutoCloseable {
 
   /** Wait until the given namenode gets registration from all the datanodes */
   public void waitActive(int nnIndex) throws IOException {
-    if (nameNodes.length == 0 || nameNodes[nnIndex] == null
-        || nameNodes[nnIndex].nameNode == null) {
+    if (namenodes.size() == 0 || getNN(nnIndex) == null || getNN(nnIndex).nameNode == null) {
       return;
     }
-    InetSocketAddress addr = nameNodes[nnIndex].nameNode.getServiceRpcAddress();
+
+    NameNodeInfo info = getNN(nnIndex);
+    InetSocketAddress addr = info.nameNode.getServiceRpcAddress();
     assert addr.getPort() != 0;
     DFSClient client = new DFSClient(addr, conf);
 
@@ -2474,8 +2530,7 @@ public class MiniDFSCluster implements AutoCloseable {
   /** Wait until the given namenode gets first block reports from all the datanodes */
   public void waitFirstBRCompleted(int nnIndex, int timeout) throws
       IOException, TimeoutException, InterruptedException {
-    if (nameNodes.length == 0 || nameNodes[nnIndex] == null
-        || nameNodes[nnIndex].nameNode == null) {
+    if (namenodes.size() == 0 || getNN(nnIndex) == null || getNN(nnIndex).nameNode == null) {
       return;
     }
 
@@ -2500,7 +2555,7 @@ public class MiniDFSCluster implements AutoCloseable {
    * Wait until the cluster is active and running.
    */
   public void waitActive() throws IOException {
-    for (int index = 0; index < nameNodes.length; index++) {
+    for (int index = 0; index < namenodes.size(); index++) {
       int failedCount = 0;
       while (true) {
         try {
@@ -2520,7 +2575,14 @@ public class MiniDFSCluster implements AutoCloseable {
     }
     LOG.info("Cluster is active");
   }
-  
+
+  public void printNNs() {
+    for (int i = 0; i < namenodes.size(); i++) {
+      LOG.info("Have namenode " + i + ", info:" + getNN(i));
+      LOG.info(" has namenode: " + getNN(i).nameNode);
+    }
+  }
+
   private synchronized boolean shouldWait(DatanodeInfo[] dnInfo,
       InetSocketAddress addr) {
     // If a datanode failed to start, then do not wait
@@ -2532,13 +2594,13 @@ public class MiniDFSCluster implements AutoCloseable {
         return false;
       }
     }
-    
+
     // Wait for expected number of datanodes to start
     if (dnInfo.length != numDataNodes) {
       LOG.info("dnInfo.length != numDataNodes");
       return true;
     }
-    
+
     // if one of the data nodes is not fully started, continue to wait
     for (DataNodeProperties dn : dataNodes) {
       if (!dn.datanode.isDatanodeFullyStarted()) {
@@ -2546,7 +2608,7 @@ public class MiniDFSCluster implements AutoCloseable {
         return true;
       }
     }
-    
+
     // make sure all datanodes have sent first heartbeat to namenode,
     // using (capacity == 0) as proxy.
     for (DatanodeInfo dn : dnInfo) {
@@ -2555,7 +2617,7 @@ public class MiniDFSCluster implements AutoCloseable {
         return true;
       }
     }
-    
+
     // If datanode dataset is not initialized then wait
     for (DataNodeProperties dn : dataNodes) {
       if (DataNodeTestUtils.getFSDataset(dn.datanode) == null) {
@@ -2573,9 +2635,9 @@ public class MiniDFSCluster implements AutoCloseable {
       throw new IOException("Cannot remove data directory: " + data_dir);
     }
   }
-  
+
   /**
-   * 
+   *
    * @param dataNodeIndex - data node whose block report is desired - the index is same as for getDataNodes()
    * @return the block report for the specified data node
    */
@@ -2586,10 +2648,10 @@ public class MiniDFSCluster implements AutoCloseable {
     final DataNode dn = dataNodes.get(dataNodeIndex).datanode;
     return DataNodeTestUtils.getFSDataset(dn).getBlockReports(bpid);
   }
-  
-  
+
+
   /**
-   * 
+   *
    * @return block reports from all data nodes
    *    BlockListAsLongs is indexed in the same order as the list of datanodes returned by getDataNodes()
    */
@@ -2602,7 +2664,7 @@ public class MiniDFSCluster implements AutoCloseable {
     }
     return result;
   }
-  
+
   /**
    * This method is valid only if the data nodes have simulated data
    * @param dataNodeIndex - data node i which to inject - the index is same as for getDataNodes()
@@ -2612,7 +2674,7 @@ public class MiniDFSCluster implements AutoCloseable {
    * @throws IOException
    *              if not simulatedFSDataset
    *             if any of blocks already exist in the data node
-   *   
+   *
    */
   public void injectBlocks(int dataNodeIndex,
       Iterable<Block> blocksToInject, String bpid) throws IOException {
@@ -2657,11 +2719,11 @@ public class MiniDFSCluster implements AutoCloseable {
   public void setLeasePeriod(long soft, long hard) {
     NameNodeAdapter.setLeasePeriod(getNamesystem(), soft, hard);
   }
-  
+
   public void setLeasePeriod(long soft, long hard, int nnIndex) {
     NameNodeAdapter.setLeasePeriod(getNamesystem(nnIndex), soft, hard);
   }
-  
+
   public void setWaitSafeMode(boolean wait) {
     this.waitSafeMode = wait;
   }
@@ -2708,13 +2770,13 @@ public class MiniDFSCluster implements AutoCloseable {
 
   /**
    * Get the base directory for any DFS cluster whose configuration does
-   * not explicitly set it. This is done by retrieving the system property
-   * {@link #PROP_TEST_BUILD_DATA} (defaulting to "build/test/data" ),
-   * and returning that directory with a subdir of /dfs.
+   * not explicitly set it. This is done via
+   * {@link GenericTestUtils#getTestDir()}.
    * @return a directory for use as a miniDFS filesystem.
    */
   public static String getBaseDirectory() {
-    return System.getProperty(PROP_TEST_BUILD_DATA, "build/test/data") + "/dfs/";
+    return GenericTestUtils.getTestDir("dfs").getAbsolutePath()
+        + File.separator;
   }
 
   /**
@@ -2783,7 +2845,7 @@ public class MiniDFSCluster implements AutoCloseable {
   public static String getBPDir(File storageDir, String bpid, String dirName) {
     return getBPDir(storageDir, bpid) + dirName + "/";
   }
-  
+
   /**
    * Get finalized directory for a block pool
    * @param storageDir storage directory
@@ -2794,7 +2856,7 @@ public class MiniDFSCluster implements AutoCloseable {
     return new File(getBPDir(storageDir, bpid, Storage.STORAGE_DIR_CURRENT)
         + DataStorage.STORAGE_DIR_RBW );
   }
-  
+
   /**
    * Get finalized directory for a block pool
    * @param storageDir storage directory
@@ -2910,7 +2972,7 @@ public class MiniDFSCluster implements AutoCloseable {
       cluster.shutdown();
     }
   }
-  
+
   /**
    * Get all files related to a block from all the datanodes
    * @param block block for which corresponding files are needed
@@ -2926,7 +2988,7 @@ public class MiniDFSCluster implements AutoCloseable {
     }
     return list.toArray(new File[list.size()]);
   }
-  
+
   /**
    * Get the block data file for a block from a given datanode
    * @param dnIndex Index of the datanode to get block files for
@@ -2943,10 +3005,10 @@ public class MiniDFSCluster implements AutoCloseable {
     }
     return null;
   }
-  
+
   /**
    * Get the block metadata file for a block from a given datanode
-   * 
+   *
    * @param dnIndex Index of the datanode to get block files for
    * @param block block for which corresponding files are needed
    */
@@ -2961,13 +3023,13 @@ public class MiniDFSCluster implements AutoCloseable {
     }
     return null;
   }
-  
+
   /**
    * Throw an exception if the MiniDFSCluster is not started with a single
    * namenode
    */
   private void checkSingleNameNode() {
-    if (nameNodes.length != 1) {
+    if (namenodes.size() != 1) {
       throw new IllegalArgumentException("Namenode index is needed");
     }
   }
@@ -2975,7 +3037,7 @@ public class MiniDFSCluster implements AutoCloseable {
   /**
    * Add a namenode to a federated cluster and start it. Configuration of
    * datanodes in the cluster is refreshed to register with the new namenode.
-   * 
+   *
    * @return newly started namenode
    */
   public void addNameNode(Configuration conf, int namenodePort)
@@ -2983,23 +3045,21 @@ public class MiniDFSCluster implements AutoCloseable {
     if(!federation)
       throw new IOException("cannot add namenode to non-federated cluster");
 
-    int nnIndex = nameNodes.length;
-    int numNameNodes = nameNodes.length + 1;
-    NameNodeInfo[] newlist = new NameNodeInfo[numNameNodes];
-    System.arraycopy(nameNodes, 0, newlist, 0, nameNodes.length);
-    nameNodes = newlist;
-    String nameserviceId = NAMESERVICE_ID_PREFIX + (nnIndex + 1);
-    
+    int nameServiceIndex = namenodes.keys().size();
+    String nameserviceId = NAMESERVICE_ID_PREFIX + (namenodes.keys().size() + 1);
+
     String nameserviceIds = conf.get(DFS_NAMESERVICES);
     nameserviceIds += "," + nameserviceId;
     conf.set(DFS_NAMESERVICES, nameserviceIds);
-  
+
     String nnId = null;
     initNameNodeAddress(conf, nameserviceId,
         new NNConf(nnId).setIpcPort(namenodePort));
-    initNameNodeConf(conf, nameserviceId, nnId, true, true, nnIndex);
-    createNameNode(nnIndex, conf, numDataNodes, true, null, null,
-        nameserviceId, nnId);
+    // figure out the current number of NNs
+    NameNodeInfo[] infos = this.getNameNodeInfos(nameserviceId);
+    int nnIndex = infos == null ? 0 : infos.length;
+    initNameNodeConf(conf, nameserviceId, nameServiceIndex, nnId, true, true, nnIndex);
+    createNameNode(conf, true, null, null, nameserviceId, nnId);
 
     // Refresh datanodes with the newly started namenode
     for (DataNodeProperties dn : dataNodes) {
@@ -3010,7 +3070,7 @@ public class MiniDFSCluster implements AutoCloseable {
     // Wait for new namenode to get registrations from all the datanodes
     waitActive(nnIndex);
   }
-  
+
   protected void setupDatanodeAddress(Configuration conf, boolean setupHostsFile,
                            boolean checkDataNodeAddrConfig) throws IOException {
     if (setupHostsFile) {
@@ -3042,7 +3102,7 @@ public class MiniDFSCluster implements AutoCloseable {
       conf.set(DFS_DATANODE_IPC_ADDRESS_KEY, "127.0.0.1:0");
     }
   }
-  
+
   private void addToFile(String p, String address) throws IOException {
     File f = new File(p);
     f.createNewFile();

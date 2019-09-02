@@ -32,6 +32,7 @@ import javax.servlet.ServletContext;
 import com.google.common.annotations.VisibleForTesting;
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.conf.Configuration;
+import org.apache.hadoop.ha.HAServiceProtocol;
 import org.apache.hadoop.hdfs.DFSConfigKeys;
 import org.apache.hadoop.hdfs.DFSUtil;
 import org.apache.hadoop.hdfs.security.token.delegation.DelegationUtilsClient;
@@ -50,18 +51,18 @@ import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.security.http.RestCsrfPreventionFilter;
 
 /**
- * Encapsulates the HTTP server started by the NameNode. 
+ * Encapsulates the HTTP server started by the NameNode.
  */
 @InterfaceAudience.Private
 public class NameNodeHttpServer {
   private HttpServer2 httpServer;
   private final Configuration conf;
   private final NameNode nn;
-  
+
   private InetSocketAddress httpAddress;
   private InetSocketAddress httpsAddress;
   private final InetSocketAddress bindAddress;
-  
+
   public static final String NAMENODE_ADDRESS_ATTRIBUTE_KEY = "name.node.address";
   public static final String FSIMAGE_ATTRIBUTE_KEY = "name.system.image";
   protected static final String NAMENODE_ATTRIBUTE_KEY = "name.node";
@@ -183,7 +184,7 @@ public class NameNodeHttpServer {
           NetUtils.getHostPortString(httpsAddress));
     }
   }
-  
+
   private Map<String, String> getAuthFilterParams(Configuration conf)
       throws IOException {
     Map<String, String> params = new HashMap<String, String>();
@@ -256,7 +257,7 @@ public class NameNodeHttpServer {
 
   /**
    * Sets fsimage for use by servlets.
-   * 
+   *
    * @param fsImage FSImage to set
    */
   void setFSImage(FSImage fsImage) {
@@ -265,7 +266,7 @@ public class NameNodeHttpServer {
 
   /**
    * Sets address of namenode for use by servlets.
-   * 
+   *
    * @param nameNodeAddress InetSocketAddress to set
    */
   void setNameNodeAddress(InetSocketAddress nameNodeAddress) {
@@ -275,7 +276,7 @@ public class NameNodeHttpServer {
 
   /**
    * Sets startup progress of namenode for use by servlets.
-   * 
+   *
    * @param prog StartupProgress to set
    */
   void setStartupProgress(StartupProgress prog) {
@@ -289,10 +290,10 @@ public class NameNodeHttpServer {
     httpServer.addInternalServlet("getDelegationToken",
         DelegationUtilsClient.GET_DELEGATION_TOKEN_PATH_SPEC,
         GetDelegationTokenServlet.class, true);
-    httpServer.addInternalServlet("renewDelegationToken", 
+    httpServer.addInternalServlet("renewDelegationToken",
         DelegationUtilsClient.RENEW_DELEGATION_TOKEN_PATH_SPEC,
         RenewDelegationTokenServlet.class, true);
-    httpServer.addInternalServlet("cancelDelegationToken", 
+    httpServer.addInternalServlet("cancelDelegationToken",
         DelegationUtilsClient.CANCEL_DELEGATION_TOKEN_PATH_SPEC,
         CancelDelegationTokenServlet.class, true);
     httpServer.addInternalServlet("fsck", "/fsck", FsckServlet.class,
@@ -329,7 +330,7 @@ public class NameNodeHttpServer {
 
   /**
    * Returns StartupProgress associated with ServletContext.
-   * 
+   *
    * @param context ServletContext to get
    * @return StartupProgress associated with context
    */
@@ -345,5 +346,9 @@ public class NameNodeHttpServer {
   @VisibleForTesting
   public HttpServer2 getHttpServer() {
     return httpServer;
+  }
+
+  public static HAServiceProtocol.HAServiceState getNameNodeStateFromContext(ServletContext context) {
+    return getNameNodeFromContext(context).getServiceState();
   }
 }

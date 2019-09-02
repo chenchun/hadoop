@@ -29,13 +29,13 @@ import com.google.common.collect.ImmutableList;
 @InterfaceAudience.Private
 public class CheckpointConf {
   private static final Log LOG = LogFactory.getLog(CheckpointConf.class);
-  
+
   /** How often to checkpoint regardless of number of txns */
   private final long checkpointPeriod;    // in seconds
-  
+
   /** How often to poll the NN to check checkpointTxnCount */
   private final long checkpointCheckPeriod; // in seconds
-  
+
   /** checkpoint once every this many transactions, regardless of time */
   private final long checkpointTxnCount;
 
@@ -44,22 +44,30 @@ public class CheckpointConf {
 
   /** The output dir for legacy OIV image */
   private final String legacyOivImageDir;
-  
+
+  /**
+  * multiplier on the checkpoint period to allow other nodes to do the checkpointing, when not the
+  * 'primary' checkpoint node
+  */
+  private double quietMultiplier;
+
   public CheckpointConf(Configuration conf) {
     checkpointCheckPeriod = conf.getLong(
         DFS_NAMENODE_CHECKPOINT_CHECK_PERIOD_KEY,
         DFS_NAMENODE_CHECKPOINT_CHECK_PERIOD_DEFAULT);
-        
-    checkpointPeriod = conf.getLong(DFS_NAMENODE_CHECKPOINT_PERIOD_KEY, 
+
+    checkpointPeriod = conf.getLong(DFS_NAMENODE_CHECKPOINT_PERIOD_KEY,
                                     DFS_NAMENODE_CHECKPOINT_PERIOD_DEFAULT);
-    checkpointTxnCount = conf.getLong(DFS_NAMENODE_CHECKPOINT_TXNS_KEY, 
+    checkpointTxnCount = conf.getLong(DFS_NAMENODE_CHECKPOINT_TXNS_KEY,
                                   DFS_NAMENODE_CHECKPOINT_TXNS_DEFAULT);
     maxRetriesOnMergeError = conf.getInt(DFS_NAMENODE_CHECKPOINT_MAX_RETRIES_KEY,
                                   DFS_NAMENODE_CHECKPOINT_MAX_RETRIES_DEFAULT);
     legacyOivImageDir = conf.get(DFS_NAMENODE_LEGACY_OIV_IMAGE_DIR_KEY);
+    quietMultiplier = conf.getDouble(DFS_NAMENODE_CHECKPOINT_QUIET_MULTIPLIER_KEY,
+        DFS_NAMENODE_CHECKPOINT_QUIET_MULTIPLIER_DEFAULT);
     warnForDeprecatedConfigs(conf);
   }
-  
+
   private static void warnForDeprecatedConfigs(Configuration conf) {
     for (String key : ImmutableList.of(
           "fs.checkpoint.size",
@@ -90,5 +98,9 @@ public class CheckpointConf {
 
   public String getLegacyOivImageDir() {
     return legacyOivImageDir;
+  }
+
+  public double getQuietPeriod() {
+    return this.checkpointPeriod * this.quietMultiplier;
   }
 }

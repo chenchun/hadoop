@@ -64,12 +64,12 @@ import com.google.common.collect.Lists;
 public class TestBackupNode {
   public static final Log LOG = LogFactory.getLog(TestBackupNode.class);
 
-  
+
   static {
     GenericTestUtils.setLogLevel(Checkpointer.LOG, Level.ALL);
     GenericTestUtils.setLogLevel(BackupImage.LOG, Level.ALL);
   }
-  
+
   static final String BASE_DIR = MiniDFSCluster.getBaseDirectory();
 
   @Before
@@ -201,7 +201,7 @@ public class TestBackupNode {
   public void testCheckpointNode() throws Exception {
     testCheckpoint(StartupOption.CHECKPOINT);
   }
-  
+
   /**
    * Ensure that the backupnode will tail edits from the NN
    * and keep in sync, even while the NN rolls, checkpoints
@@ -220,29 +220,29 @@ public class TestBackupNode {
                                   .numDataNodes(0).build();
       fileSys = cluster.getFileSystem();
       backup = startBackupNode(conf, StartupOption.BACKUP, 1);
-      
+
       BackupImage bnImage = (BackupImage) backup.getFSImage();
       testBNInSync(cluster, backup, 1);
-      
+
       // Force a roll -- BN should roll with NN.
       NameNode nn = cluster.getNameNode();
       NamenodeProtocols nnRpc = nn.getRpcServer();
       nnRpc.rollEditLog();
       assertEquals(bnImage.getEditLog().getCurSegmentTxId(),
           nn.getFSImage().getEditLog().getCurSegmentTxId());
-      
+
       // BN should stay in sync after roll
       testBNInSync(cluster, backup, 2);
-      
+
       long nnImageBefore =
         nn.getFSImage().getStorage().getMostRecentCheckpointTxId();
       // BN checkpoint
       backup.doCheckpoint();
-      
+
       // NN should have received a new image
       long nnImageAfter =
         nn.getFSImage().getStorage().getMostRecentCheckpointTxId();
-      
+
       assertTrue("nn should have received new checkpoint. before: " +
           nnImageBefore + " after: " + nnImageAfter,
           nnImageAfter > nnImageBefore);
@@ -254,7 +254,7 @@ public class TestBackupNode {
       StorageDirectory sd = bnImage.getStorage().getStorageDir(0);
       backup.stop();
       backup = null;
-      
+
       // When shutting down the BN, it shouldn't finalize logs that are
       // still open on the NN
       EditLogFile editsLog = FSImageTestUtil.findLatestEditsLog(sd);
@@ -262,10 +262,10 @@ public class TestBackupNode {
           nn.getFSImage().getEditLog().getCurSegmentTxId());
       assertTrue("Should not have finalized " + editsLog,
           editsLog.isInProgress());
-      
+
       // do some edits
       assertTrue(fileSys.mkdirs(new Path("/edit-while-bn-down")));
-      
+
       // start a new backup node
       backup = startBackupNode(conf, StartupOption.BACKUP, 1);
 
@@ -277,13 +277,13 @@ public class TestBackupNode {
       if (fileSys != null) fileSys.close();
       if (cluster != null) cluster.shutdown();
     }
-    
+
     assertStorageDirsMatch(cluster.getNameNode(), backup);
   }
 
   private void testBNInSync(MiniDFSCluster cluster, final BackupNode backup,
       int testIdx) throws Exception {
-    
+
     final NameNode nn = cluster.getNameNode();
     final FileSystem fs = cluster.getFileSystem();
 
@@ -294,7 +294,7 @@ public class TestBackupNode {
       LOG.info("Creating " + src + " on NN");
       Path p = new Path(src);
       assertTrue(fs.mkdirs(p));
-      
+
       GenericTestUtils.waitFor(new Supplier<Boolean>() {
         @Override
         public Boolean get() {
@@ -311,7 +311,7 @@ public class TestBackupNode {
         }
       }, 30, 10000);
     }
-    
+
     assertStorageDirsMatch(nn, backup);
   }
 
@@ -325,11 +325,11 @@ public class TestBackupNode {
         null));
     FSImageTestUtil.assertParallelFilesAreIdentical(dirs, ImmutableSet.of("VERSION"));
   }
-  
+
   @Test
   public void testBackupNode() throws Exception {
     testCheckpoint(StartupOption.BACKUP);
-  }  
+  }
 
   void testCheckpoint(StartupOption op) throws Exception {
     Path file1 = new Path("/checkpoint.dat");
@@ -377,13 +377,13 @@ public class TestBackupNode {
       if(fileSys != null) fileSys.close();
       if(cluster != null) cluster.shutdown();
     }
-    File nnCurDir = new File(BASE_DIR, "name1/current/");
+    File nnCurDir = new File(MiniDFSCluster.getNameNodeDirectory(BASE_DIR, 0, 0)[0], "current/");
     File bnCurDir = new File(getBackupNodeDir(op, 1), "/current/");
 
     FSImageTestUtil.assertParallelFilesAreIdentical(
         ImmutableList.of(bnCurDir, nnCurDir),
         ImmutableSet.<String>of("VERSION"));
-    
+
     try {
       //
       // Restart cluster and verify that file1 still exist.

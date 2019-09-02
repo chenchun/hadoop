@@ -75,7 +75,7 @@ public class TestEditLogTailer {
   private static final int DIRS_TO_MAKE = 20;
   static final long SLEEP_TIME = 1000;
   static final long NN_LAG_TIMEOUT = 10 * 1000;
-  
+
   static {
     GenericTestUtils.setLogLevel(FSImage.LOG, Level.ALL);
     GenericTestUtils.setLogLevel(FSEditLog.LOG, Level.ALL);
@@ -96,15 +96,15 @@ public class TestEditLogTailer {
     conf.setInt(DFSConfigKeys.DFS_HA_TAILEDITS_PERIOD_KEY, 1);
 
     HAUtil.setAllowStandbyReads(conf, true);
-    
+
     MiniDFSCluster cluster = new MiniDFSCluster.Builder(conf)
       .nnTopology(MiniDFSNNTopology.simpleHATopology())
       .numDataNodes(0)
       .build();
     cluster.waitActive();
-    
+
     cluster.transitionToActive(0);
-    
+
     NameNode nn1 = cluster.getNameNode(0);
     NameNode nn2 = cluster.getNameNode(1);
     try {
@@ -113,22 +113,22 @@ public class TestEditLogTailer {
             new PermissionStatus("test","test", new FsPermission((short)00755)),
             true);
       }
-      
+
       HATestUtil.waitForStandbyToCatchUp(nn1, nn2);
-      
+
       for (int i = 0; i < DIRS_TO_MAKE / 2; i++) {
         assertTrue(NameNodeAdapter.getFileInfo(nn2,
             getDirPath(i), false).isDir());
       }
-      
+
       for (int i = DIRS_TO_MAKE / 2; i < DIRS_TO_MAKE; i++) {
         NameNodeAdapter.mkdirs(nn1, getDirPath(i),
             new PermissionStatus("test","test", new FsPermission((short)00755)),
             true);
       }
-      
+
       HATestUtil.waitForStandbyToCatchUp(nn1, nn2);
-      
+
       for (int i = DIRS_TO_MAKE / 2; i < DIRS_TO_MAKE; i++) {
         assertTrue(NameNodeAdapter.getFileInfo(nn2,
             getDirPath(i), false).isDir());
@@ -137,17 +137,22 @@ public class TestEditLogTailer {
       cluster.shutdown();
     }
   }
-  
+
   @Test
   public void testNN0TriggersLogRolls() throws Exception {
     testStandbyTriggersLogRolls(0);
   }
-  
+
   @Test
   public void testNN1TriggersLogRolls() throws Exception {
     testStandbyTriggersLogRolls(1);
   }
-  
+
+  @Test
+  public void testNN2TriggersLogRolls() throws Exception {
+    testStandbyTriggersLogRolls(2);
+  }
+
   private static void testStandbyTriggersLogRolls(int activeIndex)
       throws Exception {
     Configuration conf = getConf();
@@ -159,13 +164,11 @@ public class TestEditLogTailer {
     for (int i = 0; i < 5; i++) {
       try {
         // Have to specify IPC ports so the NNs can talk to each other.
-        int[] ports = ServerSocketUtil.getPorts(2);
         MiniDFSNNTopology topology = new MiniDFSNNTopology()
-            .addNameservice(new MiniDFSNNTopology.NSConf("ns1")
-                .addNN(new MiniDFSNNTopology.NNConf("nn1")
-                    .setIpcPort(ports[0]))
-                .addNN(new MiniDFSNNTopology.NNConf("nn2")
-                    .setIpcPort(ports[1])));
+          .addNameservice(new MiniDFSNNTopology.NSConf("ns1")
+            .addNN(new MiniDFSNNTopology.NNConf("nn1").setIpcPort(10031))
+            .addNN(new MiniDFSNNTopology.NNConf("nn2").setIpcPort(10032))
+            .addNN(new MiniDFSNNTopology.NNConf("nn3").setIpcPort(10033)));;
 
         cluster = new MiniDFSCluster.Builder(conf)
           .nnTopology(topology)
@@ -187,14 +190,14 @@ public class TestEditLogTailer {
       cluster.shutdown();
     }
   }
-  
+
   private static String getDirPath(int suffix) {
     return DIR_PREFIX + suffix;
   }
-  
+
   private static void waitForLogRollInSharedDir(MiniDFSCluster cluster,
       long startTxId) throws Exception {
-    URI sharedUri = cluster.getSharedEditsDir(0, 1);
+    URI sharedUri = cluster.getSharedEditsDir(0, 2);
     File sharedDir = new File(sharedUri.getPath(), "current");
     final File expectedInProgressLog =
         new File(sharedDir, NNStorage.getInProgressEditsFileName(startTxId));

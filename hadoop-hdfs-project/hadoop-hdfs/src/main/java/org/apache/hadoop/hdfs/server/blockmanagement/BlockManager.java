@@ -17,6 +17,7 @@
  */
 package org.apache.hadoop.hdfs.server.blockmanagement;
 
+import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_HA_NAMENODES_KEY_PREFIX;
 import static org.apache.hadoop.util.ExitUtil.terminate;
 
 import java.io.IOException;
@@ -52,6 +53,7 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hdfs.AddBlockFlag;
 import org.apache.hadoop.fs.FileEncryptionInfo;
 import org.apache.hadoop.fs.StorageType;
+import org.apache.hadoop.hdfs.DFSUtilClient;
 import org.apache.hadoop.hdfs.protocol.BlockStoragePolicy;
 import org.apache.hadoop.hdfs.DFSConfigKeys;
 import org.apache.hadoop.hdfs.DFSUtil;
@@ -191,7 +193,7 @@ public class BlockManager implements BlockStatsMXBean {
 
   /**replicationRecheckInterval is how often namenode checks for new replication work*/
   private final long replicationRecheckInterval;
-  
+
   /**
    * Mapping: Block -> { BlockCollection, datanodes, self ref }
    * Updated only in response to client-sent information.
@@ -200,7 +202,7 @@ public class BlockManager implements BlockStatsMXBean {
 
   /** Replication thread. */
   final Daemon replicationThread = new Daemon(new ReplicationMonitor());
-  
+
   /** Block report thread for handling async reports. */
   private final BlockReportProcessingThread blockReportThread =
       new BlockReportProcessingThread();
@@ -210,7 +212,7 @@ public class BlockManager implements BlockStatsMXBean {
 
   /** Blocks to be invalidated. */
   private final InvalidateBlocks invalidateBlocks;
-  
+
   /**
    * After a failover, over-replicated blocks may not be handled
    * until all of the replicas have done a block report to the
@@ -263,7 +265,7 @@ public class BlockManager implements BlockStatsMXBean {
 
   // whether or not to issue block encryption keys.
   final boolean encryptDataTransfer;
-  
+
   // Max number of blocks to log info about during a block report.
   private final long maxNumBlocksToLog;
 
@@ -345,10 +347,10 @@ public class BlockManager implements BlockStatsMXBean {
     this.maxCorruptFilesReturned = conf.getInt(
       DFSConfigKeys.DFS_DEFAULT_MAX_CORRUPT_FILES_RETURNED_KEY,
       DFSConfigKeys.DFS_DEFAULT_MAX_CORRUPT_FILES_RETURNED);
-    this.defaultReplication = conf.getInt(DFSConfigKeys.DFS_REPLICATION_KEY, 
+    this.defaultReplication = conf.getInt(DFSConfigKeys.DFS_REPLICATION_KEY,
                                           DFSConfigKeys.DFS_REPLICATION_DEFAULT);
 
-    final int maxR = conf.getInt(DFSConfigKeys.DFS_REPLICATION_MAX_KEY, 
+    final int maxR = conf.getInt(DFSConfigKeys.DFS_REPLICATION_MAX_KEY,
                                  DFSConfigKeys.DFS_REPLICATION_MAX_DEFAULT);
     final int minR = conf.getInt(DFSConfigKeys.DFS_NAMENODE_REPLICATION_MIN_KEY,
                                  DFSConfigKeys.DFS_NAMENODE_REPLICATION_MIN_DEFAULT);
@@ -379,14 +381,14 @@ public class BlockManager implements BlockStatsMXBean {
     this.blocksInvalidateWorkPct = DFSUtil.getInvalidateWorkPctPerIteration(conf);
     this.blocksReplWorkMultiplier = DFSUtil.getReplWorkMultiplier(conf);
 
-    this.replicationRecheckInterval = 
-      conf.getInt(DFSConfigKeys.DFS_NAMENODE_REPLICATION_INTERVAL_KEY, 
+    this.replicationRecheckInterval =
+      conf.getInt(DFSConfigKeys.DFS_NAMENODE_REPLICATION_INTERVAL_KEY,
                   DFSConfigKeys.DFS_NAMENODE_REPLICATION_INTERVAL_DEFAULT) * 1000L;
-    
+
     this.encryptDataTransfer =
         conf.getBoolean(DFSConfigKeys.DFS_ENCRYPT_DATA_TRANSFER_KEY,
             DFSConfigKeys.DFS_ENCRYPT_DATA_TRANSFER_DEFAULT);
-    
+
     this.maxNumBlocksToLog =
         conf.getLong(DFSConfigKeys.DFS_MAX_NUM_BLOCKS_TO_LOG_KEY,
             DFSConfigKeys.DFS_MAX_NUM_BLOCKS_TO_LOG_DEFAULT);
@@ -412,7 +414,7 @@ public class BlockManager implements BlockStatsMXBean {
   private static BlockTokenSecretManager createBlockTokenSecretManager(
       final Configuration conf) throws IOException {
     final boolean isEnabled = conf.getBoolean(
-        DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_ENABLE_KEY, 
+        DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_ENABLE_KEY,
         DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_ENABLE_DEFAULT);
     LOG.info(DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_ENABLE_KEY + "=" + isEnabled);
 
@@ -428,10 +430,10 @@ public class BlockManager implements BlockStatsMXBean {
     }
 
     final long updateMin = conf.getLong(
-        DFSConfigKeys.DFS_BLOCK_ACCESS_KEY_UPDATE_INTERVAL_KEY, 
+        DFSConfigKeys.DFS_BLOCK_ACCESS_KEY_UPDATE_INTERVAL_KEY,
         DFSConfigKeys.DFS_BLOCK_ACCESS_KEY_UPDATE_INTERVAL_DEFAULT);
     final long lifetimeMin = conf.getLong(
-        DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_LIFETIME_KEY, 
+        DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_LIFETIME_KEY,
         DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_LIFETIME_DEFAULT);
     final String encryptionAlgorithm = conf.get(
         DFSConfigKeys.DFS_DATA_ENCRYPTION_ALGORITHM_KEY);
@@ -441,19 +443,26 @@ public class BlockManager implements BlockStatsMXBean {
         + "=" + lifetimeMin + " min(s), "
         + DFSConfigKeys.DFS_DATA_ENCRYPTION_ALGORITHM_KEY
         + "=" + encryptionAlgorithm);
-    
+
     String nsId = DFSUtil.getNamenodeNameServiceId(conf);
     boolean isHaEnabled = HAUtil.isHAEnabled(conf, nsId);
 
     if (isHaEnabled) {
-      String thisNnId = HAUtil.getNameNodeId(conf, nsId);
-      String otherNnId = HAUtil.getNameNodeIdOfOtherNode(conf, nsId);
-      return new BlockTokenSecretManager(updateMin*60*1000L,
-          lifetimeMin*60*1000L, thisNnId.compareTo(otherNnId) < 0 ? 0 : 1, null,
-          encryptionAlgorithm);
+      // figure out which index we are of the nns
+      Collection<String> nnIds = DFSUtilClient.getNameNodeIds(conf, nsId);
+      String nnId = HAUtil.getNameNodeId(conf, nsId);
+      int nnIndex = 0;
+      for (String id : nnIds) {
+        if (id.equals(nnId)) {
+          break;
+        }
+        nnIndex++;
+      }
+      return new BlockTokenSecretManager(updateMin * 60 * 1000L,
+          lifetimeMin * 60 * 1000L, nnIndex, nnIds.size(), null, encryptionAlgorithm);
     } else {
       return new BlockTokenSecretManager(updateMin*60*1000L,
-          lifetimeMin*60*1000L, 0, null, encryptionAlgorithm);
+          lifetimeMin*60*1000L, 0, 1, null, encryptionAlgorithm);
     }
   }
 
@@ -553,13 +562,13 @@ public class BlockManager implements BlockStatsMXBean {
     // Dump contents of neededReplication
     //
     synchronized (neededReplications) {
-      out.println("Metasave: Blocks waiting for replication: " + 
+      out.println("Metasave: Blocks waiting for replication: " +
                   neededReplications.size());
       for (Block block : neededReplications) {
         dumpBlockMeta(block, out);
       }
     }
-    
+
     // Dump any postponed over-replicated blocks
     out.println("Mis-replicated blocks that have been postponed:");
     for (Block block : postponedMisreplicatedBlocks) {
@@ -617,7 +626,7 @@ public class BlockManager implements BlockStatsMXBean {
     // Dump all datanodes
     getDatanodeManager().datanodeDump(out);
   }
-  
+
   /**
    * Dump the metadata for the given block in a human-readable
    * form.
@@ -627,45 +636,45 @@ public class BlockManager implements BlockStatsMXBean {
                                       new ArrayList<DatanodeDescriptor>();
     List<DatanodeStorageInfo> containingLiveReplicasNodes =
       new ArrayList<DatanodeStorageInfo>();
-    
+
     NumberReplicas numReplicas = new NumberReplicas();
     // source node returned is not used
     chooseSourceDatanode(block, containingNodes,
         containingLiveReplicasNodes, numReplicas,
         UnderReplicatedBlocks.LEVEL);
-    
-    // containingLiveReplicasNodes can include READ_ONLY_SHARED replicas which are 
+
+    // containingLiveReplicasNodes can include READ_ONLY_SHARED replicas which are
     // not included in the numReplicas.liveReplicas() count
     assert containingLiveReplicasNodes.size() >= numReplicas.liveReplicas();
     int usableReplicas = numReplicas.liveReplicas() +
                          numReplicas.decommissionedAndDecommissioning();
-    
+
     if (block instanceof BlockInfo) {
       BlockCollection bc = getBlockCollection((BlockInfo)block);
       String fileName = (bc == null) ? "[orphaned]" : bc.getName();
       out.print(fileName + ": ");
     }
     // l: == live:, d: == decommissioned c: == corrupt e: == excess
-    out.print(block + ((usableReplicas > 0)? "" : " MISSING") + 
+    out.print(block + ((usableReplicas > 0)? "" : " MISSING") +
               " (replicas:" +
               " l: " + numReplicas.liveReplicas() +
               " d: " + numReplicas.decommissionedAndDecommissioning() +
               " c: " + numReplicas.corruptReplicas() +
-              " e: " + numReplicas.excessReplicas() + ") "); 
+              " e: " + numReplicas.excessReplicas() + ") ");
 
-    Collection<DatanodeDescriptor> corruptNodes = 
+    Collection<DatanodeDescriptor> corruptNodes =
                                   corruptReplicas.getNodes(block);
-    
+
     for (DatanodeStorageInfo storage : blocksMap.getStorages(block)) {
       final DatanodeDescriptor node = storage.getDatanodeDescriptor();
       String state = "";
       if (corruptNodes != null && corruptNodes.contains(node)) {
         state = "(corrupt)";
-      } else if (node.isDecommissioned() || 
+      } else if (node.isDecommissioned() ||
           node.isDecommissionInProgress()) {
         state = "(decommissioned)";
       }
-      
+
       if (storage.areBlockContentsStale()) {
         state += " (block deletions maybe out of date)";
       }
@@ -692,7 +701,7 @@ public class BlockManager implements BlockStatsMXBean {
 
   /**
    * Commit a block of a file
-   * 
+   *
    * @param block block to be committed
    * @param commitBlock - contains client reported block length and generation
    * @return true if the block is changed to committed state.
@@ -715,11 +724,11 @@ public class BlockManager implements BlockStatsMXBean {
     removeStaleReplicas(staleReplicas, block);
     return true;
   }
-  
+
   /**
    * Commit the last block of the file and mark it as complete if it has
    * meets the minimum replication requirement
-   * 
+   *
    * @param bc block collection
    * @param commitBlock - contains client reported block length and generation
    * @param iip - INodes in path to bc
@@ -736,7 +745,7 @@ public class BlockManager implements BlockStatsMXBean {
       return false; // no blocks in file yet
     if(lastBlock.isComplete())
       return false; // already completed (e.g. by syncBlock)
-    
+
     final boolean committed = commitBlock(lastBlock, commitBlock);
 
     // Count replicas on decommissioning nodes, as these will not be
@@ -876,11 +885,11 @@ public class BlockManager implements BlockStatsMXBean {
         replicas.decommissionedAndDecommissioning(), getReplication(lastBlock));
     pendingReplications.remove(lastBlock);
 
-    // remove this block from the list of pending blocks to be deleted. 
+    // remove this block from the list of pending blocks to be deleted.
     for (DatanodeStorageInfo storage : targets) {
       invalidateBlocks.remove(storage.getDatanodeDescriptor(), lastBlock);
     }
-    
+
     // Adjust safe-mode totals, since under-construction blocks don't
     // count in safe-mode.
     namesystem.adjustSafeModeBlockTotals(
@@ -910,7 +919,7 @@ public class BlockManager implements BlockStatsMXBean {
     }
     return locations;
   }
-  
+
   private List<LocatedBlock> createLocatedBlockList(
       final BlockInfo[] blocks,
       final long offset, final long length, final int nrBlocksToReturn,
@@ -936,7 +945,7 @@ public class BlockManager implements BlockStatsMXBean {
       results.add(createLocatedBlock(blocks[curBlk], curPos, mode));
       curPos += blocks[curBlk].getNumBytes();
       curBlk++;
-    } while (curPos < endOff 
+    } while (curPos < endOff
           && curBlk < blocks.length
           && results.size() < nrBlocksToReturn);
     return results;
@@ -954,10 +963,10 @@ public class BlockManager implements BlockStatsMXBean {
       }
       curPos += blkSize;
     }
-    
+
     return createLocatedBlock(blocks[curBlk], curPos, mode);
   }
-  
+
   private LocatedBlock createLocatedBlock(final BlockInfo blk, final long pos,
     final AccessMode mode) throws IOException {
     final LocatedBlock lb = createLocatedBlock(blk, pos);
@@ -1013,7 +1022,7 @@ public class BlockManager implements BlockStatsMXBean {
     }
 
     assert j == machines.length :
-      "isCorrupt: " + isCorrupt + 
+      "isCorrupt: " + isCorrupt +
       " numMachines: " + numMachines +
       " numNodes: " + numNodes +
       " numCorrupt: " + numCorruptNodes +
@@ -1083,7 +1092,7 @@ public class BlockManager implements BlockStatsMXBean {
       b.setBlockToken(blockTokenSecretManager.generateToken(
           NameNode.getRemoteUser().getShortUserName(),
           b.getBlock(), EnumSet.of(mode)));
-    }    
+    }
   }
 
   void addKeyUpdateCommand(final List<DatanodeCommand> cmds,
@@ -1094,7 +1103,7 @@ public class BlockManager implements BlockStatsMXBean {
       nodeinfo.setNeedKeyUpdate(false);
     }
   }
-  
+
   public DataEncryptionKey generateDataEncryptionKey() {
     if (isBlockTokenEnabled() && encryptDataTransfer) {
       return blockTokenSecretManager.generateDataEncryptionKey();
@@ -1152,7 +1161,7 @@ public class BlockManager implements BlockStatsMXBean {
   /**
    * return a list of blocks & their locations on <code>datanode</code> whose
    * total size is <code>size</code>
-   * 
+   *
    * @param datanode on which blocks are located
    * @param size total size of blocks
    */
@@ -1162,7 +1171,7 @@ public class BlockManager implements BlockStatsMXBean {
     namesystem.readLock();
     try {
       namesystem.checkOperation(OperationCategory.READ);
-      return getBlocksWithLocations(datanode, size);  
+      return getBlocksWithLocations(datanode, size);
     } finally {
       namesystem.readUnlock();
     }
@@ -1213,7 +1222,7 @@ public class BlockManager implements BlockStatsMXBean {
         results.toArray(new BlockWithLocations[results.size()]));
   }
 
-   
+
   /** Remove the blocks associated to the given datanode. */
   void removeBlocksAssociatedTo(final DatanodeDescriptor node) {
     final Iterator<? extends Block> it = node.getBlockIterator();
@@ -1334,7 +1343,7 @@ public class BlockManager implements BlockStatsMXBean {
   }
 
   /**
-   * 
+   *
    * @param b
    * @param storageInfo storage that contains the block, if known. null otherwise.
    * @throws IOException
@@ -1348,7 +1357,7 @@ public class BlockManager implements BlockStatsMXBean {
           " corrupt as it does not belong to any file", b);
       addToInvalidates(b.getCorrupted(), node);
       return;
-    } 
+    }
     short expectedReplicas = b.getCorrupted().getReplication();
 
     // Add replica to the data-node if it is not already there
@@ -1432,8 +1441,8 @@ public class BlockManager implements BlockStatsMXBean {
   private void postponeBlock(Block blk) {
     postponedMisreplicatedBlocks.add(blk);
   }
-  
-  
+
+
   void updateState() {
     pendingReplicationBlocksCount = pendingReplications.size();
     underReplicatedBlocksCount = neededReplications.size();
@@ -1444,7 +1453,7 @@ public class BlockManager implements BlockStatsMXBean {
   public int getUnderReplicatedNotMissingBlocks() {
     return neededReplications.getUnderReplicatedBlockCount();
   }
-  
+
   /**
    * Schedule blocks for deletion at datanodes
    * @param nodesToProcess number of datanodes to schedule deletion work
@@ -1695,7 +1704,7 @@ public class BlockManager implements BlockStatsMXBean {
       Set<Node> excludes,
       long blocksize,
       byte storagePolicyID) {
-    
+
     final BlockStoragePolicy storagePolicy = storagePolicySuite.getPolicy(storagePolicyID);
     return blockplacement.chooseTarget(src, numAdditionalNodes, clientnode,
         chosen, true, excludes, blocksize, storagePolicy, null);
@@ -1703,7 +1712,7 @@ public class BlockManager implements BlockStatsMXBean {
 
   /**
    * Choose target datanodes for creating a new block.
-   * 
+   *
    * @throws IOException
    *           if the number of targets < minimum replication.
    * @see BlockPlacementPolicy#chooseTarget(String, int, Node,
@@ -1720,7 +1729,7 @@ public class BlockManager implements BlockStatsMXBean {
         getDatanodeDescriptors(favoredNodes);
     final BlockStoragePolicy storagePolicy = storagePolicySuite.getPolicy(storagePolicyID);
     final DatanodeStorageInfo[] targets = blockplacement.chooseTarget(src,
-        numOfReplicas, client, excludedNodes, blocksize, 
+        numOfReplicas, client, excludedNodes, blocksize,
         favoredDatanodeDescriptors, storagePolicy, flags);
     if (targets.length < minReplication) {
       throw new IOException("File " + src + " could only be replicated to "
@@ -1769,11 +1778,11 @@ public class BlockManager implements BlockStatsMXBean {
    * and calculate its replication numbers.
    *
    * @param block Block for which a replication source is needed
-   * @param containingNodes List to be populated with nodes found to contain the 
+   * @param containingNodes List to be populated with nodes found to contain the
    *                        given block
    * @param nodesContainingLiveReplicas List to be populated with nodes found to
    *                                    contain live replicas of the given block
-   * @param numReplicas NumberReplicas instance to be initialized with the 
+   * @param numReplicas NumberReplicas instance to be initialized with the
    *                                   counts of live, corrupt, excess, and
    *                                   decommissioned replicas of the given
    *                                   block.
@@ -1798,13 +1807,13 @@ public class BlockManager implements BlockStatsMXBean {
     int decommissioning = 0;
     int corrupt = 0;
     int excess = 0;
-    
+
     Collection<DatanodeDescriptor> nodesCorrupt = corruptReplicas.getNodes(block);
     for(DatanodeStorageInfo storage : blocksMap.getStorages(block)) {
       final DatanodeDescriptor node = storage.getDatanodeDescriptor();
       LightWeightHashSet<Block> excessBlocks =
         excessReplicateMap.get(node.getDatanodeUuid());
-      int countableReplica = storage.getState() == State.NORMAL ? 1 : 0; 
+      int countableReplica = storage.getState() == State.NORMAL ? 1 : 0;
       if ((nodesCorrupt != null) && (nodesCorrupt.contains(node)))
         corrupt += countableReplica;
       else if (node.isDecommissionInProgress()) {
@@ -1825,8 +1834,8 @@ public class BlockManager implements BlockStatsMXBean {
       // If so, do not select the node as src node
       if ((nodesCorrupt != null) && nodesCorrupt.contains(node))
         continue;
-      if(priority != UnderReplicatedBlocks.QUEUE_HIGHEST_PRIORITY 
-          && !node.isDecommissionInProgress() 
+      if(priority != UnderReplicatedBlocks.QUEUE_HIGHEST_PRIORITY
+          && !node.isDecommissionInProgress()
           && node.getNumberOfBlocksToBeReplicated() >= maxReplicationStreams)
       {
         continue; // already reached replication limit
@@ -1928,13 +1937,13 @@ public class BlockManager implements BlockStatsMXBean {
    * StatefulBlockInfo is used to build the "toUC" list, which is a list of
    * updates to the information about under-construction blocks.
    * Besides the block in question, it provides the ReplicaState
-   * reported by the datanode in the block report. 
+   * reported by the datanode in the block report.
    */
   static class StatefulBlockInfo {
     final BlockInfo storedBlock;
     final Block reportedBlock;
     final ReplicaState reportedState;
-    
+
     StatefulBlockInfo(BlockInfo storedBlock,
         Block reportedBlock, ReplicaState reportedState) {
       Preconditions.checkArgument(!storedBlock.isComplete());
@@ -2006,7 +2015,7 @@ public class BlockManager implements BlockStatsMXBean {
       } else {
         invalidatedBlocks = processReport(storageInfo, newReport, context);
       }
-      
+
       storageInfo.receivedBlockReport();
     } finally {
       endTime = Time.monotonicNow();
@@ -2098,7 +2107,7 @@ public class BlockManager implements BlockStatsMXBean {
           (startSize - endSize) + " blocks were removed.");
     }
   }
-  
+
   private Collection<Block> processReport(
       final DatanodeStorageInfo storageInfo,
       final BlockListAsLongs report,
@@ -2119,10 +2128,10 @@ public class BlockManager implements BlockStatsMXBean {
     if (context != null) {
       strBlockReportId = Long.toHexString(context.getReportId());
     }
-   
+
     DatanodeDescriptor node = storageInfo.getDatanodeDescriptor();
     // Process the blocks on each queue
-    for (StatefulBlockInfo b : toUC) { 
+    for (StatefulBlockInfo b : toUC) {
       addStoredBlockUnderConstruction(b, storageInfo);
     }
     for (Block b : toRemove) {
@@ -2148,11 +2157,11 @@ public class BlockManager implements BlockStatsMXBean {
   }
 
   /**
-   * Mark block replicas as corrupt except those on the storages in 
+   * Mark block replicas as corrupt except those on the storages in
    * newStorages list.
    */
   public void markBlockReplicasAsCorrupt(BlockInfo block,
-      long oldGenerationStamp, long oldNumBytes, 
+      long oldGenerationStamp, long oldNumBytes,
       DatanodeStorageInfo[] newStorages) throws IOException {
     assert namesystem.hasWriteLock();
     BlockToMarkCorrupt b = null;
@@ -2190,13 +2199,13 @@ public class BlockManager implements BlockStatsMXBean {
   /**
    * processFirstBlockReport is intended only for processing "initial" block
    * reports, the first block report received from a DN after it registers.
-   * It just adds all the valid replicas to the datanode, without calculating 
-   * a toRemove list (since there won't be any).  It also silently discards 
-   * any invalid blocks, thereby deferring their processing until 
+   * It just adds all the valid replicas to the datanode, without calculating
+   * a toRemove list (since there won't be any).  It also silently discards
+   * any invalid blocks, thereby deferring their processing until
    * the next block report.
    * @param storageInfo - DatanodeStorageInfo that sent the report
    * @param report - the initial block report, to be processed
-   * @throws IOException 
+   * @throws IOException
    */
   private void processFirstBlockReport(
       final DatanodeStorageInfo storageInfo,
@@ -2250,7 +2259,7 @@ public class BlockManager implements BlockStatsMXBean {
         }
         continue;
       }
-      
+
       // If block is under construction, add this replica to its list
       if (isBlockUnderConstruction(storedBlock, ucState, reportedState)) {
         storedBlock.getUnderConstructionFeature()
@@ -2264,7 +2273,7 @@ public class BlockManager implements BlockStatsMXBean {
           namesystem.incrementSafeBlockCount(numOfReplicas);
         }
         //and fall through to next clause
-      }      
+      }
       //add replica if appropriate
       if (reportedState == ReplicaState.FINALIZED) {
         addStoredBlockImmediate(storedBlock, storageInfo);
@@ -2272,19 +2281,19 @@ public class BlockManager implements BlockStatsMXBean {
     }
   }
 
-  private void reportDiff(DatanodeStorageInfo storageInfo, 
-      BlockListAsLongs newReport, 
+  private void reportDiff(DatanodeStorageInfo storageInfo,
+      BlockListAsLongs newReport,
       Collection<BlockInfo> toAdd,              // add to DatanodeDescriptor
       Collection<Block> toRemove,           // remove from DatanodeDescriptor
       Collection<Block> toInvalidate,       // should be removed from DN
       Collection<BlockToMarkCorrupt> toCorrupt, // add to corrupt replicas list
       Collection<StatefulBlockInfo> toUC) { // add to under-construction list
 
-    // place a delimiter in the list which separates blocks 
+    // place a delimiter in the list which separates blocks
     // that have been reported from those that have not
     BlockInfo delimiter = new BlockInfoContiguous(new Block(), (short) 1);
     AddBlockResult result = storageInfo.addBlock(delimiter);
-    assert result == AddBlockResult.ADDED 
+    assert result == AddBlockResult.ADDED
         : "Delimiting block cannot be present in the node";
     int headIndex = 0; //currently the delimiter is in the head of the list
     int curIndex;
@@ -2317,7 +2326,7 @@ public class BlockManager implements BlockStatsMXBean {
   /**
    * Process a block replica reported by the data-node.
    * No side effects except adding to the passed-in Collections.
-   * 
+   *
    * <ol>
    * <li>If the block is not known to the system (not in blocksMap) then the
    * data-node should be notified to invalidate this block.</li>
@@ -2329,10 +2338,10 @@ public class BlockManager implements BlockStatsMXBean {
    * Corrupt replicas are removed from the system when the block
    * is fully replicated.</li>
    * <li>If the reported replica is for a block currently marked "under
-   * construction" in the NN, then it should be added to the 
+   * construction" in the NN, then it should be added to the
    * BlockUnderConstructionFeature's list of replicas.</li>
    * </ol>
-   * 
+   *
    * @param storageInfo DatanodeStorageInfo that sent the report.
    * @param block reported block replica
    * @param reportedState reported replica state
@@ -2347,12 +2356,12 @@ public class BlockManager implements BlockStatsMXBean {
    */
   private BlockInfo processReportedBlock(
       final DatanodeStorageInfo storageInfo,
-      final Block block, final ReplicaState reportedState, 
+      final Block block, final ReplicaState reportedState,
       final Collection<BlockInfo> toAdd,
-      final Collection<Block> toInvalidate, 
+      final Collection<Block> toInvalidate,
       final Collection<BlockToMarkCorrupt> toCorrupt,
       final Collection<StatefulBlockInfo> toUC) {
-    
+
     DatanodeDescriptor dn = storageInfo.getDatanodeDescriptor();
 
     if(LOG.isDebugEnabled()) {
@@ -2360,14 +2369,14 @@ public class BlockManager implements BlockStatsMXBean {
           + " on " + dn + " size " + block.getNumBytes()
           + " replicaState = " + reportedState);
     }
-  
+
     if (shouldPostponeBlocksFromFuture &&
         namesystem.isGenStampInFuture(block)) {
       queueReportedBlock(storageInfo, block, reportedState,
           QUEUE_REASON_FUTURE_GENSTAMP);
       return null;
     }
-    
+
     // find block by blockId
     BlockInfo storedBlock = blocksMap.getStoredBlock(block);
     if(storedBlock == null) {
@@ -2377,7 +2386,7 @@ public class BlockManager implements BlockStatsMXBean {
       return null;
     }
     BlockUCState ucState = storedBlock.getBlockUCState();
-    
+
     // Block is on the NN
     if(LOG.isDebugEnabled()) {
       LOG.debug("In memory blockUCState = " + ucState);
@@ -2430,10 +2439,10 @@ public class BlockManager implements BlockStatsMXBean {
   private void queueReportedBlock(DatanodeStorageInfo storageInfo, Block block,
       ReplicaState reportedState, String reason) {
     assert shouldPostponeBlocksFromFuture;
-    
+
     if (LOG.isDebugEnabled()) {
       LOG.debug("Queueing reported block " + block +
-          " in state " + reportedState + 
+          " in state " + reportedState +
           " from datanode " + storageInfo.getDatanodeDescriptor() +
           " for later processing because " + reason + ".");
     }
@@ -2453,7 +2462,7 @@ public class BlockManager implements BlockStatsMXBean {
     }
     processQueuedMessages(queue);
   }
-  
+
   private void processQueuedMessages(Iterable<ReportedBlockInfo> rbis)
       throws IOException {
     for (ReportedBlockInfo rbi : rbis) {
@@ -2471,7 +2480,7 @@ public class BlockManager implements BlockStatsMXBean {
       }
     }
   }
-  
+
   /**
    * Process any remaining queued datanode messages after entering
    * active state. At this point they will not be re-queued since
@@ -2497,11 +2506,11 @@ public class BlockManager implements BlockStatsMXBean {
    * as switch statements, on the theory that it is easier to understand
    * the combinatorics of reportedState and ucState that way.  It should be
    * at least as efficient as boolean expressions.
-   * 
+   *
    * @return a BlockToMarkCorrupt object, or null if the replica is not corrupt
    */
   private BlockToMarkCorrupt checkReplicaCorrupt(
-      Block reported, ReplicaState reportedState, 
+      Block reported, ReplicaState reportedState,
       BlockInfo storedBlock, BlockUCState ucState,
       DatanodeDescriptor dn) {
     switch(reportedState) {
@@ -2567,7 +2576,7 @@ public class BlockManager implements BlockStatsMXBean {
     case TEMPORARY: // should not be reported
     default:
       String msg = "Unexpected replica state " + reportedState
-      + " for block: " + storedBlock + 
+      + " for block: " + storedBlock +
       " on " + dn + " size " + storedBlock.getNumBytes();
       // log here at WARN level since this is really a broken HDFS invariant
       LOG.warn(msg);
@@ -2589,8 +2598,8 @@ public class BlockManager implements BlockStatsMXBean {
     case RBW:
     case RWR:
       return (!storedBlock.isComplete());
-    case RUR:       // should not be reported                                                                                             
-    case TEMPORARY: // should not be reported                                                                                             
+    case RUR:       // should not be reported
+    case TEMPORARY: // should not be reported
     default:
       return false;
     }
@@ -2606,7 +2615,7 @@ public class BlockManager implements BlockStatsMXBean {
         (block.findStorageInfo(storageInfo) < 0)) {
       addStoredBlock(block, storageInfo, null, true);
     }
-  } 
+  }
 
   /**
    * Faster version of {@link #addStoredBlock},
@@ -2616,14 +2625,14 @@ public class BlockManager implements BlockStatsMXBean {
    * blocksMap. Doesn't handle underReplication/overReplication, or worry about
    * pendingReplications or corruptReplicas, because it's in startup safe mode.
    * Doesn't log every block, because there are typically millions of them.
-   * 
+   *
    * @throws IOException
    */
   private void addStoredBlockImmediate(BlockInfo storedBlock,
       DatanodeStorageInfo storageInfo)
   throws IOException {
     assert (storedBlock != null && namesystem.hasWriteLock());
-    if (!namesystem.isInStartupSafeMode() 
+    if (!namesystem.isInStartupSafeMode()
         || isPopulatingReplQueues()) {
       addStoredBlock(storedBlock, storageInfo, null, false);
       return;
@@ -2719,7 +2728,7 @@ public class BlockManager implements BlockStatsMXBean {
       // handles the safe block count maintenance.
       namesystem.incrementSafeBlockCount(numCurrentReplica);
     }
-    
+
     // if block is still under construction, then done for now
     if (!storedBlock.isCompleteOrCommitted()) {
       return storedBlock;
@@ -2748,7 +2757,7 @@ public class BlockManager implements BlockStatsMXBean {
     int numCorruptNodes = num.corruptReplicas();
     if (numCorruptNodes != corruptReplicasCount) {
       LOG.warn("Inconsistent number of corrupt replicas for " +
-          storedBlock + "blockMap has " + numCorruptNodes + 
+          storedBlock + "blockMap has " + numCorruptNodes +
           " but corrupt replicas map has " + corruptReplicasCount);
     }
     if ((corruptReplicasCount > 0) && (numLiveReplicas >= fileReplication))
@@ -2925,7 +2934,7 @@ public class BlockManager implements BlockStatsMXBean {
 
   /**
    * Get the progress of the Replication queues initialisation
-   * 
+   *
    * @return Returns values between 0 and 1 for the progress.
    */
   public double getReplicationQueuesInitProgress() {
@@ -2969,15 +2978,15 @@ public class BlockManager implements BlockStatsMXBean {
         // the "stale" nodes have block reported.
         return MisReplicationResult.POSTPONE;
       }
-      
+
       // over-replicated block
       processOverReplicatedBlock(block, expectedReplication, null, null);
       return MisReplicationResult.OVER_REPLICATED;
     }
-    
+
     return MisReplicationResult.OK;
   }
-  
+
   /** Set replication for the blocks. */
   public void setReplication(
       final short oldRepl, final short newRepl, final BlockInfo b) {
@@ -3032,7 +3041,7 @@ public class BlockManager implements BlockStatsMXBean {
         }
       }
     }
-    chooseExcessReplicates(nonExcess, block, replication, 
+    chooseExcessReplicates(nonExcess, block, replication,
         addedNode, delNodeHint);
   }
 
@@ -3205,8 +3214,8 @@ public class BlockManager implements BlockStatsMXBean {
       throws IOException {
     DatanodeDescriptor node = storageInfo.getDatanodeDescriptor();
     // Decrement number of blocks scheduled to this datanode.
-    // for a retry request (of DatanodeProtocol#blockReceivedAndDeleted with 
-    // RECEIVED_BLOCK), we currently also decrease the approximate number. 
+    // for a retry request (of DatanodeProtocol#blockReceivedAndDeleted with
+    // RECEIVED_BLOCK), we currently also decrease the approximate number.
     node.decrementBlocksScheduled(storageInfo.getStorageType());
 
     // get the deletion hint node
@@ -3230,7 +3239,7 @@ public class BlockManager implements BlockStatsMXBean {
     processAndHandleReportedBlock(storageInfo, block, ReplicaState.FINALIZED,
         delHintNode);
   }
-  
+
   private void processAndHandleReportedBlock(
       DatanodeStorageInfo storageInfo, Block block,
       ReplicaState reportedState, DatanodeDescriptor delHintNode)
@@ -3249,7 +3258,7 @@ public class BlockManager implements BlockStatsMXBean {
     assert toUC.size() + toAdd.size() + toInvalidate.size() + toCorrupt.size() <= 1
       : "The block should be only in one of the lists.";
 
-    for (StatefulBlockInfo b : toUC) { 
+    for (StatefulBlockInfo b : toUC) {
       addStoredBlockUnderConstruction(b, storageInfo);
     }
     long numBlocksLogged = 0;
@@ -3275,7 +3284,7 @@ public class BlockManager implements BlockStatsMXBean {
    * The given node is reporting incremental information about some blocks.
    * This includes blocks that are starting to be received, completed being
    * received, or deleted.
-   * 
+   *
    * This method must be called with FSNamesystem lock held.
    */
   public void processIncrementalBlockReport(final DatanodeID nodeID,
@@ -3333,7 +3342,7 @@ public class BlockManager implements BlockStatsMXBean {
                                       ReplicaState.RBW, null);
         break;
       default:
-        String msg = 
+        String msg =
           "Unknown block status code reported by " + node +
           ": " + rdbi;
         blockLog.warn(msg);
@@ -3392,7 +3401,7 @@ public class BlockManager implements BlockStatsMXBean {
         corrupt, excess, stale);
   }
 
-  /** 
+  /**
    * Simpler, faster form of {@link #countNodes} that only returns the number
    * of live nodes.  If in startup safemode (or its 30-sec extension period),
    * then it gains speed by ignoring issues of excess replicas or nodes
@@ -3419,7 +3428,7 @@ public class BlockManager implements BlockStatsMXBean {
     }
     return live;
   }
-  
+
   /**
    * On stopping decommission, check if the node has excess replicas.
    * If there are any excess replicas, call processOverReplicatedBlock().
@@ -3438,7 +3447,7 @@ public class BlockManager implements BlockStatsMXBean {
       NumberReplicas num = countNodes(block);
       int numCurrentReplica = num.liveReplicas();
       if (numCurrentReplica > expectedReplication) {
-        // over-replicated block 
+        // over-replicated block
         processOverReplicatedBlock(block, expectedReplication, null, null);
         numOverReplicated++;
       }
@@ -3448,7 +3457,7 @@ public class BlockManager implements BlockStatsMXBean {
   }
 
   /**
-   * Returns whether a node can be safely decommissioned based on its 
+   * Returns whether a node can be safely decommissioned based on its
    * liveness. Dead nodes cannot always be safely decommissioned.
    */
   boolean isNodeHealthyForDecommission(DatanodeDescriptor node) {
@@ -3465,7 +3474,7 @@ public class BlockManager implements BlockStatsMXBean {
     if (pendingReplicationBlocksCount == 0 &&
         underReplicatedBlocksCount == 0) {
       LOG.info("Node {} is dead and there are no under-replicated" +
-          " blocks or blocks pending replication. Safe to decommission.", 
+          " blocks or blocks pending replication. Safe to decommission.",
           node);
       return true;
     }
@@ -3569,7 +3578,7 @@ public class BlockManager implements BlockStatsMXBean {
     }
   }
 
-  /** 
+  /**
    * @return 0 if the block is not found;
    *         otherwise, return the replication factor of the block.
    */
@@ -3585,7 +3594,7 @@ public class BlockManager implements BlockStatsMXBean {
    */
   private int invalidateWorkForOneNode(DatanodeInfo dn) {
     final List<Block> toInvalidate;
-    
+
     namesystem.writeLock();
     try {
       // blocks should not be replicated or removed if safe mode is on
@@ -3602,7 +3611,7 @@ public class BlockManager implements BlockStatsMXBean {
           return 0;
         }
         toInvalidate = invalidateBlocks.invalidateWork(dnDescriptor);
-        
+
         if (toInvalidate == null) {
           return 0;
         }
@@ -3646,7 +3655,7 @@ public class BlockManager implements BlockStatsMXBean {
   public short getExpectedReplicaNum(BlockInfo block) {
     return block.getReplication();
   }
-  
+
   public long getMissingBlocksCount() {
     // not locking
     return this.neededReplications.getCorruptBlockSize();
@@ -3773,7 +3782,7 @@ public class BlockManager implements BlockStatsMXBean {
    * Compute block replication and block invalidation work that can be scheduled
    * on data-nodes. The datanode will be informed of this work at the next
    * heartbeat.
-   * 
+   *
    * @return number of blocks scheduled for replication or removal.
    */
   int computeDatanodeWork() {
@@ -3855,7 +3864,7 @@ public class BlockManager implements BlockStatsMXBean {
     MBeans.unregister(mxBeanName);
     mxBeanName = null;
   }
-  
+
   public void clear() {
     clearQueues();
     blocksMap.clear();

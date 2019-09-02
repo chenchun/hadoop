@@ -45,18 +45,18 @@ import org.apache.hadoop.util.Daemon;
 import com.google.common.collect.Lists;
 
 /**
- * The Checkpointer is responsible for supporting periodic checkpoints 
+ * The Checkpointer is responsible for supporting periodic checkpoints
  * of the HDFS metadata.
  *
  * The Checkpointer is a daemon that periodically wakes up
  * up (determined by the schedule specified in the configuration),
  * triggers a periodic checkpoint and then goes back to sleep.
- * 
+ *
  * The start of a checkpoint is triggered by one of the two factors:
  * (1) time or (2) the size of the edits file.
  */
 class Checkpointer extends Daemon {
-  public static final Log LOG = 
+  public static final Log LOG =
     LogFactory.getLog(Checkpointer.class.getName());
 
   private final BackupNode backupNode;
@@ -101,7 +101,7 @@ class Checkpointer extends Daemon {
     checkpointConf = new CheckpointConf(conf);
 
     // Pull out exact http address for posting url to avoid ip aliasing issues
-    String fullInfoAddr = conf.get(DFS_NAMENODE_BACKUP_HTTP_ADDRESS_KEY, 
+    String fullInfoAddr = conf.get(DFS_NAMENODE_BACKUP_HTTP_ADDRESS_KEY,
                                    DFS_NAMENODE_BACKUP_HTTP_ADDRESS_DEFAULT);
     infoBindAddress = fullInfoAddr.substring(0, fullInfoAddr.indexOf(":"));
 
@@ -184,8 +184,8 @@ class Checkpointer extends Daemon {
 
     long startTime = monotonicNow();
     bnImage.freezeNamespaceAtNextRoll();
-    
-    NamenodeCommand cmd = 
+
+    NamenodeCommand cmd =
       getRemoteNamenodeProxy().startCheckpoint(backupNode.getRegistration());
     CheckpointCommand cpCmd = null;
     switch(cmd.getAction()) {
@@ -201,7 +201,7 @@ class Checkpointer extends Daemon {
     }
 
     bnImage.waitUntilNamespaceFrozen();
-    
+
     CheckpointSignature sig = cpCmd.getSignature();
 
     // Make sure we're talking to the same NN!
@@ -232,7 +232,7 @@ class Checkpointer extends Daemon {
       if (firstRemoteLog.getStartTxId() > lastApplied + 1) {
         throw new IOException("No logs to roll forward from " + lastApplied);
       }
-  
+
       // get edits files
       for (RemoteEditLog log : manifest.getLogs()) {
         TransferFsImage.downloadEditsToStorage(
@@ -247,9 +247,9 @@ class Checkpointer extends Daemon {
       }
       rollForwardByApplyingLogs(manifest, bnImage, backupNode.getNamesystem());
     }
-    
+
     long txid = bnImage.getLastAppliedTxId();
-    
+
     backupNode.namesystem.writeLock();
     try {
       backupNode.namesystem.setImageLoaded();
@@ -277,7 +277,7 @@ class Checkpointer extends Daemon {
       bnImage.convergeJournalSpool();
     }
     backupNode.setRegistration(); // keep registration up to date
-    
+
     long imageSize = bnImage.getStorage().getFsImageName(txid).length();
     LOG.info("Checkpoint completed in "
         + (monotonicNow() - startTime)/1000 + " seconds."
@@ -300,13 +300,13 @@ class Checkpointer extends Daemon {
       FSImage dstImage,
       FSNamesystem dstNamesystem) throws IOException {
     NNStorage dstStorage = dstImage.getStorage();
-  
-    List<EditLogInputStream> editsStreams = Lists.newArrayList();    
+
+    List<EditLogInputStream> editsStreams = Lists.newArrayList();
     for (RemoteEditLog log : manifest.getLogs()) {
       if (log.getEndTxId() > dstImage.getLastAppliedTxId()) {
         File f = dstStorage.findFinalizedEditsFile(
             log.getStartTxId(), log.getEndTxId());
-        editsStreams.add(new EditLogFileInputStream(f, log.getStartTxId(), 
+        editsStreams.add(new EditLogFileInputStream(f, log.getStartTxId(),
                                                     log.getEndTxId(), true));
       }
     }

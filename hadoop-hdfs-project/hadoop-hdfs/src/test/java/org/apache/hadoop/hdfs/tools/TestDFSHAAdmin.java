@@ -26,6 +26,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.net.InetSocketAddress;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -53,7 +54,7 @@ import com.google.common.base.Joiner;
 
 public class TestDFSHAAdmin {
   private static final Log LOG = LogFactory.getLog(TestDFSHAAdmin.class);
-  
+
   private DFSHAAdmin tool;
   private final ByteArrayOutputStream errOutBytes = new ByteArrayOutputStream();
   private final ByteArrayOutputStream outBytes = new ByteArrayOutputStream();
@@ -61,16 +62,16 @@ public class TestDFSHAAdmin {
   private String output;
   private HAServiceProtocol mockProtocol;
   private ZKFCProtocol mockZkfcProtocol;
-  
+
   private static final String NSID = "ns1";
 
   private static final HAServiceStatus STANDBY_READY_RESULT =
     new HAServiceStatus(HAServiceState.STANDBY)
     .setReadyToBecomeActive();
-  
+
   private final ArgumentCaptor<StateChangeRequestInfo> reqInfoCaptor =
     ArgumentCaptor.forClass(StateChangeRequestInfo.class);
-  
+
   private static final String HOST_A = "1.2.3.1";
   private static final String HOST_B = "1.2.3.2";
 
@@ -140,12 +141,12 @@ public class TestDFSHAAdmin {
 
   private void assertOutputContains(String string) {
     if (!errOutput.contains(string) && !output.contains(string)) {
-      fail("Expected output to contain '" + string + 
-          "' but err_output was:\n" + errOutput + 
+      fail("Expected output to contain '" + string +
+          "' but err_output was:\n" + errOutput +
           "\n and output was: \n" + output);
     }
   }
-  
+
   @Test
   public void testNameserviceOption() throws Exception {
     assertEquals(-1, runTool("-ns"));
@@ -194,7 +195,7 @@ public class TestDFSHAAdmin {
     assertEquals(RequestSource.REQUEST_BY_USER,
         reqInfoCaptor.getValue().getSource());
   }
-  
+
   /**
    * Test that, if automatic HA is enabled, none of the mutative operations
    * will succeed, unless the -forcemanual flag is specified.
@@ -203,7 +204,7 @@ public class TestDFSHAAdmin {
   @Test
   public void testMutativeOperationsWithAutoHaEnabled() throws Exception {
     Mockito.doReturn(STANDBY_READY_RESULT).when(mockProtocol).getServiceStatus();
-    
+
     // Turn on auto-HA in the config
     HdfsConfiguration conf = getHAConf();
     conf.setBoolean(DFSConfigKeys.DFS_HA_AUTO_FAILOVER_ENABLED_KEY, true);
@@ -232,7 +233,7 @@ public class TestDFSHAAdmin {
         reqInfoCaptor.capture());
     Mockito.verify(mockProtocol, Mockito.times(1)).transitionToStandby(
         reqInfoCaptor.capture());
-    
+
     // All of the RPCs should have had the "force" source
     for (StateChangeRequestInfo ri : reqInfoCaptor.getAllValues()) {
       assertEquals(RequestSource.REQUEST_BY_USER_FORCED, ri.getSource());
@@ -263,7 +264,7 @@ public class TestDFSHAAdmin {
 
     assertEquals(0, runTool("-checkHealth", "nn1"));
     Mockito.verify(mockProtocol).monitorHealth();
-    
+
     assertEquals(0, runTool("-getServiceState", "nn1"));
     Mockito.verify(mockProtocol).getServiceStatus();
   }
@@ -339,7 +340,7 @@ public class TestDFSHAAdmin {
     tool.setConf(conf);
     assertEquals(-1, runTool("-failover", "nn1", "nn2", "--forcefence"));
   }
-  
+
   @Test
   public void testFailoverWithAutoHa() throws Exception {
     Mockito.doReturn(STANDBY_READY_RESULT).when(mockProtocol).getServiceStatus();
@@ -373,13 +374,13 @@ public class TestDFSHAAdmin {
   public void testCheckHealth() throws Exception {
     assertEquals(0, runTool("-checkHealth", "nn1"));
     Mockito.verify(mockProtocol).monitorHealth();
-    
+
     Mockito.doThrow(new HealthCheckFailedException("fake health check failure"))
       .when(mockProtocol).monitorHealth();
     assertEquals(-1, runTool("-checkHealth", "nn1"));
     assertOutputContains("Health check failed: fake health check failure");
   }
-  
+
   /**
    * Test that the fencing configuration can be overridden per-nameservice
    * or per-namenode
@@ -390,13 +391,13 @@ public class TestDFSHAAdmin {
 
     final String nsSpecificKey = DFSConfigKeys.DFS_HA_FENCE_METHODS_KEY + "." + NSID;
     final String nnSpecificKey = nsSpecificKey + ".nn1";
-    
+
     HdfsConfiguration conf = getHAConf();
     // Set the default fencer to succeed
     conf.set(DFSConfigKeys.DFS_HA_FENCE_METHODS_KEY, getFencerTrueCommand());
     tool.setConf(conf);
     assertEquals(0, runTool("-failover", "nn1", "nn2", "--forcefence"));
-    
+
     // Set the NN-specific fencer to fail. Should fail to fence.
     conf.set(nnSpecificKey, getFencerFalseCommand());
     tool.setConf(conf);
@@ -407,13 +408,13 @@ public class TestDFSHAAdmin {
     conf.set(nsSpecificKey, getFencerFalseCommand());
     tool.setConf(conf);
     assertEquals(-1, runTool("-failover", "nn1", "nn2", "--forcefence"));
-    
+
     // Set the NS-specific fencer to succeed. Should succeed
     conf.set(nsSpecificKey, getFencerTrueCommand());
     tool.setConf(conf);
     assertEquals(0, runTool("-failover", "nn1", "nn2", "--forcefence"));
   }
-  
+
   private Object runTool(String ... args) throws Exception {
     errOutBytes.reset();
     outBytes.reset();
@@ -424,7 +425,7 @@ public class TestDFSHAAdmin {
     LOG.info("Err_output:\n" + errOutput + "\nOutput:\n" + output);
     return ret;
   }
-  
+
   private StateChangeRequestInfo anyReqInfo() {
     return Mockito.any();
   }

@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.security.PrivilegedAction;
 import java.security.PrivilegedExceptionAction;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Executors;
@@ -61,7 +62,7 @@ import com.google.common.util.concurrent.ThreadFactoryBuilder;
 public abstract class ZKFailoverController {
 
   static final Log LOG = LogFactory.getLog(ZKFailoverController.class);
-  
+
   public static final String ZK_QUORUM_KEY = "ha.zookeeper.quorum";
   private static final String ZK_SESSION_TIMEOUT_KEY = "ha.zookeeper.session-timeout.ms";
   private static final int ZK_SESSION_TIMEOUT_DEFAULT = 10*1000;
@@ -82,7 +83,7 @@ public abstract class ZKFailoverController {
     ZK_ACL_KEY,
     ZK_AUTH_KEY
   };
-  
+
   protected static final String USAGE =
       "Usage: hdfs zkfc [ -formatZK [-force] [-nonInteractive] ]\n"
       + "\t-force: formats the znode if the znode exists.\n"
@@ -99,7 +100,7 @@ public abstract class ZKFailoverController {
   static final int ERR_CODE_AUTO_FAILOVER_NOT_ENABLED = 5;
   /** Cannot connect to ZooKeeper */
   static final int ERR_CODE_NO_ZK = 6;
-  
+
   protected Configuration conf;
   private String zkQuorum;
   protected final HAServiceTarget localTarget;
@@ -135,7 +136,7 @@ public abstract class ZKFailoverController {
     this.localTarget = localTarget;
     this.conf = conf;
   }
-  
+
 
   protected abstract byte[] targetToData(HAServiceTarget target);
   protected abstract HAServiceTarget dataToTarget(byte[] data);
@@ -144,6 +145,7 @@ public abstract class ZKFailoverController {
       throws AccessControlException, IOException;
   protected abstract InetSocketAddress getRpcAddressToBindTo();
   protected abstract PolicyProvider getPolicyProvider();
+  protected abstract List<HAServiceTarget> getAllOtherNodes();
 
   /**
    * Return the name of a znode inside the configured parent znode in which
@@ -187,7 +189,7 @@ public abstract class ZKFailoverController {
       throw (Exception)rte.getCause();
     }
   }
-  
+
 
   private int doRun(String[] args)
       throws HadoopIllegalArgumentException, IOException, InterruptedException {
@@ -242,7 +244,7 @@ public abstract class ZKFailoverController {
       mainLoop();
     } finally {
       rpcServer.stopAndJoin();
-      
+
       elector.quitElection(true);
       healthMonitor.shutdown();
       healthMonitor.join();
@@ -266,7 +268,7 @@ public abstract class ZKFailoverController {
       if (!force && (!interactive || !confirmFormat())) {
         return ERR_CODE_FORMAT_DENIED;
       }
-      
+
       try {
         elector.clearParentZNode();
       } catch (IOException e) {
@@ -274,7 +276,7 @@ public abstract class ZKFailoverController {
         return 1;
       }
     }
-    
+
     elector.ensureParentZNode();
     return 0;
   }
@@ -300,14 +302,14 @@ public abstract class ZKFailoverController {
   // ------------------------------------------
   // Begin actual guts of failover controller
   // ------------------------------------------
-  
+
   private void initHM() {
     healthMonitor = new HealthMonitor(conf, localTarget);
     healthMonitor.addCallback(new HealthCallbacks());
     healthMonitor.addServiceStateCallback(new ServiceStateCallBacks());
     healthMonitor.start();
   }
-  
+
   protected void initRPC() throws IOException {
     InetSocketAddress bindAddr = getRpcAddressToBindTo();
     rpcServer = new ZKFCRpcServer(conf, bindAddr, this, getPolicyProvider());
@@ -330,7 +332,7 @@ public abstract class ZKFailoverController {
     if (zkAcls.isEmpty()) {
       zkAcls = Ids.CREATOR_ALL_ACL;
     }
-    
+
     // Parse authentication from configuration.
     String zkAuthConf = conf.get(ZK_AUTH_KEY);
     zkAuthConf = ZKUtil.resolveConfIndirection(zkAuthConf);
@@ -347,7 +349,7 @@ public abstract class ZKFailoverController {
         ZK_QUORUM_KEY);
     Preconditions.checkArgument(zkTimeout > 0,
         "Invalid ZK session timeout %s", zkTimeout);
-    
+
     int maxRetryNum = conf.getInt(
         CommonConfigurationKeys.HA_FC_ELECTOR_ZK_OP_RETRIES_KEY,
         CommonConfigurationKeys.HA_FC_ELECTOR_ZK_OP_RETRIES_DEFAULT);
@@ -355,7 +357,7 @@ public abstract class ZKFailoverController {
         zkTimeout, getParentZnode(), zkAcls, zkAuths,
         new ElectorCallbacks(), maxRetryNum);
   }
-  
+
   private String getParentZnode() {
     String znode = conf.get(ZK_PARENT_ZNODE_KEY,
         ZK_PARENT_ZNODE_DEFAULT);
@@ -373,13 +375,13 @@ public abstract class ZKFailoverController {
     throw new RuntimeException(
         "ZK Failover Controller failed: " + fatalError);
   }
-  
+
   private synchronized void fatalError(String err) {
     LOG.fatal("Fatal error occurred:" + err);
     fatalError = err;
     notifyAll();
   }
-  
+
   private synchronized void becomeActive() throws ServiceFailedException {
     LOG.info("Trying to make " + localTarget + " active...");
     try {
@@ -395,7 +397,7 @@ public abstract class ZKFailoverController {
     } catch (Throwable t) {
       String msg = "Couldn't make " + localTarget + " active";
       LOG.fatal(msg, t);
-      
+
       recordActiveAttempt(new ActiveAttemptRecord(false, msg + "\n" +
           StringUtils.stringifyException(t)));
 
@@ -413,7 +415,7 @@ public abstract class ZKFailoverController {
 * ID, and when we start becoming active, we record it, and then any future
 * calls use the same ID
 */
-      
+
     }
   }
 
@@ -439,10 +441,10 @@ public abstract class ZKFailoverController {
    * <li>The node enters bad health status</li>
    * <li>The specified timeout elapses</li>
    * </ul>
-   * 
+   *
    * @param timeoutMillis number of millis to wait
    * @return the published record, or null if the timeout elapses or the
-   * service becomes unhealthy 
+   * service becomes unhealthy
    * @throws InterruptedException if the thread is interrupted.
    */
   private ActiveAttemptRecord waitForActiveAttempt(int timeoutMillis)
@@ -450,7 +452,7 @@ public abstract class ZKFailoverController {
     long st = System.nanoTime();
     long waitUntil = st + TimeUnit.NANOSECONDS.convert(
         timeoutMillis, TimeUnit.MILLISECONDS);
-    
+
     do {
       // periodically check health state, because entering an
       // unhealthy state could prevent us from ever attempting to
@@ -473,7 +475,7 @@ public abstract class ZKFailoverController {
         activeAttemptRecordLock.wait(1000);
       }
     } while (System.nanoTime() < waitUntil);
-    
+
     // Timeout elapsed.
     LOG.warn(timeoutMillis + "ms timeout elapsed waiting for an attempt " +
         "to become active");
@@ -500,11 +502,11 @@ public abstract class ZKFailoverController {
     }
     serviceState = HAServiceState.STANDBY;
   }
-  
+
 
   private synchronized void fenceOldActive(byte[] data) {
     HAServiceTarget target = dataToTarget(data);
-    
+
     try {
       doFence(target);
     } catch (Throwable t) {
@@ -512,7 +514,7 @@ public abstract class ZKFailoverController {
       Throwables.propagate(t);
     }
   }
-  
+
   private void doFence(HAServiceTarget target) {
     LOG.info("Should fence: " + target);
     boolean gracefulWorked = new FailoverController(conf,
@@ -524,7 +526,7 @@ public abstract class ZKFailoverController {
           "state without fencing");
       return;
     }
-    
+
     try {
       target.checkFencingConfigured();
     } catch (BadFencingConfigurationException e) {
@@ -532,7 +534,7 @@ public abstract class ZKFailoverController {
       recordActiveAttempt(new ActiveAttemptRecord(false, "Unable to fence old active"));
       throw new RuntimeException(e);
     }
-    
+
     if (!target.getFencer().fence(target)) {
       throw new RuntimeException("Unable to fence " + target);
     }
@@ -559,8 +561,8 @@ public abstract class ZKFailoverController {
       throw new IOException(e);
     }
   }
-  
-  private void doCedeActive(int millisToCede) 
+
+  private void doCedeActive(int millisToCede)
       throws AccessControlException, ServiceFailedException, IOException {
     int timeout = FailoverController.getGracefulFenceTimeout(conf);
 
@@ -572,7 +574,7 @@ public abstract class ZKFailoverController {
           recheckElectability();
           return;
         }
-  
+
         LOG.info("Requested by " + UserGroupInformation.getCurrentUser() +
             " at " + Server.getRemoteAddress() + " to cede active role.");
         boolean needFence = false;
@@ -594,7 +596,7 @@ public abstract class ZKFailoverController {
     }
     recheckElectability();
   }
-  
+
   /**
    * Coordinate a graceful failover to this node.
    * @throws ServiceFailedException if the node fails to become active
@@ -608,7 +610,7 @@ public abstract class ZKFailoverController {
           doGracefulFailover();
           return null;
         }
-        
+
       });
     } catch (InterruptedException e) {
       throw new IOException(e);
@@ -619,9 +621,11 @@ public abstract class ZKFailoverController {
    * Coordinate a graceful failover. This proceeds in several phases:
    * 1) Pre-flight checks: ensure that the local node is healthy, and
    * thus a candidate for failover.
-   * 2) Determine the current active node. If it is the local node, no
+   * 2a) Determine the current active node. If it is the local node, no
    * need to failover - return success.
-   * 3) Ask that node to yield from the election for a number of seconds.
+   * 2b) Get the other nodes
+   * 3a) Ask the other nodes to yield from election for a number of seconds
+   * 3b) Ask the active node to yield from the election for a number of seconds.
    * 4) Allow the normal election path to run in other threads. Wait until
    * we either become unhealthy or we see an election attempt recorded by
    * the normal code path.
@@ -631,10 +635,10 @@ public abstract class ZKFailoverController {
   private void doGracefulFailover()
       throws ServiceFailedException, IOException, InterruptedException {
     int timeout = FailoverController.getGracefulFenceTimeout(conf) * 2;
-    
+
     // Phase 1: pre-flight checks
     checkEligibleForFailover();
-    
+
     // Phase 2: determine old/current active node. Check that we're not
     // ourselves active, etc.
     HAServiceTarget oldActive = getCurrentActive();
@@ -645,32 +649,47 @@ public abstract class ZKFailoverController {
       throw new ServiceFailedException(
           "No other node is currently active.");
     }
-    
+
     if (oldActive.getAddress().equals(localTarget.getAddress())) {
       LOG.info("Local node " + localTarget + " is already active. " +
           "No need to failover. Returning success.");
       return;
     }
-    
-    // Phase 3: ask the old active to yield from the election.
-    LOG.info("Asking " + oldActive + " to cede its active state for " +
-        timeout + "ms");
-    ZKFCProtocol oldZkfc = oldActive.getZKFCProxy(conf, timeout);
-    oldZkfc.cedeActive(timeout);
+
+    // Phase 2b: get the other nodes
+    List<HAServiceTarget> otherNodes = getAllOtherNodes();
+    List<ZKFCProtocol> otherZkfcs = new ArrayList<ZKFCProtocol>(otherNodes.size());
+
+    // Phase 3: ask the other nodes to yield from the election.
+    HAServiceTarget activeNode = null;
+    for (HAServiceTarget remote : otherNodes) {
+      // same location, same node - may not always be == equality
+      if (remote.getAddress().equals(oldActive.getAddress())) {
+        activeNode = remote;
+        continue;
+      }
+      otherZkfcs.add(cedeRemoteActive(remote, timeout));
+    }
+
+    assert
+      activeNode != null : "Active node does not match any known remote node";
+
+    // Phase 3b: ask the old active to yield
+    otherZkfcs.add(cedeRemoteActive(activeNode, timeout));
 
     // Phase 4: wait for the normal election to make the local node
     // active.
     ActiveAttemptRecord attempt = waitForActiveAttempt(timeout + 60000);
-    
+
     if (attempt == null) {
       // We didn't even make an attempt to become active.
       synchronized(this) {
         if (lastHealthState != State.SERVICE_HEALTHY) {
           throw new ServiceFailedException("Unable to become active. " +
-            "Service became unhealthy while trying to failover.");          
+            "Service became unhealthy while trying to failover.");
         }
       }
-      
+
       throw new ServiceFailedException("Unable to become active. " +
           "Local node did not get an opportunity to do so from ZooKeeper, " +
           "or the local node took too long to transition to active.");
@@ -679,8 +698,10 @@ public abstract class ZKFailoverController {
     // Phase 5. At this point, we made some attempt to become active. So we
     // can tell the old active to rejoin if it wants. This allows a quick
     // fail-back if we immediately crash.
-    oldZkfc.cedeActive(-1);
-    
+    for (ZKFCProtocol zkfc : otherZkfcs) {
+      zkfc.cedeActive(-1);
+    }
+
     if (attempt.succeeded) {
       LOG.info("Successfully became active. " + attempt.status);
     } else {
@@ -688,6 +709,23 @@ public abstract class ZKFailoverController {
       String msg = "Failed to become active. " + attempt.status;
       throw new ServiceFailedException(msg);
     }
+  }
+
+  /**
+   * Ask the remote zkfc to cede its active status and wait for the specified
+   * timeout before attempting to claim leader status.
+   * @param remote node to ask
+   * @param timeout amount of time to cede
+   * @return the {@link ZKFCProtocol} used to talk to the ndoe
+   * @throws IOException
+   */
+  private ZKFCProtocol cedeRemoteActive(HAServiceTarget remote, int timeout)
+    throws IOException {
+    LOG.info("Asking " + remote + " to cede its active state for "
+               + timeout + "ms");
+    ZKFCProtocol oldZkfc = remote.getZKFCProxy(conf, timeout);
+    oldZkfc.cedeActive(timeout);
+    return oldZkfc;
   }
 
   /**
@@ -709,7 +747,7 @@ public abstract class ZKFailoverController {
    * @return an {@link HAServiceTarget} for the current active node
    * in the cluster, or null if no node is active.
    * @throws IOException if a ZK-related issue occurs
-   * @throws InterruptedException if thread is interrupted 
+   * @throws InterruptedException if thread is interrupted
    */
   private HAServiceTarget getCurrentActive()
       throws IOException, InterruptedException {
@@ -724,7 +762,7 @@ public abstract class ZKFailoverController {
           throw new IOException(
               "Unexpected ZooKeeper issue fetching active node info", ke);
         }
-        
+
         HAServiceTarget oldActive = dataToTarget(activeData);
         return oldActive;
       }
@@ -740,8 +778,8 @@ public abstract class ZKFailoverController {
     synchronized (elector) {
       synchronized (this) {
         boolean healthy = lastHealthState == State.SERVICE_HEALTHY;
-    
-        long remainingDelay = delayJoiningUntilNanotime - System.nanoTime(); 
+
+        long remainingDelay = delayJoiningUntilNanotime - System.nanoTime();
         if (remainingDelay > 0) {
           if (healthy) {
             LOG.info("Would have joined master election, but this node is " +
@@ -751,7 +789,7 @@ public abstract class ZKFailoverController {
           scheduleRecheck(remainingDelay);
           return;
         }
-    
+
         switch (lastHealthState) {
         case SERVICE_HEALTHY:
           elector.joinElection(targetToData(localTarget));
@@ -759,14 +797,14 @@ public abstract class ZKFailoverController {
             quitElectionOnBadState = false;
           }
           break;
-          
+
         case INITIALIZING:
           LOG.info("Ensuring that " + localTarget + " does not " +
               "participate in active master election");
           elector.quitElection(false);
           serviceState = HAServiceState.INITIALIZING;
           break;
-    
+
         case SERVICE_UNHEALTHY:
         case SERVICE_NOT_RESPONDING:
           LOG.info("Quitting master election for " + localTarget +
@@ -774,18 +812,19 @@ public abstract class ZKFailoverController {
           elector.quitElection(true);
           serviceState = HAServiceState.INITIALIZING;
           break;
-          
+
         case HEALTH_MONITOR_FAILED:
           fatalError("Health monitor failed!");
           break;
-          
+
         default:
-          throw new IllegalArgumentException("Unhandled state:" + lastHealthState);
+          throw new IllegalArgumentException("Unhandled state:"
+                                               + lastHealthState);
         }
       }
     }
   }
-  
+
   /**
    * Schedule a call to {@link #recheckElectability()} in the future.
    */
@@ -856,12 +895,12 @@ public abstract class ZKFailoverController {
         " entered state: " + newState);
     lastHealthState = newState;
   }
-  
+
   @VisibleForTesting
   ActiveStandbyElector getElectorForTests() {
     return elector;
   }
-  
+
   @VisibleForTesting
   ZKFCRpcServer getRpcServerForTests() {
     return rpcServer;
@@ -894,7 +933,7 @@ public abstract class ZKFailoverController {
     public void fenceOldActive(byte[] data) {
       ZKFailoverController.this.fenceOldActive(data);
     }
-    
+
     @Override
     public String toString() {
       synchronized (ZKFailoverController.this) {
@@ -902,7 +941,7 @@ public abstract class ZKFailoverController {
       }
     }
   }
-  
+
   /**
    * Callbacks from HealthMonitor
    */
@@ -928,7 +967,7 @@ public abstract class ZKFailoverController {
     private final boolean succeeded;
     private final String status;
     private final long nanoTime;
-    
+
     public ActiveAttemptRecord(boolean succeeded, String status) {
       this.succeeded = succeeded;
       this.status = status;

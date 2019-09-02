@@ -24,6 +24,7 @@ import static org.junit.Assert.fail;
 
 import java.io.IOException;
 import java.security.PrivilegedExceptionAction;
+import java.util.Random;
 import java.util.concurrent.TimeoutException;
 
 import org.apache.commons.logging.Log;
@@ -72,36 +73,45 @@ public class TestPipelinesFailover {
             .class), Level.ALL);
     DFSTestUtil.setNameNodeLogLevel(Level.ALL);
   }
-  
+
   protected static final Log LOG = LogFactory.getLog(
       TestPipelinesFailover.class);
   private static final Path TEST_PATH =
     new Path("/test-file");
   private static final int BLOCK_SIZE = 4096;
   private static final int BLOCK_AND_A_HALF = BLOCK_SIZE * 3 / 2;
-  
+
   private static final int STRESS_NUM_THREADS = 25;
   private static final int STRESS_RUNTIME = 40000;
-  
+
+  private static final int NN_COUNT = 3;
+  private static final long FAILOVER_SEED = System.currentTimeMillis();
+  private static final Random failoverRandom = new Random(FAILOVER_SEED);
+  static{
+    // log the failover seed so we can reproduce the test exactly
+    LOG.info("Using random seed: " + FAILOVER_SEED
+        + " for selecting active target NN during failover");
+  }
+
   enum TestScenario {
     GRACEFUL_FAILOVER {
       @Override
-      void run(MiniDFSCluster cluster) throws IOException {
-        cluster.transitionToStandby(0);
-        cluster.transitionToActive(1);
+      void run(MiniDFSCluster cluster, int previousActive, int activeIndex) throws IOException {
+        cluster.transitionToStandby(previousActive);
+        cluster.transitionToActive(activeIndex);
       }
     },
     ORIGINAL_ACTIVE_CRASHED {
       @Override
-      void run(MiniDFSCluster cluster) throws IOException {
-        cluster.restartNameNode(0);
-        cluster.transitionToActive(1);
+      void run(MiniDFSCluster cluster, int previousActive, int activeIndex) throws IOException {
+        cluster.restartNameNode(previousActive);
+        cluster.transitionToActive(activeIndex);
       }
     };
 
-    abstract void run(MiniDFSCluster cluster) throws IOException;
+    abstract void run(MiniDFSCluster cluster, int previousActive, int activeIndex) throws IOException;
   }
-  
+
   enum MethodToTestIdempotence {
     ALLOCATE_BLOCK,
     COMPLETE_FILE;
@@ -115,7 +125,7 @@ public class TestPipelinesFailover {
     doWriteOverFailoverTest(TestScenario.GRACEFUL_FAILOVER,
         MethodToTestIdempotence.ALLOCATE_BLOCK);
   }
-  
+
   @Test(timeout=30000)
   public void testAllocateBlockAfterCrashFailover() throws Exception {
     doWriteOverFailoverTest(TestScenario.ORIGINAL_ACTIVE_CRASHED,
@@ -127,22 +137,19 @@ public class TestPipelinesFailover {
     doWriteOverFailoverTest(TestScenario.ORIGINAL_ACTIVE_CRASHED,
         MethodToTestIdempotence.COMPLETE_FILE);
   }
-  
+
   private void doWriteOverFailoverTest(TestScenario scenario,
       MethodToTestIdempotence methodToTest) throws Exception {
     Configuration conf = new Configuration();
     conf.setInt(DFSConfigKeys.DFS_BLOCK_SIZE_KEY, BLOCK_SIZE);
     // Don't check replication periodically.
     conf.setInt(DFSConfigKeys.DFS_NAMENODE_REPLICATION_INTERVAL_KEY, 1000);
-    
+
     FSDataOutputStream stm = null;
-    MiniDFSCluster cluster = new MiniDFSCluster.Builder(conf)
-      .nnTopology(MiniDFSNNTopology.simpleHATopology())
-      .numDataNodes(3)
-      .build();
+    MiniDFSCluster cluster = newMiniCluster(conf, 3);
     try {
       int sizeWritten = 0;
-      
+
       cluster.waitActive();
       cluster.transitionToActive(0);
       Thread.sleep(500);
@@ -150,23 +157,23 @@ public class TestPipelinesFailover {
       LOG.info("Starting with NN 0 active");
       FileSystem fs = HATestUtil.configureFailoverFs(cluster, conf);
       stm = fs.create(TEST_PATH);
-      
+
       // write a block and a half
       AppendTestUtil.write(stm, 0, BLOCK_AND_A_HALF);
       sizeWritten += BLOCK_AND_A_HALF;
-      
+
       // Make sure all of the blocks are written out before failover.
       stm.hflush();
 
-      LOG.info("Failing over to NN 1");
-      scenario.run(cluster);
+      LOG.info("Failing over to another NN");
+      int activeIndex = failover(cluster, scenario);
 
       // NOTE: explicitly do *not* make any further metadata calls
       // to the NN here. The next IPC call should be to allocate the next
       // block. Any other call would notice the failover and not test
       // idempotence of the operation (HDFS-3031)
-      
-      FSNamesystem ns1 = cluster.getNameNode(1).getNamesystem();
+
+      FSNamesystem ns1 = cluster.getNameNode(activeIndex).getNamesystem();
       BlockManagerTestUtil.updateState(ns1.getBlockManager());
       assertEquals(0, ns1.getPendingReplicationBlocks());
       assertEquals(0, ns1.getCorruptReplicaBlocks());
@@ -181,17 +188,17 @@ public class TestPipelinesFailover {
         AppendTestUtil.write(stm, sizeWritten, BLOCK_AND_A_HALF);
         sizeWritten += BLOCK_AND_A_HALF;
       }
-      
+
       stm.close();
       stm = null;
-      
+
       AppendTestUtil.check(fs, TEST_PATH, sizeWritten);
     } finally {
       IOUtils.closeStream(stm);
       cluster.shutdown();
     }
   }
-  
+
   /**
    * Tests continuing a write pipeline over a failover when a DN fails
    * after the failover - ensures that updating the pipeline succeeds
@@ -201,23 +208,20 @@ public class TestPipelinesFailover {
   public void testWriteOverGracefulFailoverWithDnFail() throws Exception {
     doTestWriteOverFailoverWithDnFail(TestScenario.GRACEFUL_FAILOVER);
   }
-  
+
   @Test(timeout=30000)
   public void testWriteOverCrashFailoverWithDnFail() throws Exception {
     doTestWriteOverFailoverWithDnFail(TestScenario.ORIGINAL_ACTIVE_CRASHED);
   }
 
-  
+
   private void doTestWriteOverFailoverWithDnFail(TestScenario scenario)
       throws Exception {
     Configuration conf = new Configuration();
     conf.setInt(DFSConfigKeys.DFS_BLOCK_SIZE_KEY, BLOCK_SIZE);
-    
+
     FSDataOutputStream stm = null;
-    MiniDFSCluster cluster = new MiniDFSCluster.Builder(conf)
-      .nnTopology(MiniDFSNNTopology.simpleHATopology())
-      .numDataNodes(5)
-      .build();
+    MiniDFSCluster cluster = newMiniCluster(conf, 5);
     try {
       cluster.waitActive();
       cluster.transitionToActive(0);
@@ -226,44 +230,43 @@ public class TestPipelinesFailover {
       LOG.info("Starting with NN 0 active");
       FileSystem fs = HATestUtil.configureFailoverFs(cluster, conf);
       stm = fs.create(TEST_PATH);
-      
+
       // write a block and a half
       AppendTestUtil.write(stm, 0, BLOCK_AND_A_HALF);
-      
+
       // Make sure all the blocks are written before failover
       stm.hflush();
 
-      LOG.info("Failing over to NN 1");
-      scenario.run(cluster);
+      int nextActive = failover(cluster, scenario);
 
       assertTrue(fs.exists(TEST_PATH));
-      
+
       cluster.stopDataNode(0);
 
       // write another block and a half
       AppendTestUtil.write(stm, BLOCK_AND_A_HALF, BLOCK_AND_A_HALF);
       stm.hflush();
-      
-      LOG.info("Failing back to NN 0");
-      cluster.transitionToStandby(1);
+
+      LOG.info("Failing back from NN " + nextActive + " to NN 0");
+      cluster.transitionToStandby(nextActive);
       cluster.transitionToActive(0);
-      
+
       cluster.stopDataNode(1);
-      
+
       AppendTestUtil.write(stm, BLOCK_AND_A_HALF*2, BLOCK_AND_A_HALF);
       stm.hflush();
-      
-      
+
+
       stm.close();
       stm = null;
-      
+
       AppendTestUtil.check(fs, TEST_PATH, BLOCK_AND_A_HALF * 3);
     } finally {
       IOUtils.closeStream(stm);
       cluster.shutdown();
     }
   }
-  
+
   /**
    * Tests lease recovery if a client crashes. This approximates the
    * use case of HBase WALs being recovered after a NN failover.
@@ -274,12 +277,9 @@ public class TestPipelinesFailover {
     // Disable permissions so that another user can recover the lease.
     conf.setBoolean(DFSConfigKeys.DFS_PERMISSIONS_ENABLED_KEY, false);
     conf.setInt(DFSConfigKeys.DFS_BLOCK_SIZE_KEY, BLOCK_SIZE);
-    
+
     FSDataOutputStream stm = null;
-    final MiniDFSCluster cluster = new MiniDFSCluster.Builder(conf)
-      .nnTopology(MiniDFSNNTopology.simpleHATopology())
-      .numDataNodes(3)
-      .build();
+    final MiniDFSCluster cluster = newMiniCluster(conf, 3);
     try {
       cluster.waitActive();
       cluster.transitionToActive(0);
@@ -288,28 +288,28 @@ public class TestPipelinesFailover {
       LOG.info("Starting with NN 0 active");
       FileSystem fs = HATestUtil.configureFailoverFs(cluster, conf);
       stm = fs.create(TEST_PATH);
-      
+
       // write a block and a half
       AppendTestUtil.write(stm, 0, BLOCK_AND_A_HALF);
       stm.hflush();
-      
+
       LOG.info("Failing over to NN 1");
-      
+
       cluster.transitionToStandby(0);
       cluster.transitionToActive(1);
-      
+
       assertTrue(fs.exists(TEST_PATH));
 
       FileSystem fsOtherUser = createFsAsOtherUser(cluster, conf);
       loopRecoverLease(fsOtherUser, TEST_PATH);
-      
+
       AppendTestUtil.check(fs, TEST_PATH, BLOCK_AND_A_HALF);
-      
+
       // Fail back to ensure that the block locations weren't lost on the
       // original node.
       cluster.transitionToStandby(1);
       cluster.transitionToActive(0);
-      AppendTestUtil.check(fs, TEST_PATH, BLOCK_AND_A_HALF);      
+      AppendTestUtil.check(fs, TEST_PATH, BLOCK_AND_A_HALF);
     } finally {
       IOUtils.closeStream(stm);
       cluster.shutdown();
@@ -328,12 +328,9 @@ public class TestPipelinesFailover {
     // Disable permissions so that another user can recover the lease.
     conf.setBoolean(DFSConfigKeys.DFS_PERMISSIONS_ENABLED_KEY, false);
     conf.setInt(DFSConfigKeys.DFS_BLOCK_SIZE_KEY, BLOCK_SIZE);
-    
+
     FSDataOutputStream stm = null;
-    final MiniDFSCluster cluster = new MiniDFSCluster.Builder(conf)
-      .nnTopology(MiniDFSNNTopology.simpleHATopology())
-      .numDataNodes(3)
-      .build();
+    final MiniDFSCluster cluster = newMiniCluster(conf, 3);
     try {
       cluster.waitActive();
       cluster.transitionToActive(0);
@@ -342,21 +339,21 @@ public class TestPipelinesFailover {
       LOG.info("Starting with NN 0 active");
       FileSystem fs = HATestUtil.configureFailoverFs(cluster, conf);
       stm = fs.create(TEST_PATH);
-      
+
       // write a half block
       AppendTestUtil.write(stm, 0, BLOCK_SIZE / 2);
       stm.hflush();
-      
+
       // Look into the block manager on the active node for the block
       // under construction.
-      
+
       NameNode nn0 = cluster.getNameNode(0);
       ExtendedBlock blk = DFSTestUtil.getFirstBlock(fs, TEST_PATH);
       DatanodeDescriptor expectedPrimary =
           DFSTestUtil.getExpectedPrimaryNode(nn0, blk);
       LOG.info("Expecting block recovery to be triggered on DN " +
           expectedPrimary);
-      
+
       // Find the corresponding DN daemon, and spy on its connection to the
       // active.
       DataNode primaryDN = cluster.getDataNode(expectedPrimary.getIpcPort());
@@ -376,15 +373,15 @@ public class TestPipelinesFailover {
 
       DistributedFileSystem fsOtherUser = createFsAsOtherUser(cluster, conf);
       assertFalse(fsOtherUser.recoverLease(TEST_PATH));
-      
+
       LOG.info("Waiting for commitBlockSynchronization call from primary");
       delayer.waitForCall();
 
       LOG.info("Failing over to NN 1");
-      
+
       cluster.transitionToStandby(0);
       cluster.transitionToActive(1);
-      
+
       // Let the commitBlockSynchronization call go through, and check that
       // it failed with the correct exception.
       delayer.proceed();
@@ -396,18 +393,31 @@ public class TestPipelinesFailover {
       GenericTestUtils.assertExceptionContains(
           "Operation category WRITE is not supported",
           t);
-      
+
       // Now, if we try again to recover the block, it should succeed on the new
       // active.
       loopRecoverLease(fsOtherUser, TEST_PATH);
-      
+
       AppendTestUtil.check(fs, TEST_PATH, BLOCK_SIZE/2);
     } finally {
       IOUtils.closeStream(stm);
       cluster.shutdown();
     }
   }
-  
+
+  /**
+   * Create a MiniCluster with the specified base configuration and the specified number of
+   * DataNodes. Helper method to ensure that the we use the same number of NNs across all the tests.
+   * @return mini cluster ready to use
+   * @throws IOException cluster cannot be started
+   */
+  private MiniDFSCluster newMiniCluster(Configuration conf, int dnCount) throws IOException {
+    return new MiniDFSCluster.Builder(conf)
+             .nnTopology(MiniDFSNNTopology.simpleHATopology(NN_COUNT))
+             .numDataNodes(dnCount)
+             .build();
+  }
+
   /**
    * Stress test for pipeline/lease recovery. Starts a number of
    * threads, each of which creates a file and has another client
@@ -454,18 +464,18 @@ public class TestPipelinesFailover {
     try {
       cluster.waitActive();
       cluster.transitionToActive(0);
-      
+
       FileSystem fs = harness.getFailoverFs();
       DistributedFileSystem fsAsOtherUser = createFsAsOtherUser(
           cluster, harness.conf);
-      
+
       TestContext testers = new TestContext();
       for (int i = 0; i < STRESS_NUM_THREADS; i++) {
         Path p = new Path("/test-" + i);
         testers.addThread(new PipelineTestThread(
             testers, fs, fsAsOtherUser, p));
       }
-      
+
       // Start a separate thread which will make sure that replication
       // happens quickly by triggering deletion reports and replication
       // work calculation frequently.
@@ -473,7 +483,7 @@ public class TestPipelinesFailover {
       harness.addFailoverThread(5000);
       harness.startThreads();
       testers.startThreads();
-      
+
       testers.waitFor(STRESS_RUNTIME);
       testers.stop();
       harness.stopThreads();
@@ -481,6 +491,38 @@ public class TestPipelinesFailover {
       System.err.println("===========================\n\n\n\n");
       harness.shutdown();
     }
+  }
+
+  /**
+   * Fail-over using the given scenario, assuming NN0 is currently active
+   * @param cluster cluster on which to run the scenario
+   * @param scenario failure scenario to run
+   * @return the index of the new active NN
+   * @throws IOException
+   */
+  private int failover(MiniDFSCluster cluster, TestScenario scenario) throws IOException {
+    return failover(cluster, scenario, 0);
+  }
+
+  /**
+   * Do a fail-over with the given scenario.
+   * @param cluster cluster on which to run the scenario
+   * @param scenario failure scenario to run
+   * @param activeIndex index of the currently active node
+   * @throws IOException on failure
+   * @return the index of the new active NN
+   */
+  private int failover(MiniDFSCluster cluster, TestScenario scenario, int activeIndex)
+      throws IOException {
+    // get index of the next node that should be active, ensuring its not the same as the currently
+    // active node
+    int nextActive = failoverRandom.nextInt(NN_COUNT);
+    if (nextActive == activeIndex) {
+      nextActive = (nextActive + 1) % NN_COUNT;
+    }
+    LOG.info("Failing over to a standby NN:" + nextActive + " from NN " + activeIndex);
+    scenario.run(cluster, activeIndex, nextActive);
+    return nextActive;
   }
 
   /**
@@ -494,7 +536,7 @@ public class TestPipelinesFailover {
     private final FileSystem fs;
     private final FileSystem fsOtherUser;
     private final Path path;
-    
+
 
     public PipelineTestThread(TestContext ctx,
         FileSystem fs, FileSystem fsOtherUser, Path p) {
@@ -520,7 +562,7 @@ public class TestPipelinesFailover {
         }
       }
     }
-    
+
     @Override
     public String toString() {
       return "Pipeline test thread for " + path;
@@ -540,7 +582,7 @@ public class TestPipelinesFailover {
       }
     });
   }
-  
+
   /**
    * Try to recover the lease on the given file for up to 60 seconds.
    * @param fsOtherUser the filesystem to use for the recoverLease call

@@ -64,7 +64,7 @@ public class TestListCorruptFileBlocks {
   public void testListCorruptFilesCorruptedBlock() throws Exception {
     MiniDFSCluster cluster = null;
     Random random = new Random();
-    
+
     try {
       Configuration conf = new HdfsConfiguration();
       conf.setInt(DFSConfigKeys.DFS_DATANODE_DIRECTORYSCAN_INTERVAL_KEY, 1); // datanode scans directories
@@ -145,7 +145,7 @@ public class TestListCorruptFileBlocks {
       // never leave safemode automatically
       conf.setFloat(DFSConfigKeys.DFS_NAMENODE_SAFEMODE_THRESHOLD_PCT_KEY,
                     1.5f);
-      // start populating repl queues immediately 
+      // start populating repl queues immediately
       conf.setFloat(DFSConfigKeys.DFS_NAMENODE_REPL_QUEUE_THRESHOLD_PCT_KEY,
                     0f);
       // Set short retry timeouts so this test runs faster
@@ -162,14 +162,14 @@ public class TestListCorruptFileBlocks {
       util.createFiles(fs, "/srcdat10");
 
       // fetch bad file list from namenode. There should be none.
-      Collection<FSNamesystem.CorruptFileBlockInfo> badFiles = 
+      Collection<FSNamesystem.CorruptFileBlockInfo> badFiles =
         cluster.getNameNode().getNamesystem().listCorruptFileBlocks("/", null);
       assertTrue("Namenode has " + badFiles.size()
           + " corrupt files. Expecting None.", badFiles.size() == 0);
 
       // Now deliberately corrupt one block
       File storageDir = cluster.getInstanceStorageDir(0, 0);
-      File data_dir = MiniDFSCluster.getFinalizedDir(storageDir, 
+      File data_dir = MiniDFSCluster.getFinalizedDir(storageDir,
           cluster.getNamesystem().getBlockPoolId());
       assertTrue("data directory does not exist", data_dir.exists());
       List<File> metaFiles = MiniDFSCluster.getAllBlockFiles(data_dir);
@@ -204,7 +204,7 @@ public class TestListCorruptFileBlocks {
       LOG.info("Namenode has bad files. " + badFiles.size());
       assertTrue("Namenode has " + badFiles.size() + " bad files. Expecting 1.",
           badFiles.size() == 1);
- 
+
       // restart namenode
       cluster.restartNameNode(0);
       fs = cluster.getFileSystem();
@@ -238,7 +238,7 @@ public class TestListCorruptFileBlocks {
           badFiles.size() == 1);
 
       // check that we are still in safe mode
-      assertTrue("Namenode is not in safe mode", 
+      assertTrue("Namenode is not in safe mode",
                  cluster.getNameNode().isInSafeMode());
 
       // now leave safe mode so that we can clean up
@@ -251,11 +251,11 @@ public class TestListCorruptFileBlocks {
       throw e;
     } finally {
       if (cluster != null) {
-        cluster.shutdown(); 
+        cluster.shutdown();
       }
     }
   }
-  
+
   // deliberately remove blocks from a file and validate the list-corrupt-file-blocks API
   @Test (timeout=300000)
   public void testlistCorruptFileBlocks() throws Exception {
@@ -276,7 +276,7 @@ public class TestListCorruptFileBlocks {
       util.createFiles(fs, "/corruptData");
 
       final NameNode namenode = cluster.getNameNode();
-      Collection<FSNamesystem.CorruptFileBlockInfo> corruptFileBlocks = 
+      Collection<FSNamesystem.CorruptFileBlockInfo> corruptFileBlocks =
         namenode.getNamesystem().listCorruptFileBlocks("/corruptData", null);
       int numCorrupt = corruptFileBlocks.size();
       assertTrue(numCorrupt == 0);
@@ -343,7 +343,7 @@ public class TestListCorruptFileBlocks {
       // Do a listing on a dir which doesn't have any corrupt blocks and
       // validate
       util.createFiles(fs, "/goodData");
-      corruptFileBlocks = 
+      corruptFileBlocks =
         namenode.getNamesystem().listCorruptFileBlocks("/goodData", null);
       numCorrupt = corruptFileBlocks.size();
       assertTrue(numCorrupt == 0);
@@ -387,7 +387,7 @@ public class TestListCorruptFileBlocks {
           setMaxLevels(1).setMaxSize(1024).build();
       util.createFiles(fs, "/corruptData");
 
-      RemoteIterator<Path> corruptFileBlocks = 
+      RemoteIterator<Path> corruptFileBlocks =
         dfs.listCorruptFileBlocks(new Path("/corruptData"));
       int numCorrupt = countPaths(corruptFileBlocks);
       assertTrue(numCorrupt == 0);
@@ -436,7 +436,7 @@ public class TestListCorruptFileBlocks {
       }
     }
   }
-    
+
   /**
    * Test if NN.listCorruptFiles() returns the right number of results.
    * The corrupt blocks are detected by the BlockPoolSliceScanner.
@@ -451,7 +451,7 @@ public class TestListCorruptFileBlocks {
       conf.setInt(DFSConfigKeys.DFS_BLOCKREPORT_INTERVAL_MSEC_KEY, 3 * 1000); // datanode sends block reports
       cluster = new MiniDFSCluster.Builder(conf).build();
       FileSystem fs = cluster.getFileSystem();
-      final int maxCorruptFileBlocks = 
+      final int maxCorruptFileBlocks =
         FSNamesystem.DEFAULT_MAX_CORRUPT_FILEBLOCKS_RETURNED;
 
       // create 110 files with one block each
@@ -498,9 +498,9 @@ public class TestListCorruptFileBlocks {
       cluster.restartDataNodes();
       cluster.waitActive();
 
-      badFiles = 
+      badFiles =
         namenode.getNamesystem().listCorruptFileBlocks("/srcdat2", null);
-        
+
        while (badFiles.size() < maxCorruptFileBlocks) {
         LOG.info("# of corrupt files is: " + badFiles.size());
         Thread.sleep(10000);
@@ -508,9 +508,9 @@ public class TestListCorruptFileBlocks {
           listCorruptFileBlocks("/srcdat2", null);
       }
       badFiles = namenode.getNamesystem().
-        listCorruptFileBlocks("/srcdat2", null); 
+        listCorruptFileBlocks("/srcdat2", null);
       LOG.info("Namenode has bad files. " + badFiles.size());
-      assertTrue("Namenode has " + badFiles.size() + " bad files. Expecting " + 
+      assertTrue("Namenode has " + badFiles.size() + " bad files. Expecting " +
           maxCorruptFileBlocks + ".",
           badFiles.size() == maxCorruptFileBlocks);
 

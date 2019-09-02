@@ -69,11 +69,11 @@ public class TestZKFailoverController extends ClientBaseWithFixes {
   }
   private static final String TEST_ACL =
     "digest:" + DIGEST_USER_HASH + ":rwcda";
-  
+
   static {
     ((Log4JLogger)ActiveStandbyElector.LOG).getLogger().setLevel(Level.ALL);
   }
-  
+
   @Before
   public void setupConfAndServices() {
     conf = new Configuration();
@@ -112,11 +112,11 @@ public class TestZKFailoverController extends ClientBaseWithFixes {
     // Should fail to format if already formatted
     assertEquals(ZKFailoverController.ERR_CODE_FORMAT_DENIED,
         runFC(svc, "-formatZK", "-nonInteractive"));
-  
+
     // Unless '-force' is on
     assertEquals(0, runFC(svc, "-formatZK", "-force"));
   }
-  
+
   /**
    * Test that if ZooKeeper is not running, the correct error
    * code is returned.
@@ -139,7 +139,7 @@ public class TestZKFailoverController extends ClientBaseWithFixes {
         return "other-scope";
       }
     };
-    
+
     // Run without formatting the base dir,
     // should barf
     assertEquals(ZKFailoverController.ERR_CODE_NO_PARENT_ZNODE,
@@ -147,12 +147,12 @@ public class TestZKFailoverController extends ClientBaseWithFixes {
 
     // Format the base dir, should succeed
     assertEquals(0, runFC(svc, "-formatZK"));
-    
+
     // Run the other cluster without formatting, should barf because
     // it uses a different parent znode
     assertEquals(ZKFailoverController.ERR_CODE_NO_PARENT_ZNODE,
         zkfcInOtherCluster.run(new String[]{}));
-    
+
     // Should succeed in formatting the second cluster
     assertEquals(0, zkfcInOtherCluster.run(new String[]{"-formatZK"}));
 
@@ -161,7 +161,7 @@ public class TestZKFailoverController extends ClientBaseWithFixes {
     assertEquals(ZKFailoverController.ERR_CODE_FORMAT_DENIED,
         runFC(svc, "-formatZK", "-nonInteractive"));
   }
-  
+
   /**
    * Test that automatic failover won't run against a target that hasn't
    * explicitly enabled the feature.
@@ -171,13 +171,13 @@ public class TestZKFailoverController extends ClientBaseWithFixes {
     DummyHAService svc = cluster.getService(1);
     svc = Mockito.spy(svc);
     Mockito.doReturn(false).when(svc).isAutoFailoverEnabled();
-    
+
     assertEquals(ZKFailoverController.ERR_CODE_AUTO_FAILOVER_NOT_ENABLED,
         runFC(svc, "-formatZK"));
     assertEquals(ZKFailoverController.ERR_CODE_AUTO_FAILOVER_NOT_ENABLED,
         runFC(svc));
   }
-  
+
   /**
    * Test that, if ACLs are specified in the configuration, that
    * it sets the ACLs when formatting the parent node.
@@ -199,7 +199,7 @@ public class TestZKFailoverController extends ClientBaseWithFixes {
       // expected
     }
   }
-  
+
   /**
    * Test that the ZKFC won't run if fencing is not configured for the
    * local service.
@@ -215,7 +215,7 @@ public class TestZKFailoverController extends ClientBaseWithFixes {
     assertEquals(ZKFailoverController.ERR_CODE_NO_FENCER,
         runFC(svc));
   }
-  
+
   /**
    * Test that, when the health monitor indicates bad health status,
    * failover is triggered. Also ensures that graceful active->standby
@@ -350,7 +350,7 @@ public class TestZKFailoverController extends ClientBaseWithFixes {
     svc1.failToBecomeActive = false;
     cluster.expireAndVerifyFailover(0, 1);
   }
-  
+
   /**
    * Test that, when ZooKeeper fails, the system remains in its
    * current state, without triggering any failovers, and without
@@ -396,7 +396,7 @@ public class TestZKFailoverController extends ClientBaseWithFixes {
     assertEquals(session1,
         cluster.getElector(1).getZKSessionIdForTests());
   }
-  
+
   /**
    * Test that the ZKFC can gracefully cede its active status.
    */
@@ -576,10 +576,41 @@ public class TestZKFailoverController extends ClientBaseWithFixes {
     cluster.getZkfc(1).gracefulFailoverToYou();
     cluster.getZkfc(0).gracefulFailoverToYou();
   }
-  
+
   private int runFC(DummyHAService target, String ... args) throws Exception {
     DummyZKFC zkfc = new DummyZKFC(conf, target);
     return zkfc.run(args);
   }
 
+  @Test(timeout = 25000)
+  public void testGracefulFailoverMultipleZKfcs() throws Exception {
+    try {
+      cluster.start(3);
+
+      cluster.waitForActiveLockHolder(0);
+
+      // failover to first
+      cluster.getService(1).getZKFCProxy(conf, 5000).gracefulFailover();
+      cluster.waitForActiveLockHolder(1);
+
+      // failover to second
+      cluster.getService(2).getZKFCProxy(conf, 5000).gracefulFailover();
+      cluster.waitForActiveLockHolder(2);
+
+      // failover back to original
+      cluster.getService(0).getZKFCProxy(conf, 5000).gracefulFailover();
+      cluster.waitForActiveLockHolder(0);
+
+      Thread.sleep(10000); // allow to quiesce
+
+      assertEquals(0, cluster.getService(0).fenceCount);
+      assertEquals(0, cluster.getService(1).fenceCount);
+      assertEquals(0, cluster.getService(2).fenceCount);
+      assertEquals(2, cluster.getService(0).activeTransitionCount);
+      assertEquals(1, cluster.getService(1).activeTransitionCount);
+      assertEquals(1, cluster.getService(2).activeTransitionCount);
+    } finally {
+      cluster.stop();
+    }
+  }
 }

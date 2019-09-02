@@ -76,7 +76,7 @@ public class HAUtil {
 
   /**
    * Returns true if HA for namenode is configured for the given nameservice
-   * 
+   *
    * @param conf Configuration
    * @param nsId nameservice, or null if no federated NS is configured
    * @return true if HA is configured in the configuration; else false.
@@ -102,12 +102,12 @@ public class HAUtil {
   /**
    * Get the namenode Id by matching the {@code addressKey}
    * with the the address of the local node.
-   * 
+   *
    * If {@link DFSConfigKeys#DFS_HA_NAMENODE_ID_KEY} is not specifically
    * configured, this method determines the namenode Id by matching the local
    * node's address with the configured addresses. When a match is found, it
    * returns the namenode Id from the corresponding configuration key.
-   * 
+   *
    * @param conf Configuration
    * @return namenode Id on success, null on failure.
    * @throws HadoopIllegalArgumentException on error
@@ -117,25 +117,25 @@ public class HAUtil {
     if (namenodeId != null) {
       return namenodeId;
     }
-    
+
     String suffixes[] = DFSUtil.getSuffixIDs(conf, DFS_NAMENODE_RPC_ADDRESS_KEY,
         nsId, null, DFSUtil.LOCAL_ADDRESS_MATCHER);
     if (suffixes == null) {
-      String msg = "Configuration " + DFS_NAMENODE_RPC_ADDRESS_KEY + 
+      String msg = "Configuration " + DFS_NAMENODE_RPC_ADDRESS_KEY +
           " must be suffixed with nameservice and namenode ID for HA " +
           "configuration.";
       throw new HadoopIllegalArgumentException(msg);
     }
-    
+
     return suffixes[1];
   }
 
   /**
    * Similar to
-   * {@link DFSUtil#getNameServiceIdFromAddress(Configuration, 
+   * {@link DFSUtil#getNameServiceIdFromAddress(Configuration,
    * InetSocketAddress, String...)}
    */
-  public static String getNameNodeIdFromAddress(final Configuration conf, 
+  public static String getNameNodeIdFromAddress(final Configuration conf,
       final InetSocketAddress address, String... keys) {
     // Configuration with a single namenode and no nameserviceId
     String[] ids = DFSUtil.getSuffixIDs(conf, address, keys);
@@ -144,19 +144,19 @@ public class HAUtil {
     }
     return null;
   }
-  
+
   /**
    * Get the NN ID of the other node in an HA setup.
-   * 
+   *
    * @param conf the configuration of this node
    * @return the NN ID of the other node in this nameservice
    */
-  public static String getNameNodeIdOfOtherNode(Configuration conf, String nsId) {
+  public static List<String> getNameNodeIdOfOtherNodes(Configuration conf, String nsId) {
     Preconditions.checkArgument(nsId != null,
         "Could not determine namespace id. Please ensure that this " +
         "machine is one of the machines listed as a NN RPC address, " +
         "or configure " + DFSConfigKeys.DFS_NAMESERVICE_ID);
-    
+
     Collection<String> nnIds = DFSUtilClient.getNameNodeIds(conf, nsId);
     String myNNId = conf.get(DFSConfigKeys.DFS_HA_NAMENODE_ID_KEY);
     Preconditions.checkArgument(nnIds != null,
@@ -165,43 +165,43 @@ public class HAUtil {
         DFSUtil.addKeySuffixes(DFSConfigKeys.DFS_HA_NAMENODES_KEY_PREFIX,
             nsId),
         nsId);
-    Preconditions.checkArgument(nnIds.size() == 2,
-        "Expected exactly 2 NameNodes in namespace '%s'. " +
-        "Instead, got only %s (NN ids were '%s'",
-        nsId, nnIds.size(), Joiner.on("','").join(nnIds));
+    Preconditions.checkArgument(nnIds.size() >= 2,
+        "Expected at least 2 NameNodes in namespace '%s'. " +
+          "Instead, got only %s (NN ids were '%s')",
+          nsId, nnIds.size(), Joiner.on("','").join(nnIds));
     Preconditions.checkState(myNNId != null && !myNNId.isEmpty(),
         "Could not determine own NN ID in namespace '%s'. Please " +
         "ensure that this node is one of the machines listed as an " +
         "NN RPC address, or configure " + DFSConfigKeys.DFS_HA_NAMENODE_ID_KEY,
         nsId);
 
-    ArrayList<String> nnSet = Lists.newArrayList(nnIds);
-    nnSet.remove(myNNId);
-    assert nnSet.size() == 1;
-    return nnSet.get(0);
+    ArrayList<String> namenodes = Lists.newArrayList(nnIds);
+    namenodes.remove(myNNId);
+    assert namenodes.size() >= 1;
+    return namenodes;
   }
 
   /**
    * Given the configuration for this node, return a Configuration object for
    * the other node in an HA setup.
-   * 
+   *
    * @param myConf the configuration of this node
    * @return the configuration of the other node in an HA setup
    */
-  public static Configuration getConfForOtherNode(
+  public static List<Configuration> getConfForOtherNodes(
       Configuration myConf) {
-    
+
     String nsId = DFSUtil.getNamenodeNameServiceId(myConf);
-    String otherNn = getNameNodeIdOfOtherNode(myConf, nsId);
-    
-    // Look up the address of the active NN.
-    Configuration confForOtherNode = new Configuration(myConf);
-    // unset independent properties
-    for (String idpKey : HA_SPECIAL_INDEPENDENT_KEYS) {
-      confForOtherNode.unset(idpKey);
+    List<String> otherNn = getNameNodeIdOfOtherNodes(myConf, nsId);
+
+    // Look up the address of the other NNs
+    List<Configuration> confs = new ArrayList<Configuration>(otherNn.size());
+    for (String nn : otherNn) {
+      Configuration confForOtherNode = new Configuration(myConf);
+      NameNode.initializeGenericKeys(confForOtherNode, nsId, nn);
+      confs.add(confForOtherNode);
     }
-    NameNode.initializeGenericKeys(confForOtherNode, nsId, otherNn);
-    return confForOtherNode;
+    return confs;
   }
 
   /**
@@ -211,7 +211,7 @@ public class HAUtil {
   public static boolean shouldAllowStandbyReads(Configuration conf) {
     return conf.getBoolean("dfs.ha.allow.stale.reads", false);
   }
-  
+
   public static void setAllowStandbyReads(Configuration conf, boolean val) {
     conf.setBoolean("dfs.ha.allow.stale.reads", val);
   }
@@ -225,7 +225,7 @@ public class HAUtil {
    * @return true if logical URI is needed. false, if not needed.
    * @throws IOException most likely due to misconfiguration.
    */
-  public static boolean useLogicalUri(Configuration conf, URI nameNodeUri) 
+  public static boolean useLogicalUri(Configuration conf, URI nameNodeUri)
       throws IOException {
     // Create the proxy provider. Actual proxy is not created.
     AbstractNNFailoverProxyProvider<ClientProtocol> provider = NameNodeProxiesClient
@@ -245,7 +245,7 @@ public class HAUtil {
    * used, since callers of this method who connect directly to the NN using the
    * resulting InetSocketAddress will not be able to connect to the active NN if
    * a failover were to occur after this method has been called.
-   * 
+   *
    * @param fs the file system to get the active address of.
    * @return the internet address of the currently-active NN.
    * @throws IOException if an error occurs while resolving the active NN.
@@ -261,11 +261,11 @@ public class HAUtil {
     DFSClient dfsClient = dfs.getClient();
     return RPC.getServerAddress(dfsClient.getNamenode());
   }
-  
+
   /**
    * Get an RPC proxy for each NN in an HA nameservice. Used when a given RPC
    * call should be made on every NN in an HA nameservice, not just the active.
-   * 
+   *
    * @param conf configuration
    * @param nsId the nameservice to get all of the proxies for.
    * @return a list of RPC proxies for each NN in the nameservice.
@@ -298,7 +298,7 @@ public class HAUtil {
       Configuration conf, String nsId, Class<T> xface) throws IOException {
     Map<String, InetSocketAddress> nnAddresses =
         DFSUtil.getRpcAddressesForNameserviceId(conf, nsId, null);
-    
+
     List<ProxyAndInfo<T>> proxies = new ArrayList<ProxyAndInfo<T>>(
         nnAddresses.size());
     for (InetSocketAddress nnAddress : nnAddresses.values()) {
@@ -309,11 +309,11 @@ public class HAUtil {
     }
     return proxies;
   }
-  
+
   /**
    * Used to ensure that at least one of the given HA NNs is currently in the
    * active state..
-   * 
+   *
    * @param namenodes list of RPC proxies for each NN to check.
    * @return true if at least one NN is active, false if all are in the standby state.
    * @throws IOException in the event of error.

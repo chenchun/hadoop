@@ -50,16 +50,25 @@ public class MiniDFSNNTopology {
           .setHttpPort(nameNodeHttpPort)
           .setIpcPort(nameNodePort)));
   }
-  
 
   /**
    * Set up an HA topology with a single HA nameservice.
    */
   public static MiniDFSNNTopology simpleHATopology() {
-    return new MiniDFSNNTopology()
-      .addNameservice(new MiniDFSNNTopology.NSConf("minidfs-ns")
-        .addNN(new MiniDFSNNTopology.NNConf("nn1"))
-        .addNN(new MiniDFSNNTopology.NNConf("nn2")));
+    return simpleHATopology(2);
+  }
+
+  /**
+   * Set up an HA topology with a single HA nameservice.
+   * @param nnCount of namenodes to use with the nameservice
+   */
+  public static MiniDFSNNTopology simpleHATopology(int nnCount) {
+    MiniDFSNNTopology.NSConf nameservice = new MiniDFSNNTopology.NSConf("minidfs-ns");
+    for (int i = 1; i <= nnCount; i++) {
+      nameservice.addNN(new MiniDFSNNTopology.NNConf("nn" + i));
+    }
+    MiniDFSNNTopology topology = new MiniDFSNNTopology().addNameservice(nameservice);
+    return topology;
   }
 
   /**
@@ -127,7 +136,7 @@ public class MiniDFSNNTopology {
     }
     return count;
   }
-  
+
   public NNConf getOnlyNameNode() {
     Preconditions.checkState(countNameNodes() == 1,
         "must have exactly one NN!");
@@ -137,7 +146,7 @@ public class MiniDFSNNTopology {
   public boolean isFederated() {
     return nameservices.size() > 1 || federation;
   }
-  
+
   /**
    * @return true if at least one of the nameservices
    * in the topology has HA enabled.
@@ -165,7 +174,7 @@ public class MiniDFSNNTopology {
     }
     return true;
   }
-  
+
   /**
    * @return true if all of the NNs in the cluster have their IPC
    * port specified to be non-ephemeral.
@@ -184,15 +193,15 @@ public class MiniDFSNNTopology {
   public List<NSConf> getNameservices() {
     return nameservices;
   }
-  
+
   public static class NSConf {
     private final String id;
     private final List<NNConf> nns = Lists.newArrayList();
-    
+
     public NSConf(String id) {
       this.id = id;
     }
-    
+
     public NSConf addNN(NNConf nn) {
       this.nns.add(nn);
       return this;
@@ -206,13 +215,13 @@ public class MiniDFSNNTopology {
       return nns;
     }
   }
-  
+
   public static class NNConf {
     private final String nnId;
     private int httpPort;
     private int ipcPort;
     private String clusterId;
-    
+
     public NNConf(String nnId) {
       this.nnId = nnId;
     }
@@ -224,7 +233,7 @@ public class MiniDFSNNTopology {
     int getIpcPort() {
       return ipcPort;
     }
-    
+
     int getHttpPort() {
       return httpPort;
     }
