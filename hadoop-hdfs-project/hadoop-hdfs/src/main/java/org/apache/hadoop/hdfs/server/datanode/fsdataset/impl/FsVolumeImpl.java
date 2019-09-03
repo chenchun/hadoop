@@ -122,10 +122,26 @@ public class FsVolumeImpl implements FsVolumeSpi {
       Configuration conf, StorageType storageType) throws IOException {
     this.dataset = dataset;
     this.storageID = storageID;
-    this.reserved = conf.getLong(DFSConfigKeys.DFS_DATANODE_DU_RESERVED_KEY
-        + "." + StringUtils.toLowerCase(storageType.toString()), conf.getLong(
-        DFSConfigKeys.DFS_DATANODE_DU_RESERVED_KEY,
-        DFSConfigKeys.DFS_DATANODE_DU_RESERVED_DEFAULT));
+
+    // separately configuring reserved space for each volume
+    String tqReservedKey = "tq" + currentDir.getParentFile()
+                            .getPath().replaceAll("/", ".");
+    LOG.info("Tq reserved space key for " + currentDir.getParent()
+                            + " is " + tqReservedKey);
+    long tqReserved = conf.getLong(tqReservedKey, 0L);
+    if (tqReserved != 0L) {
+      LOG.info("Tq reserved space for " + currentDir.getParent()
+                + " is "+ tqReserved);
+      this.reserved = tqReserved;
+    } else {
+      LOG.info("Tq reserved space for " + currentDir.getParent()
+                + " is 0, fallback to default datanode reserved.");
+      this.reserved = conf.getLong(DFSConfigKeys.DFS_DATANODE_DU_RESERVED_KEY
+          + "." + StringUtils.toLowerCase(storageType.toString()), conf.getLong(
+              DFSConfigKeys.DFS_DATANODE_DU_RESERVED_KEY,
+              DFSConfigKeys.DFS_DATANODE_DU_RESERVED_DEFAULT));
+    }
+
     this.reservedForReplicas = new AtomicLong(0L);
     this.currentDir = currentDir;
     File parent = currentDir.getParentFile();
