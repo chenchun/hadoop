@@ -613,7 +613,9 @@ public class RMNodeImpl implements RMNode, EventHandler<RMNodeEvent> {
   }
 
   public void handle(RMNodeEvent event) {
-    LOG.debug("Processing " + event.getNodeId() + " of type " + event.getType());
+    if (LOG.isDebugEnabled()) {
+      LOG.debug("Processing " + event.getNodeId() + " of type " + event.getType());
+    }
     try {
       writeLock.lock();
       NodeState oldState = getState();

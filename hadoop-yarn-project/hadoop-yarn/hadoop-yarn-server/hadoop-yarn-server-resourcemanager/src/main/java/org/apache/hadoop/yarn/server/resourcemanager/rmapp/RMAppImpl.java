@@ -799,8 +799,10 @@ public class RMAppImpl implements RMApp, Recoverable {
 
     try {
       ApplicationId appID = event.getApplicationId();
-      LOG.debug("Processing event for " + appID + " of type "
-          + event.getType());
+      if (LOG.isDebugEnabled()) {
+        LOG.debug("Processing event for " + appID + " of type "
+                + event.getType());
+      }
       final RMAppState oldState = getState();
       try {
         /* keep the master in sync with the state machine */
