@@ -20,9 +20,9 @@ package org.apache.hadoop.yarn.server.resourcemanager.scheduler.fair;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.TreeSet;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
@@ -219,13 +219,11 @@ public class FSParentQueue extends FSQueue {
       return assigned;
     }
 
-    // Hold the write lock when sorting childQueues
-    writeLock.lock();
-    try {
-      Collections.sort(childQueues, policy.getComparator());
-    } finally {
-      writeLock.unlock();
-    }
+    TreeSet<FSQueue> pendingQueues =
+            new TreeSet<FSQueue>(policy.getComparator());
+    readLock.lock();
+    pendingQueues.addAll(childQueues);
+    readLock.unlock();
 
     /*
      * We are releasing the lock between the sort and iteration of the
@@ -237,7 +235,7 @@ public class FSParentQueue extends FSQueue {
      */
     readLock.lock();
     try {
-      for (FSQueue child : childQueues) {
+      for (FSQueue child : pendingQueues) {
         assigned = child.assignContainer(node);
         if (!Resources.equals(assigned, Resources.none())) {
           break;
