@@ -1104,7 +1104,7 @@ public class ClientRMService extends AbstractService implements
     try {
       if (!isAllowedDelegationTokenOp()) {
         throw new IOException(
-            "Delegation Token can be renewed only with kerberos authentication");
+            "Delegation Token can be renewed only with tauth or kerberos or tauth authentication");
       }
       
       org.apache.hadoop.yarn.api.records.Token protoToken = request.getDelegationToken();
@@ -1230,11 +1230,13 @@ public class ClientRMService extends AbstractService implements
         policyProvider);
   }
 
-  private boolean isAllowedDelegationTokenOp() throws IOException {
+  private boolean
+   isAllowedDelegationTokenOp() throws IOException {
     if (UserGroupInformation.isSecurityEnabled()) {
       return EnumSet.of(AuthenticationMethod.KERBEROS,
                         AuthenticationMethod.KERBEROS_SSL,
-                        AuthenticationMethod.CERTIFICATE)
+                        AuthenticationMethod.CERTIFICATE,
+                        AuthenticationMethod.TAUTH)
           .contains(UserGroupInformation.getCurrentUser()
                   .getRealAuthenticationMethod());
     } else {

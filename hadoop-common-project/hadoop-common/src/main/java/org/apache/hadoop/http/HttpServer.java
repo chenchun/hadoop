@@ -524,7 +524,7 @@ public class HttpServer implements FilterContainer {
     }
     webAppContext.addServlet(holder, pathSpec);
 
-    if(requireAuth && UserGroupInformation.isSecurityEnabled()) {
+    if(requireAuth && UserGroupInformation.isKerberosEnabled()) {
        LOG.info("Adding Kerberos (SPNEGO) filter to " + name);
        ServletHandler handler = webAppContext.getServletHandler();
        FilterMapping fmap = new FilterMapping();

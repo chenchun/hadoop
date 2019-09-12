@@ -768,7 +768,7 @@ public class RMWebServices {
       throw new AuthorizationException(msg);
     }
 
-    if (UserGroupInformation.isSecurityEnabled() && isStaticUser(callerUGI)) {
+    if (UserGroupInformation.isKerberosEnabled() && isStaticUser(callerUGI)) {
       String msg = "The default static user cannot carry out this operation.";
       return Response.status(Status.FORBIDDEN).entity(msg).build();
     }
@@ -1109,7 +1109,7 @@ public class RMWebServices {
           "Unable to obtain user name, user not authenticated");
     }
 
-    if (UserGroupInformation.isSecurityEnabled() && isStaticUser(callerUGI)) {
+    if (UserGroupInformation.isKerberosEnabled() && isStaticUser(callerUGI)) {
       return Response.status(Status.FORBIDDEN)
           .entity("The default static user cannot carry out this operation.")
           .build();
@@ -1219,7 +1219,7 @@ public class RMWebServices {
       throw new AuthorizationException(msg);
     }
 
-    if (UserGroupInformation.isSecurityEnabled() && isStaticUser(callerUGI)) {
+    if (UserGroupInformation.isKerberosEnabled() && isStaticUser(callerUGI)) {
       String msg = "The default static user cannot carry out this operation.";
       return Response.status(Status.FORBIDDEN).entity(msg).build();
     }
@@ -1351,7 +1351,7 @@ public class RMWebServices {
       throw new AuthorizationException("Unable to obtain user name, "
           + "user not authenticated");
     }
-    if (UserGroupInformation.isSecurityEnabled() && isStaticUser(callerUGI)) {
+    if (UserGroupInformation.isKerberosEnabled() && isStaticUser(callerUGI)) {
       String msg = "The default static user cannot carry out this operation.";
       return Response.status(Status.FORBIDDEN).entity(msg).build();
     }
@@ -1392,7 +1392,7 @@ public class RMWebServices {
           + "user not authenticated");
     }
 
-    if (UserGroupInformation.isSecurityEnabled() && isStaticUser(callerUGI)) {
+    if (UserGroupInformation.isKerberosEnabled() && isStaticUser(callerUGI)) {
       String msg = "The default static user cannot carry out this operation.";
       return Response.status(Status.FORBIDDEN).entity(msg).build();
     }
@@ -1855,7 +1855,7 @@ public class RMWebServices {
       throw new AuthorizationException("Unable to obtain user name, "
         + "user not authenticated");
     }
-    if (UserGroupInformation.isSecurityEnabled() && isStaticUser(callerUGI)) {
+    if (UserGroupInformation.isKerberosEnabled() && isStaticUser(callerUGI)) {
       String msg = "The default static user cannot carry out this operation.";
       return Response.status(Status.FORBIDDEN).entity(msg).build();
     }
@@ -1914,7 +1914,7 @@ public class RMWebServices {
       throw new AuthorizationException("Unable to obtain user name, "
           + "user not authenticated");
     }
-    if (UserGroupInformation.isSecurityEnabled() && isStaticUser(callerUGI)) {
+    if (UserGroupInformation.isKerberosEnabled() && isStaticUser(callerUGI)) {
       String msg = "The default static user cannot carry out this operation.";
       return Response.status(Status.FORBIDDEN).entity(msg).build();
     }
@@ -2022,7 +2022,7 @@ public class RMWebServices {
       throw new AuthorizationException("Unable to obtain user name, "
           + "user not authenticated");
     }
-    if (UserGroupInformation.isSecurityEnabled() && isStaticUser(callerUGI)) {
+    if (UserGroupInformation.isKerberosEnabled() && isStaticUser(callerUGI)) {
       String msg = "The default static user cannot carry out this operation.";
       return Response.status(Status.FORBIDDEN).entity(msg).build();
     }
@@ -2136,7 +2136,7 @@ public class RMWebServices {
       throw new AuthorizationException("Unable to obtain user name, "
           + "user not authenticated");
     }
-    if (UserGroupInformation.isSecurityEnabled() && isStaticUser(callerUGI)) {
+    if (UserGroupInformation.isKerberosEnabled() && isStaticUser(callerUGI)) {
       String msg = "The default static user cannot carry out this operation.";
       return Response.status(Status.FORBIDDEN).entity(msg).build();
     }
@@ -2201,7 +2201,7 @@ public class RMWebServices {
       throw new AuthorizationException("Unable to obtain user name, "
               + "user not authenticated");
     }
-    if (UserGroupInformation.isSecurityEnabled() && isStaticUser(callerUGI)) {
+    if (UserGroupInformation.isKerberosEnabled() && isStaticUser(callerUGI)) {
       String msg = "The default static user cannot carry out this operation.";
       return Response.status(Status.FORBIDDEN).entity(msg).build();
     }

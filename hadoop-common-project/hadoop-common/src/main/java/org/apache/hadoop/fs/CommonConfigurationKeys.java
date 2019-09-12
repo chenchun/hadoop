@@ -345,4 +345,12 @@ public class CommonConfigurationKeys extends CommonConfigurationKeysPublic {
 
   // HDFS client HTrace configuration.
   public static final String  FS_CLIENT_HTRACE_PREFIX = "fs.client.htrace.";
+
+  public static final String HADOOP_WEB_LOCAL_ENABLED_KEY =
+      "hadoop.web.local.enabled";
+  public static final boolean HADOOP_WEB_LOCAL_ENABLED_DEFAULT = false;
+
+  public static final String HADOOP_WEB_HDFS_ENABLED_KEY =
+      "hadoop.web.hdfs.enabled";
+  public static final boolean HADOOP_WEB_HDFS_ENABLED_DEFAULT = false;
 }

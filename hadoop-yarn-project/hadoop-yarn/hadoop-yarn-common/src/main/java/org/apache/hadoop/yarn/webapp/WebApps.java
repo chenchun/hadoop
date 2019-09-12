@@ -243,7 +243,7 @@ public class WebApps {
               YarnConfiguration.YARN_ADMIN_ACL, 
               YarnConfiguration.DEFAULT_YARN_ADMIN_ACL)))
             .setPathSpec(pathList.toArray(new String[0]));
-
+        // http auth only support by kerberos now
         boolean hasSpnegoConf = spnegoPrincipalKey != null
             && conf.get(spnegoPrincipalKey) != null && spnegoKeytabKey != null
             && conf.get(spnegoKeytabKey) != null;
@@ -251,7 +251,7 @@ public class WebApps {
         if (hasSpnegoConf) {
           builder.setUsernameConfKey(spnegoPrincipalKey)
               .setKeytabConfKey(spnegoKeytabKey)
-              .setSecurityEnabled(UserGroupInformation.isSecurityEnabled());
+              .setSecurityEnabled(UserGroupInformation.isKerberosEnabled());
         }
 
         if (httpScheme.equals(WebAppUtils.HTTPS_PREFIX)) {

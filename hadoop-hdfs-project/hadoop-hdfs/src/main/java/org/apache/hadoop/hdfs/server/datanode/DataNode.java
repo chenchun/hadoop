@@ -1362,12 +1362,19 @@ public class DataNode extends ReconfigurableBase
     boolean isEnabled = conf.getBoolean(
         DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_ENABLE_KEY,
         DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_ENABLE_DEFAULT);
+    boolean inconsistencyAllowed = conf.getBoolean(
+        DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_INCONSISTENCY_ALLOWED_KEY,
+        DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_INCONSISTENCY_ALLOWED_DEFAULT);
     if (!isEnabled) {
       String errMessage = "Security is enabled but block access tokens " +
           "(via " + DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_ENABLE_KEY + ") " +
           "aren't enabled. This may cause issues " +
           "when clients attempt to connect to a DataNode. Aborting DataNode";
-      throw new RuntimeException(errMessage);
+      if (!inconsistencyAllowed){
+        throw new RuntimeException(errMessage);
+      }
+      LOG.warn(errMessage);
+      return;
     }
 
     SaslPropertiesResolver saslPropsResolver = dnConf.getSaslPropsResolver();

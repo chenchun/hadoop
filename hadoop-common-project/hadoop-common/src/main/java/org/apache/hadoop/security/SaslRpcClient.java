@@ -28,11 +28,15 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
+import java.security.AccessControlContext;
+import java.security.AccessController;
+import java.security.Security;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import javax.security.auth.Subject;
 import javax.security.auth.callback.Callback;
 import javax.security.auth.callback.CallbackHandler;
 import javax.security.auth.callback.NameCallback;
@@ -45,18 +49,16 @@ import javax.security.sasl.Sasl;
 import javax.security.sasl.SaslException;
 import javax.security.sasl.SaslClient;
 
+import com.tencent.tdw.security.Tuple;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.classification.InterfaceStability;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.GlobPattern;
+import org.apache.hadoop.ipc.*;
 import org.apache.hadoop.ipc.Client.IpcStreams;
 import org.apache.hadoop.ipc.RPC.RpcKind;
-import org.apache.hadoop.ipc.RemoteException;
-import org.apache.hadoop.ipc.ResponseBuffer;
-import org.apache.hadoop.ipc.RpcConstants;
-import org.apache.hadoop.ipc.RpcWritable;
 import org.apache.hadoop.ipc.Server.AuthProtocol;
 import org.apache.hadoop.ipc.protobuf.RpcHeaderProtos.RpcRequestHeaderProto;
 import org.apache.hadoop.ipc.protobuf.RpcHeaderProtos.RpcRequestHeaderProto.OperationProto;
@@ -66,6 +68,8 @@ import org.apache.hadoop.ipc.protobuf.RpcHeaderProtos.RpcSaslProto.SaslAuth;
 import org.apache.hadoop.ipc.protobuf.RpcHeaderProtos.RpcSaslProto.SaslState;
 import org.apache.hadoop.security.SaslRpcServer.AuthMethod;
 import org.apache.hadoop.security.authentication.util.KerberosName;
+import org.apache.hadoop.security.tauth.TAuthLoginModule;
+import org.apache.hadoop.security.tauth.TAuthSaslClient;
 import org.apache.hadoop.security.token.Token;
 import org.apache.hadoop.security.token.TokenIdentifier;
 import org.apache.hadoop.security.token.TokenInfo;
@@ -74,6 +78,10 @@ import org.apache.hadoop.util.ProtoUtil;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.protobuf.ByteString;
+
+import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_ALLOW_WITHOUT_LOGIN_DEFAULT;
+import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_ALLOW_WITHOUT_LOGIN_KEY;
+
 /**
  * A utility class that encapsulates SASL logic for RPC client
  */
@@ -97,6 +105,15 @@ public class SaslRpcClient {
           RpcConstants.INVALID_RETRY_COUNT, RpcConstants.DUMMY_CLIENT_ID);
   private static final RpcSaslProto negotiateRequest =
       RpcSaslProto.newBuilder().setState(SaslState.NEGOTIATE).build();
+  private static boolean PROVIDER_INITIALIZED = false;
+
+
+  public static void init(Configuration conf) {
+    if(!PROVIDER_INITIALIZED) {
+      Security.addProvider(new TAuthSaslClient.SecurityProvider());
+      PROVIDER_INITIALIZED = true;
+    }
+  }
   
   /**
    * Create a SaslRpcClient that can be used by a RPC client to negotiate
@@ -234,6 +251,30 @@ public class SaslRpcClient {
         if (LOG.isDebugEnabled()) {
           LOG.debug("RPC Server's Kerberos principal name for protocol="
               + protocol.getCanonicalName() + " is " + serverPrincipal);
+        }
+        break;
+      }
+      case TAUTH: {
+        if (ugi.getRealAuthenticationMethod().getAuthMethod() != AuthMethod.TAUTH) {
+          if (!conf.getBoolean(TAUTH_ALLOW_WITHOUT_LOGIN_KEY, TAUTH_ALLOW_WITHOUT_LOGIN_DEFAULT)) {
+            return null;
+          }
+          AccessControlContext context = AccessController.getContext();
+          Subject subject = Subject.getSubject(context);
+          Tuple<TAuthLoginModule.TAuthPrincipal, TAuthLoginModule.TAuthCredential> tauthTuple =
+              TAuthLoginModule.buildCustomPrincipalAndCredentialTupleIfEnabled();
+          if (tauthTuple == null) {
+            tauthTuple = TAuthLoginModule.buildAuthPrincipalAndCredential(UserGroupInformation.getCurrentUser().getUserName());
+          }
+          subject.getPrincipals().add(tauthTuple._1());
+          subject.getPrivateCredentials().add(tauthTuple._2());
+        }
+        ProtocolInfo protocolInfo = protocol.getAnnotation(ProtocolInfo.class);
+        if (protocolInfo != null) {
+          saslCallback = new TAuthSaslClient.DefaultTAuthSaslCallbackHandler(ugi.getUserName(), serverAddr,
+              protocolInfo.protocolName());
+        } else {
+          saslCallback = new TAuthSaslClient.DefaultTAuthSaslCallbackHandler(ugi.getUserName(), serverAddr, protocol);
         }
         break;
       }

@@ -17,6 +17,8 @@
  */
 package org.apache.hadoop.hdfs.server.datanode.web;
 
+import static org.apache.hadoop.fs.CommonConfigurationKeys.HADOOP_WEB_HDFS_ENABLED_DEFAULT;
+import static org.apache.hadoop.fs.CommonConfigurationKeys.HADOOP_WEB_HDFS_ENABLED_KEY;
 import static org.apache.hadoop.hdfs.client.HdfsClientConfigKeys.DFS_WEBHDFS_REST_CSRF_ENABLED_DEFAULT;
 import static org.apache.hadoop.hdfs.client.HdfsClientConfigKeys.DFS_WEBHDFS_REST_CSRF_ENABLED_KEY;
 
@@ -122,10 +124,11 @@ public class DatanodeHttpServer implements Closeable {
 
     this.infoServer = builder.build();
     this.infoServer.setAttribute(HttpServer2.CONF_CONTEXT_ATTRIBUTE, conf);
-
-    this.infoServer.addInternalServlet(null, "/streamFile/*", StreamFile.class);
-    this.infoServer.addInternalServlet(null, "/getFileChecksum/*",
-        FileChecksumServlets.GetServlet.class);
+    if (conf.getBoolean(HADOOP_WEB_HDFS_ENABLED_KEY, HADOOP_WEB_HDFS_ENABLED_DEFAULT)) {
+      this.infoServer.addInternalServlet(null, "/streamFile/*", StreamFile.class);
+      this.infoServer.addInternalServlet(null, "/getFileChecksum/*",
+          FileChecksumServlets.GetServlet.class);
+    }
 
     this.infoServer.setAttribute("datanode", datanode);
     this.infoServer.setAttribute(JspHelper.CURRENT_CONF, conf);

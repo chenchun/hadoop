@@ -22,6 +22,7 @@ import static org.apache.hadoop.ipc.RpcConstants.AUTHORIZATION_FAILED_CALL_ID;
 import static org.apache.hadoop.ipc.RpcConstants.CONNECTION_CONTEXT_CALL_ID;
 import static org.apache.hadoop.ipc.RpcConstants.CURRENT_VERSION;
 import static org.apache.hadoop.ipc.RpcConstants.PING_CALL_ID;
+import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_PROTOCOL_NAME_KEY;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -1984,8 +1985,12 @@ public abstract class Server {
     
     private SaslServer createSaslServer(AuthMethod authMethod)
         throws IOException, InterruptedException {
-      final Map<String,?> saslProps =
+      final Map<String,String> saslProps =
                   saslPropsResolver.getServerProperties(addr);
+
+      if(protocolName != null) {
+        saslProps.put(TAUTH_PROTOCOL_NAME_KEY, protocolName);
+      }
       return new SaslRpcServer(authMethod).create(this, saslProps, secretManager);
     }
     

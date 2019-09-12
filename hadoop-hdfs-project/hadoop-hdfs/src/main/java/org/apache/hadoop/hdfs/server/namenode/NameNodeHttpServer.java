@@ -17,6 +17,8 @@
  */
 package org.apache.hadoop.hdfs.server.namenode;
 
+import static org.apache.hadoop.hdfs.DFSConfigKeys.HADOOP_WEB_HDFS_ENABLED_DEFAULT;
+import static org.apache.hadoop.hdfs.DFSConfigKeys.HADOOP_WEB_HDFS_ENABLED_KEY;
 import static org.apache.hadoop.hdfs.client.HdfsClientConfigKeys.DFS_WEBHDFS_REST_CSRF_ENABLED_DEFAULT;
 import static org.apache.hadoop.hdfs.client.HdfsClientConfigKeys.DFS_WEBHDFS_REST_CSRF_ENABLED_KEY;
 
@@ -204,7 +206,7 @@ public class NameNodeHttpServer {
               DFSConfigKeys.DFS_WEB_AUTHENTICATION_KERBEROS_PRINCIPAL_KEY,
               SecurityUtil.getServerPrincipal(principalInConf,
                                               bindAddress.getHostName()));
-    } else if (UserGroupInformation.isSecurityEnabled()) {
+    } else if (UserGroupInformation.isKerberosEnabled()) {
       HttpServer2.LOG.error(
           "WebHDFS and security are enabled, but configuration property '" +
           DFSConfigKeys.DFS_WEB_AUTHENTICATION_KERBEROS_PRINCIPAL_KEY +
@@ -216,7 +218,7 @@ public class NameNodeHttpServer {
       params.put(
           DFSConfigKeys.DFS_WEB_AUTHENTICATION_KERBEROS_KEYTAB_KEY,
           httpKeytab);
-    } else if (UserGroupInformation.isSecurityEnabled()) {
+    } else if (UserGroupInformation.isKerberosEnabled()) {
       HttpServer2.LOG.error(
           "WebHDFS and security are enabled, but configuration property '" +
           DFSConfigKeys.DFS_WEB_AUTHENTICATION_KERBEROS_KEYTAB_KEY +
@@ -284,30 +286,35 @@ public class NameNodeHttpServer {
   }
 
   private static void setupServlets(HttpServer2 httpServer, Configuration conf) {
+    boolean  hdfsExposed = conf.getBoolean(HADOOP_WEB_HDFS_ENABLED_KEY, HADOOP_WEB_HDFS_ENABLED_DEFAULT);
     httpServer.addInternalServlet("startupProgress",
         DelegationUtilsClient.STARTUP_PROGRESS_PATH_SPEC,
         StartupProgressServlet.class);
-    httpServer.addInternalServlet("getDelegationToken",
-        DelegationUtilsClient.GET_DELEGATION_TOKEN_PATH_SPEC,
-        GetDelegationTokenServlet.class, true);
-    httpServer.addInternalServlet("renewDelegationToken",
-        DelegationUtilsClient.RENEW_DELEGATION_TOKEN_PATH_SPEC,
-        RenewDelegationTokenServlet.class, true);
-    httpServer.addInternalServlet("cancelDelegationToken",
-        DelegationUtilsClient.CANCEL_DELEGATION_TOKEN_PATH_SPEC,
-        CancelDelegationTokenServlet.class, true);
+    if (hdfsExposed) {
+      httpServer.addInternalServlet("getDelegationToken",
+          DelegationUtilsClient.GET_DELEGATION_TOKEN_PATH_SPEC,
+          GetDelegationTokenServlet.class, true);
+      httpServer.addInternalServlet("renewDelegationToken",
+          DelegationUtilsClient.RENEW_DELEGATION_TOKEN_PATH_SPEC,
+          RenewDelegationTokenServlet.class, true);
+      httpServer.addInternalServlet("cancelDelegationToken",
+          DelegationUtilsClient.CANCEL_DELEGATION_TOKEN_PATH_SPEC,
+          CancelDelegationTokenServlet.class, true);
+    }
     httpServer.addInternalServlet("fsck", "/fsck", FsckServlet.class,
         true);
     httpServer.addInternalServlet("imagetransfer", ImageServlet.PATH_SPEC,
         ImageServlet.class, true);
-    httpServer.addInternalServlet("listPaths", "/listPaths/*",
-        ListPathsServlet.class, false);
-    httpServer.addInternalServlet("data", "/data/*",
-        FileDataServlet.class, false);
-    httpServer.addInternalServlet("checksum", "/fileChecksum/*",
-        FileChecksumServlets.RedirectServlet.class, false);
-    httpServer.addInternalServlet("contentSummary", "/contentSummary/*",
-        ContentSummaryServlet.class, false);
+    if (hdfsExposed) {
+      httpServer.addInternalServlet("listPaths", "/listPaths/*",
+          ListPathsServlet.class, false);
+      httpServer.addInternalServlet("data", "/data/*",
+          FileDataServlet.class, false);
+      httpServer.addInternalServlet("checksum", "/fileChecksum/*",
+          FileChecksumServlets.RedirectServlet.class, false);
+      httpServer.addInternalServlet("contentSummary", "/contentSummary/*",
+          ContentSummaryServlet.class, false);
+    }
   }
 
   static FSImage getFsImageFromContext(ServletContext context) {

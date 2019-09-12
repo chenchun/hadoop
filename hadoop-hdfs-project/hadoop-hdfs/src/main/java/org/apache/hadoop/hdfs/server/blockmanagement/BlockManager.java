@@ -418,13 +418,20 @@ public class BlockManager implements BlockStatsMXBean {
         DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_ENABLE_DEFAULT);
     LOG.info(DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_ENABLE_KEY + "=" + isEnabled);
 
+    boolean inconsistencyAllowed = conf.getBoolean(
+        DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_INCONSISTENCY_ALLOWED_KEY,
+        DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_INCONSISTENCY_ALLOWED_DEFAULT);
+
     if (!isEnabled) {
       if (UserGroupInformation.isSecurityEnabled()) {
         String errMessage = "Security is enabled but block access tokens " +
             "(via " + DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_ENABLE_KEY + ") " +
             "aren't enabled. This may cause issues " +
             "when clients attempt to connect to a DataNode. Aborting NameNode";
-        throw new IOException(errMessage);
+        if (!inconsistencyAllowed) {
+          throw new IOException(errMessage);
+        }
+        LOG.warn(errMessage);
       }
       return null;
     }

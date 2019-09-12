@@ -54,6 +54,7 @@ import org.apache.hadoop.ipc.RetriableException;
 import org.apache.hadoop.ipc.Server;
 import org.apache.hadoop.ipc.Server.Connection;
 import org.apache.hadoop.ipc.StandbyException;
+import org.apache.hadoop.security.tauth.TAuthSaslServer;
 import org.apache.hadoop.security.token.SecretManager;
 import org.apache.hadoop.security.token.SecretManager.InvalidToken;
 import org.apache.hadoop.security.token.TokenIdentifier;
@@ -67,6 +68,7 @@ public class SaslRpcServer {
   public static final Log LOG = LogFactory.getLog(SaslRpcServer.class);
   public static final String SASL_DEFAULT_REALM = "default";
   private static SaslServerFactory saslFactory;
+  private static boolean PROVIDER_INITIALIZED = false;
 
   public static enum QualityOfProtection {
     AUTHENTICATION("auth"),
@@ -100,6 +102,7 @@ public class SaslRpcServer {
       case SIMPLE: {
         return; // no sasl for simple
       }
+      case TAUTH:
       case TOKEN: {
         protocol = "";
         serverId = SaslRpcServer.SASL_DEFAULT_REALM;
@@ -147,6 +150,12 @@ public class SaslRpcServer {
         callback = new SaslGssCallbackHandler();
         break;
       }
+      case TAUTH:{
+        ugi = UserGroupInformation.getCurrentUser();
+        //no need callback
+        callback = null;
+        break;
+      }
       default:
         // we should never be able to get here
         throw new AccessControlException(
@@ -178,10 +187,14 @@ public class SaslRpcServer {
   }
 
   public static void init(Configuration conf) {
-    Security.addProvider(new SaslPlainServer.SecurityProvider());
-    // passing null so factory is populated with all possibilities.  the
-    // properties passed when instantiating a server are what really matter
-    saslFactory = new FastSaslServerFactory(null);
+    if (!PROVIDER_INITIALIZED) {
+      Security.addProvider(new SaslPlainServer.SecurityProvider());
+      Security.addProvider(new TAuthSaslServer.SecurityProvider());
+      // passing null so factory is populated with all possibilities.  the
+      // properties passed when instantiating a server are what really matter
+      saslFactory = new FastSaslServerFactory(null);
+      PROVIDER_INITIALIZED = true;
+    }
   }
   
   static String encodeIdentifier(byte[] identifier) {
@@ -224,7 +237,8 @@ public class SaslRpcServer {
     @Deprecated
     DIGEST((byte) 82, "DIGEST-MD5"),
     TOKEN((byte) 82, "DIGEST-MD5"),
-    PLAIN((byte) 83, "PLAIN");
+    PLAIN((byte) 83, "PLAIN"),
+    TAUTH((byte) 84, "TAUTH");
 
     /** The code for this method. */
     public final byte code;

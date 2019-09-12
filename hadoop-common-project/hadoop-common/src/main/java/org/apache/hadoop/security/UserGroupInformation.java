@@ -72,10 +72,10 @@ import org.apache.hadoop.metrics2.lib.MutableQuantiles;
 import org.apache.hadoop.metrics2.lib.MutableRate;
 import org.apache.hadoop.security.SaslRpcServer.AuthMethod;
 import org.apache.hadoop.security.authentication.util.KerberosUtil;
+import org.apache.hadoop.security.tauth.TAuthLoginModule;
 import org.apache.hadoop.security.token.Token;
 import org.apache.hadoop.security.token.TokenIdentifier;
 import org.apache.hadoop.util.Shell;
-import org.apache.hadoop.util.StringUtils;
 import org.apache.hadoop.util.Time;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -187,6 +187,13 @@ public class UserGroupInformation {
         user = getCanonicalUser(KerberosPrincipal.class);
         if (LOG.isDebugEnabled()) {
           LOG.debug("using kerberos user:"+user);
+        }
+      }
+      // if we are using tauth, try it out
+      if (isAuthenticationMethodEnabled(AuthenticationMethod.TAUTH)) {
+        user = getCanonicalUser(TAuthLoginModule.TAuthPrincipal.class);
+        if (LOG.isDebugEnabled()) {
+          LOG.debug("using tauth user:"+user);
         }
       }
       //If we don't have a kerberos user and security is disabled, check
@@ -328,6 +335,9 @@ public class UserGroupInformation {
         metrics.getGroupsQuantiles = getGroupsQuantiles;
       }
     }
+    if(conf.getBoolean("hadoop.show.authentication", false)){
+      LOG.info("Hadoop UGI authentication : " + authenticationMethod);
+    }
   }
 
   /**
@@ -361,6 +371,15 @@ public class UserGroupInformation {
   public static boolean isSecurityEnabled() {
     return !isAuthenticationMethodEnabled(AuthenticationMethod.SIMPLE);
   }
+
+  public static boolean isTAuthEnabled() {
+    return isAuthenticationMethodEnabled(AuthenticationMethod.TAUTH);
+  }
+
+  public static boolean isKerberosEnabled() {
+    return isAuthenticationMethodEnabled(AuthenticationMethod.KERBEROS)
+      || isAuthenticationMethodEnabled(AuthenticationMethod.KERBEROS_SSL);
+  }
   
   @InterfaceAudience.Private
   @InterfaceStability.Evolving
@@ -376,11 +395,18 @@ public class UserGroupInformation {
   private static String keytabPrincipal = null;
   private static String keytabFile = null;
 
+  private static String tauthPrincipal = null;
+  private static String tauthKeyFilePath = null;
+  private static String tauthSpecKey = null;
+
   private final Subject subject;
   // All non-static fields must be read-only caches that come from the subject.
   private final User user;
   private final boolean isKeytab;
   private final boolean isKrbTkt;
+
+  private final boolean isLoadLocalTAuthKey;
+  private final boolean isSpecificTAuthKey;
   
   private static String OS_LOGIN_MODULE_NAME;
   private static Class<? extends Principal> OS_PRINCIPAL_CLASS;
@@ -492,6 +518,12 @@ public class UserGroupInformation {
       "hadoop-user-kerberos";
     private static final String KEYTAB_KERBEROS_CONFIG_NAME = 
       "hadoop-keytab-kerberos";
+    private static final String USER_TAUTH_CONFIG_NAME =
+      "hadoop-user-tauth";
+    private static final String LOCAL_KEY_TAUTH_CONFIG_NAME =
+      "hadoop-local-key-tauth";
+    private static final String SPECIFIC_KEY_TAUTH_CONFIG_NAME =
+      "hadoop-key-tauth";
 
     private static final Map<String, String> BASIC_JAAS_OPTIONS =
       new HashMap<String,String>();
@@ -512,6 +544,33 @@ public class UserGroupInformation {
                                 BASIC_JAAS_OPTIONS);
     private static final Map<String,String> USER_KERBEROS_OPTIONS = 
       new HashMap<String,String>();
+
+    // tauth
+    private static final Map<String,Object> USER_TAUTH_OPTIONS =
+      new HashMap<String,Object>();
+    private static final AppConfigurationEntry USER_TAUTH_LOGIN =
+      new AppConfigurationEntry(TAuthLoginModule.class.getName(),
+        LoginModuleControlFlag.REQUIRED,
+        USER_TAUTH_OPTIONS);
+
+    private static final Map<String,String> LOCAL_KEY_TAUTH_OPTIONS =
+      new HashMap<String,String>();
+    private static final AppConfigurationEntry LOCAL_KEY_TAUTH_LOGIN =
+      new AppConfigurationEntry(TAuthLoginModule.class.getName(),
+        LoginModuleControlFlag.REQUIRED,
+        LOCAL_KEY_TAUTH_OPTIONS);
+
+    private static final Map<String,String> SPEC_KEY_TAUTH_OPTIONS =
+      new HashMap<String,String>();
+    private static final AppConfigurationEntry SPEC_KEY_TAUTH_LOGIN =
+      new AppConfigurationEntry(TAuthLoginModule.class.getName(),
+        LoginModuleControlFlag.REQUIRED,
+        SPEC_KEY_TAUTH_OPTIONS);
+
+    static {
+      USER_TAUTH_OPTIONS.put(TAuthLoginModule.OS_USER_PRINCIPAL,OS_PRINCIPAL_CLASS);
+    }
+
     static {
       if (IBM_JAVA) {
         USER_KERBEROS_OPTIONS.put("useDefaultCcache", "true");
@@ -563,6 +622,16 @@ public class UserGroupInformation {
     private static final AppConfigurationEntry[] KEYTAB_KERBEROS_CONF =
       new AppConfigurationEntry[]{KEYTAB_KERBEROS_LOGIN, HADOOP_LOGIN};
 
+    // for tauth
+    private static final AppConfigurationEntry [] USER_TAUTH_CONF =
+      new AppConfigurationEntry[]{OS_SPECIFIC_LOGIN, USER_TAUTH_LOGIN, HADOOP_LOGIN};
+
+    private static final AppConfigurationEntry [] LOCAL_KEY_TAUTH_CONF =
+      new AppConfigurationEntry[]{LOCAL_KEY_TAUTH_LOGIN, HADOOP_LOGIN};
+
+    private static final AppConfigurationEntry [] SPEC_KEY_TAUTH_CONF =
+      new AppConfigurationEntry[]{SPEC_KEY_TAUTH_LOGIN, HADOOP_LOGIN};
+
     @Override
     public AppConfigurationEntry[] getAppConfigurationEntry(String appName) {
       if (SIMPLE_CONFIG_NAME.equals(appName)) {
@@ -578,6 +647,16 @@ public class UserGroupInformation {
         }
         KEYTAB_KERBEROS_OPTIONS.put("principal", keytabPrincipal);
         return KEYTAB_KERBEROS_CONF;
+      }else if(USER_TAUTH_CONFIG_NAME.equals(appName)){
+        return USER_TAUTH_CONF;
+      } else if (LOCAL_KEY_TAUTH_CONFIG_NAME.equals(appName)) {
+        LOCAL_KEY_TAUTH_OPTIONS.put(TAuthLoginModule.TAUTH_USER_PRINCIPAL, tauthPrincipal);
+        LOCAL_KEY_TAUTH_OPTIONS.put(TAuthLoginModule.TAUTH_USER_KEY_PATH, tauthKeyFilePath);
+        return LOCAL_KEY_TAUTH_CONF;
+      } else if(SPECIFIC_KEY_TAUTH_CONFIG_NAME.equals(appName)){
+        SPEC_KEY_TAUTH_OPTIONS.put(TAuthLoginModule.TAUTH_USER_PRINCIPAL, tauthPrincipal);
+        SPEC_KEY_TAUTH_OPTIONS.put(TAuthLoginModule.TAUTH_USER_KEY, tauthSpecKey);
+        return SPEC_KEY_TAUTH_CONF;
       }
       return null;
     }
@@ -655,6 +734,11 @@ public class UserGroupInformation {
       this.isKeytab = KerberosUtil.hasKerberosKeyTab(subject);
     }
     this.isKrbTkt = KerberosUtil.hasKerberosTicket(subject);
+
+    TAuthLoginModule.TAuthPrincipal tAuthPrincipal = TAuthLoginModule.TAuthPrincipal.getFromSubject(subject);
+    TAuthLoginModule.TAuthCredential tAuthCredential = TAuthLoginModule.TAuthCredential.getFromSubject(subject);
+    this.isLoadLocalTAuthKey = tAuthCredential != null && tAuthCredential.getMasterKey() != null;
+    this.isSpecificTAuthKey = tAuthPrincipal != null && !isLoadLocalTAuthKey;
   }
   
   /**
@@ -1045,6 +1129,11 @@ public class UserGroupInformation {
     if (!isSecurityEnabled())
       return;
 
+    if(isAuthenticationMethodEnabled(AuthenticationMethod.TAUTH)){
+      loginFromTAuthKeyFile(user, path);
+      return;
+    }
+
     keytabFile = path;
     keytabPrincipal = user;
     Subject subject = new Subject();
@@ -1171,9 +1260,17 @@ public class UserGroupInformation {
   @InterfaceAudience.Public
   @InterfaceStability.Evolving
   public synchronized void reloginFromKeytab() throws IOException {
+    // compatible with keytab
     if (!isSecurityEnabled()
-        || user.getAuthenticationMethod() != AuthenticationMethod.KERBEROS
-        || !isKeytab) {
+        || (user.getAuthenticationMethod() != AuthenticationMethod.KERBEROS
+        && user.getAuthenticationMethod() != AuthenticationMethod.TAUTH)
+        || (user.getAuthenticationMethod() == AuthenticationMethod.KERBEROS && !isKeytab)
+        || (user.getAuthenticationMethod() == AuthenticationMethod.TAUTH && !isSpecificTAuthKey)) {
+      return;
+    }
+
+    if(user.getAuthenticationMethod() == AuthenticationMethod.TAUTH){
+      reloginFromTAuthKeyFile();
       return;
     }
 
@@ -1293,6 +1390,11 @@ public class UserGroupInformation {
                                   ) throws IOException {
     if (!isSecurityEnabled())
       return UserGroupInformation.getCurrentUser();
+
+    if(isAuthenticationMethodEnabled(AuthenticationMethod.TAUTH)){
+      return loginUserFromTAuthKeyAndReturnUGI(user, path);
+    }
+
     String oldKeytabFile = null;
     String oldKeytabPrincipal = null;
 
@@ -1326,6 +1428,184 @@ public class UserGroupInformation {
       if(oldKeytabFile != null) keytabFile = oldKeytabFile;
       if(oldKeytabPrincipal != null) keytabPrincipal = oldKeytabPrincipal;
     }
+  }
+
+
+  public static UserGroupInformation createUserFromMasterKey(String userName, String masterKey) {
+    Subject subject = new Subject();
+    TAuthLoginModule.TAuthPrincipal principal = new TAuthLoginModule.TAuthPrincipal(userName);
+    TAuthLoginModule.TAuthCredential credential = TAuthLoginModule.TAuthCredential.buildWithMasterKey(masterKey);
+    User user = new User(userName, AuthenticationMethod.TAUTH, null);
+    subject.getPrincipals().add(principal);
+    subject.getPrincipals().add(user);
+    subject.getPrivateCredentials().add(credential);
+    UserGroupInformation realUser = new UserGroupInformation(subject);
+    realUser.setAuthenticationMethod(authenticationMethod);
+    return realUser;
+  }
+
+  public static void loginUserFromSpecMasterKey(String user, String masterKey) throws IOException {
+    tauthPrincipal = user;
+    tauthSpecKey = masterKey;
+    Subject subject = new Subject();
+    LoginContext login;
+    long start = 0;
+    try {
+      login = newLoginContext(HadoopConfiguration.SIMPLE_CONFIG_NAME,
+        subject, new HadoopConfiguration());
+      start = Time.now();
+      login.login();
+      metrics.loginSuccess.add(Time.now() - start);
+      loginUser = new UserGroupInformation(subject);
+      loginUser.setLogin(login);
+      loginUser.setAuthenticationMethod(AuthenticationMethod.TAUTH);
+    } catch (LoginException le) {
+      if (start > 0) {
+        metrics.loginFailure.add(Time.now() - start);
+      }
+      throw new IOException("Login failure for " + user + " from specified key :" + le, le);
+    }
+    LOG.info("Login successful for user " + tauthPrincipal
+      + " using  specified key");
+    return;
+  }
+
+  public synchronized static void loginFromTAuthKeyFile(String user, String path) throws IOException {
+    if (!isAuthenticationMethodEnabled(AuthenticationMethod.TAUTH)){
+      return;
+    }
+    tauthKeyFilePath = path;
+    tauthPrincipal = user;
+    Subject subject = new Subject();
+    LoginContext login;
+    long start = 0;
+    try {
+      login = newLoginContext(HadoopConfiguration.LOCAL_KEY_TAUTH_CONFIG_NAME,
+        subject, new HadoopConfiguration());
+      start = Time.now();
+      login.login();
+      metrics.loginSuccess.add(Time.now() - start);
+      loginUser = new UserGroupInformation(subject);
+      loginUser.setLogin(login);
+      loginUser.setAuthenticationMethod(AuthenticationMethod.TAUTH);
+    } catch (LoginException le) {
+      if (start > 0) {
+        metrics.loginFailure.add(Time.now() - start);
+      }
+      throw new IOException("Login failure for " + user + " from localkey path " +
+        path+ ": " + le, le);
+    }
+    LOG.info("Login successful for user " + tauthPrincipal
+      + " using localkey file " + tauthKeyFilePath);
+    return;
+  }
+
+  @InterfaceAudience.Public
+  @InterfaceStability.Evolving
+  public void logoutUserFromTAuthKeyFile() throws IOException {
+    if (!isSecurityEnabled() ||
+      user.getAuthenticationMethod() != AuthenticationMethod.TAUTH) {
+      return;
+    }
+    LoginContext login = getLogin();
+    if (login == null || tauthKeyFilePath == null) {
+      throw new IOException("loginUserFromKeytab must be done first");
+    }
+
+    try {
+      if (LOG.isDebugEnabled()) {
+        LOG.debug("Initiating logout for " + getUserName());
+      }
+      synchronized (UserGroupInformation.class) {
+        login.logout();
+      }
+    } catch (LoginException le) {
+      throw new IOException("Logout failure for " + user + " from keytab " +
+        keytabFile + ": " + le,
+        le);
+    }
+
+    LOG.info("Logout successful for user " + keytabPrincipal
+      + " using keytab file " + keytabFile);
+  }
+
+  public synchronized void reloginFromTAuthKeyFile() throws IOException {
+    if (user.getAuthenticationMethod() != AuthenticationMethod.TAUTH
+      || !isLoadLocalTAuthKey) {
+      return;
+    }
+    LoginContext login = getLogin();
+    if (login == null) {
+      throw new IOException("loginFromTAuthKeyFile must be done first");
+    }
+    long now = Time.now();
+    long start = 0;
+    // register most recent relogin attempt
+    user.setLastLogin(now);
+    try {
+      if (LOG.isDebugEnabled()) {
+        LOG.debug("Initiating logout for " + getUserName());
+      }
+      synchronized (UserGroupInformation.class) {
+        login.logout();
+        login = newLoginContext(
+          HadoopConfiguration.LOCAL_KEY_TAUTH_CONFIG_NAME, getSubject(),
+          new HadoopConfiguration());
+        if (LOG.isDebugEnabled()) {
+          LOG.debug("Initiating re-login for " + tauthPrincipal);
+        }
+        start = Time.now();
+        login.login();
+        metrics.loginSuccess.add(Time.now() - start);
+        setLogin(login);
+      }
+    } catch (LoginException le) {
+      if (start > 0) {
+        metrics.loginFailure.add(Time.now() - start);
+      }
+      throw new IOException("Login failure for " + tauthPrincipal +
+        " from local key " + tauthKeyFilePath != null ? tauthPrincipal : "default", le);
+    }
+  }
+
+  public static UserGroupInformation loginUserFromTAuthKeyAndReturnUGI(String user, String path) throws IOException {
+    if(!isAuthenticationMethodEnabled(AuthenticationMethod.TAUTH)){
+      throw new UnsupportedOperationException("Authentication method is not TAUTH");
+    }
+    String oldLocalKeyFile = null;
+    String oldLocalKeyPrincipal = null;
+
+    long start = 0;
+    try {
+      oldLocalKeyFile = tauthKeyFilePath;
+      oldLocalKeyPrincipal = tauthPrincipal;
+      tauthKeyFilePath = path;
+      tauthPrincipal = user;
+      Subject subject = new Subject();
+
+      LoginContext login = newLoginContext(
+        HadoopConfiguration.LOCAL_KEY_TAUTH_CONFIG_NAME, subject,
+        new HadoopConfiguration());
+
+      start = Time.now();
+      login.login();
+      metrics.loginSuccess.add(Time.now() - start);
+      UserGroupInformation newLoginUser = new UserGroupInformation(subject);
+      newLoginUser.setLogin(login);
+      newLoginUser.setAuthenticationMethod(AuthenticationMethod.TAUTH);
+
+      return newLoginUser;
+    } catch (LoginException le) {
+      if (start > 0) {
+        metrics.loginFailure.add(Time.now() - start);
+      }
+      throw new IOException("Login failure for " + user + " from keytab " +
+        path, le);
+    } finally {
+      if(oldLocalKeyFile != null) tauthKeyFilePath = oldLocalKeyFile;
+      if(oldLocalKeyPrincipal != null) tauthPrincipal = oldLocalKeyPrincipal;
+    }
+
   }
 
   private boolean hasSufficientTimeElapsed(long now) {
@@ -1402,7 +1682,8 @@ public class UserGroupInformation {
     TOKEN(AuthMethod.TOKEN),
     CERTIFICATE(null),
     KERBEROS_SSL(null),
-    PROXY(null);
+    PROXY(null),
+    TAUTH(AuthMethod.TAUTH, HadoopConfiguration.USER_TAUTH_CONFIG_NAME);
     
     private final AuthMethod authMethod;
     private final String loginAppName;

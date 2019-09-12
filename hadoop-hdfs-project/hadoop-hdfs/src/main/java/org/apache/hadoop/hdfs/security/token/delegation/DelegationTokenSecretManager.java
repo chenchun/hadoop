@@ -27,6 +27,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map.Entry;
 
+import com.tencent.tdw.security.utils.PropertiesUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.classification.InterfaceAudience;
@@ -93,7 +94,8 @@ public class DelegationTokenSecretManager
       long delegationTokenRemoverScanInterval, boolean storeTokenTrackingId,
       FSNamesystem namesystem) {
     super(delegationKeyUpdateInterval, delegationTokenMaxLifetime,
-        delegationTokenRenewInterval, delegationTokenRemoverScanInterval);
+        delegationTokenRenewInterval, delegationTokenRemoverScanInterval,
+        PropertiesUtils.getPropertyValueOrDefault("tq.hdfs.union.token.enable",true));
     this.namesystem = namesystem;
     this.storeTokenTrackingId = storeTokenTrackingId;
   }

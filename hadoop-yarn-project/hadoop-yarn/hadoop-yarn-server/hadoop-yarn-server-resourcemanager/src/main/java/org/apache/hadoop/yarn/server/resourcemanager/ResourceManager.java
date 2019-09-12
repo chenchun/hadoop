@@ -1005,7 +1005,7 @@ public class ResourceManager extends CompositeService implements Recoverable {
           hasRMAuthFilterInitializer = true;
         }
       }
-      if (UserGroupInformation.isSecurityEnabled()
+      if (UserGroupInformation.isKerberosEnabled()
           && useYarnAuthenticationFilter
           && hasHadoopAuthFilterInitializer
           && conf.get(authTypeKey, "").equals(

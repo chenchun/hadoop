@@ -72,7 +72,7 @@ public interface HdfsClientConfigKeys {
   String  DFS_NAMENODE_HTTPS_ADDRESS_KEY = "dfs.namenode.https-address";
   String DFS_HA_NAMENODES_KEY_PREFIX = "dfs.ha.namenodes";
   String  DFS_WEBHDFS_ENABLED_KEY = "dfs.webhdfs.enabled";
-  boolean DFS_WEBHDFS_ENABLED_DEFAULT = true;
+  boolean DFS_WEBHDFS_ENABLED_DEFAULT = false;
   String  DFS_NAMENODE_HTTP_PORT_KEY = "dfs.http.port";
   String  DFS_NAMENODE_HTTPS_PORT_KEY = "dfs.https.port";
   int DFS_NAMENODE_RPC_PORT_DEFAULT = 8020;

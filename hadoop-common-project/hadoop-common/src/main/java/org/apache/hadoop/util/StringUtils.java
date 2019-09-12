@@ -1153,4 +1153,12 @@ public class StringUtils {
     return s1.equalsIgnoreCase(s2);
   }
 
+ public static String getPropOrEnvVar(String key){
+   String value  = System.getProperty(key);
+   if(value == null){
+       String envKey = key.toUpperCase().replaceAll("[.-]", "_");
+       value =  System.getenv(envKey);
+     }
+     return value;
+   }
 }

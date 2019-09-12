@@ -132,7 +132,7 @@ public class TokenCache {
     if (!isTokenRenewalExcluded(fs, conf)) {
       if (StringUtils.isEmpty(renewer)) {
         throw new IOException(
-            "Can't get Master Kerberos principal for use as renewer");
+            "Can't get Master principal for use as renewer");
       } else {
         delegTokenRenewer = renewer;
       }

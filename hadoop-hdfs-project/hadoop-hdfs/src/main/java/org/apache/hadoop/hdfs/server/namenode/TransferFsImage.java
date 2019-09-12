@@ -114,7 +114,7 @@ public class TransferFsImage {
     Configuration conf = new Configuration();
     connectionFactory = URLConnectionFactory
         .newDefaultURLConnectionFactory(conf);
-    isSpnegoEnabled = UserGroupInformation.isSecurityEnabled();
+    isSpnegoEnabled = UserGroupInformation.isKerberosEnabled();
     IO_FILE_BUFFER_SIZE = DFSUtilClient.getIoFileBufferSize(conf);
   }
 

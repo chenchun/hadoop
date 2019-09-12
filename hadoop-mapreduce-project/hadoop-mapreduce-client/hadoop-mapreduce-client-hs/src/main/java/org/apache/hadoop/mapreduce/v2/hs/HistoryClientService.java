@@ -374,7 +374,7 @@ public class HistoryClientService extends AbstractService {
         RenewDelegationTokenRequest request) throws IOException {
         if (!isAllowedDelegationTokenOp()) {
           throw new IOException(
-              "Delegation Token can be renewed only with kerberos authentication");
+              "Delegation Token can be renewed only with tauth or kerberos authentication");
         }
 
         org.apache.hadoop.yarn.api.records.Token protoToken = request.getDelegationToken();
@@ -429,7 +429,8 @@ public class HistoryClientService extends AbstractService {
       if (UserGroupInformation.isSecurityEnabled()) {
         return EnumSet.of(AuthenticationMethod.KERBEROS,
                           AuthenticationMethod.KERBEROS_SSL,
-                          AuthenticationMethod.CERTIFICATE)
+                          AuthenticationMethod.CERTIFICATE,
+                          AuthenticationMethod.TAUTH)
             .contains(UserGroupInformation.getCurrentUser()
                     .getRealAuthenticationMethod());
       } else {

@@ -577,6 +577,9 @@ public class DFSConfigKeys extends CommonConfigurationKeys {
   public static final String  DFS_BLOCK_ACCESS_TOKEN_LIFETIME_KEY = "dfs.block.access.token.lifetime";
   public static final long    DFS_BLOCK_ACCESS_TOKEN_LIFETIME_DEFAULT = 600L;
 
+  public static final String  DFS_BLOCK_ACCESS_TOKEN_INCONSISTENCY_ALLOWED_KEY = "dfs.block.access.token.inconsistency.allowed" ;
+  public static final boolean DFS_BLOCK_ACCESS_TOKEN_INCONSISTENCY_ALLOWED_DEFAULT = true;
+
   public static final String DFS_BLOCK_REPLICATOR_CLASSNAME_KEY = "dfs.block.replicator.classname";
   public static final Class<BlockPlacementPolicyDefault> DFS_BLOCK_REPLICATOR_CLASSNAME_DEFAULT = BlockPlacementPolicyDefault.class;
   public static final String  DFS_REPLICATION_MAX_KEY = "dfs.replication.max";

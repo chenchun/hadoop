@@ -18,8 +18,11 @@
 
 package org.apache.hadoop.security.token.delegation;
 
+import java.io.IOException;
 import java.util.Collection;
+import java.util.Set;
 
+import com.tencent.tdw.security.utils.PropertiesUtils;
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.classification.InterfaceStability;
 import org.apache.hadoop.io.Text;
@@ -38,9 +41,12 @@ class AbstractDelegationTokenSelector<TokenIdent
 extends AbstractDelegationTokenIdentifier> 
     implements TokenSelector<TokenIdent> {
   private Text kindName;
-  
+  private boolean unionTokenEnable;
+
   protected AbstractDelegationTokenSelector(Text kindName) {
     this.kindName = kindName;
+    this.unionTokenEnable  = PropertiesUtils.getPropertyValueOrDefault(
+        String.format("tq.%s.union.token.selective.enable", kindName.toString()), true);
   }
 
   @SuppressWarnings("unchecked")
@@ -54,6 +60,25 @@ extends AbstractDelegationTokenIdentifier>
       if (kindName.equals(token.getKind())
           && service.equals(token.getService())) {
         return (Token<TokenIdent>) token;
+      }
+    }
+    // not found corresponding token, try found union token
+    if (unionTokenEnable) {
+      for (Token<? extends TokenIdentifier> token : tokens) {
+        if (kindName.equals(token.getKind())) {
+          TokenIdent tokenIdent = null;
+          try {
+            if (AbstractDelegationTokenIdentifier.getVersion(token.getIdentifier())
+                == AbstractDelegationTokenIdentifier.UNION_DELEGATION_TOKEN_IDENTIFIER_VERSION) {
+              tokenIdent = (TokenIdent) token.decodeIdentifier();
+            }
+          } catch (IOException e) {
+            // ignore;
+          }
+          if (tokenIdent != null && tokenIdent.isUnion()) {
+            return (Token<TokenIdent>) token;
+          }
+        }
       }
     }
     return null;

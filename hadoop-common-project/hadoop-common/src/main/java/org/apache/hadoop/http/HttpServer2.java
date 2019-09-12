@@ -54,6 +54,7 @@ import org.apache.hadoop.classification.InterfaceStability;
 import org.apache.hadoop.conf.ConfServlet;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.CommonConfigurationKeys;
+import org.apache.hadoop.security.AuthConfigureHolder;
 import org.apache.hadoop.security.AuthenticationFilterInitializer;
 import org.apache.hadoop.security.authentication.util.SignerSecretProvider;
 import org.apache.hadoop.security.ssl.SslSelectChannelConnectorSecure;
@@ -95,6 +96,9 @@ import org.mortbay.util.MultiException;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.Lists;
 import com.sun.jersey.spi.container.servlet.ServletContainer;
+
+import static org.apache.hadoop.fs.CommonConfigurationKeys.HADOOP_WEB_LOCAL_ENABLED_DEFAULT;
+import static org.apache.hadoop.fs.CommonConfigurationKeys.HADOOP_WEB_LOCAL_ENABLED_KEY;
 
 /**
  * Create a Jetty embedded server to answer http requests. The primary goal is
@@ -255,7 +259,7 @@ public final class HttpServer2 implements FilterContainer {
       this.adminsAcl = acl;
       return this;
     }
-
+    // http auth only support by kerberos now
     public Builder setSecurityEnabled(boolean securityEnabled) {
       this.securityEnabled = securityEnabled;
       return this;
@@ -596,32 +600,34 @@ public final class HttpServer2 implements FilterContainer {
    */
   protected void addDefaultApps(ContextHandlerCollection parent,
       final String appDir, Configuration conf) throws IOException {
-    // set up the context for "/logs/" if "hadoop.log.dir" property is defined.
-    String logDir = System.getProperty("hadoop.log.dir");
-    if (logDir != null) {
-      Context logContext = new Context(parent, "/logs");
-      logContext.setResourceBase(logDir);
-      logContext.addServlet(AdminAuthorizedServlet.class, "/*");
-      if (conf.getBoolean(
-          CommonConfigurationKeys.HADOOP_JETTY_LOGS_SERVE_ALIASES,
-          CommonConfigurationKeys.DEFAULT_HADOOP_JETTY_LOGS_SERVE_ALIASES)) {
-        @SuppressWarnings("unchecked")
-        Map<String, String> params = logContext.getInitParams();
-        params.put(
-            "org.mortbay.jetty.servlet.Default.aliases", "true");
+    if (conf.getBoolean(HADOOP_WEB_LOCAL_ENABLED_KEY, HADOOP_WEB_LOCAL_ENABLED_DEFAULT)) {
+      // set up the context for "/logs/" if "hadoop.log.dir" property is defined.
+      String logDir = System.getProperty("hadoop.log.dir");
+      if (logDir != null) {
+        Context logContext = new Context(parent, "/logs");
+        logContext.setResourceBase(logDir);
+        logContext.addServlet(AdminAuthorizedServlet.class, "/*");
+        if (conf.getBoolean(
+            CommonConfigurationKeys.HADOOP_JETTY_LOGS_SERVE_ALIASES,
+            CommonConfigurationKeys.DEFAULT_HADOOP_JETTY_LOGS_SERVE_ALIASES)) {
+          @SuppressWarnings("unchecked")
+          Map<String, String> params = logContext.getInitParams();
+          params.put(
+              "org.mortbay.jetty.servlet.Default.aliases", "true");
+        }
+        logContext.setDisplayName("logs");
+        SessionHandler handler = new SessionHandler();
+        SessionManager sm = handler.getSessionManager();
+        if (sm instanceof AbstractSessionManager) {
+          AbstractSessionManager asm = (AbstractSessionManager) sm;
+          asm.setHttpOnly(true);
+          asm.setSecureCookies(true);
+        }
+        logContext.setSessionHandler(handler);
+        setContextAttributes(logContext, conf);
+        addNoCacheFilter(webAppContext);
+        defaultContexts.put(logContext, true);
       }
-      logContext.setDisplayName("logs");
-      SessionHandler handler = new SessionHandler();
-      SessionManager sm = handler.getSessionManager();
-      if (sm instanceof AbstractSessionManager) {
-        AbstractSessionManager asm = (AbstractSessionManager) sm;
-        asm.setHttpOnly(true);
-        asm.setSecureCookies(true);
-      }
-      logContext.setSessionHandler(handler);
-      setContextAttributes(logContext, conf);
-      addNoCacheFilter(webAppContext);
-      defaultContexts.put(logContext, true);
     }
     // set up the context for "/static/*"
     Context staticContext = new Context(parent, "/static");
@@ -660,6 +666,7 @@ public final class HttpServer2 implements FilterContainer {
     addServlet("metrics", "/metrics", MetricsServlet.class);
     addServlet("jmx", "/jmx", JMXJsonServlet.class);
     addServlet("conf", "/conf", ConfServlet.class);
+    addServlet("auth", "/auth", RefreshAuthServlet.class);
   }
 
   public void addContext(Context ctxt, boolean isFiltered) {
@@ -742,7 +749,7 @@ public final class HttpServer2 implements FilterContainer {
     }
     webAppContext.addServlet(holder, pathSpec);
 
-    if(requireAuth && UserGroupInformation.isSecurityEnabled()) {
+    if(requireAuth && UserGroupInformation.isKerberosEnabled()) {
        LOG.info("Adding Kerberos (SPNEGO) filter to " + name);
        ServletHandler handler = webAppContext.getServletHandler();
        FilterMapping fmap = new FilterMapping();
@@ -1215,6 +1222,14 @@ public final class HttpServer2 implements FilterContainer {
         ReflectionUtils.printThreadInfo(out, "");
       }
       ReflectionUtils.logThreadInfo(LOG, "jsp requested", 1);
+    }
+  }
+
+  public static class RefreshAuthServlet extends AuthConfigureHolder.RefreshAuthServlet{
+
+    @Override
+    protected boolean isAccessAllowed(HttpServletRequest request, HttpServletResponse response) throws IOException {
+      return  HttpServer2.isInstrumentationAccessAllowed(getServletContext(), request, response);
     }
   }
 

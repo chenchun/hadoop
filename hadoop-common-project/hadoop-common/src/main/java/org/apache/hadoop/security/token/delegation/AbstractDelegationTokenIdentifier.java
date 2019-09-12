@@ -18,13 +18,17 @@
 
 package org.apache.hadoop.security.token.delegation;
 
+import com.tencent.tdw.security.utils.PropertiesUtils;
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.classification.InterfaceStability;
 
 import java.io.DataInput;
 import java.io.DataOutput;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.util.Arrays;
 
+import org.apache.hadoop.io.DataOutputBuffer;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.io.WritableUtils;
 import org.apache.hadoop.security.HadoopKerberosName;
@@ -36,10 +40,19 @@ import com.google.common.annotations.VisibleForTesting;
 
 @InterfaceAudience.Public
 @InterfaceStability.Evolving
-public abstract class AbstractDelegationTokenIdentifier 
+public abstract class AbstractDelegationTokenIdentifier
 extends TokenIdentifier {
-  private static final byte VERSION = 0;
+   static final byte DEFAULT_DELEGATION_TOKEN_IDENTIFIER_VERSION = 0;
+   static final byte UNION_DELEGATION_TOKEN_IDENTIFIER_VERSION = 1;
+  //for bytes of identifier
+  private static final byte DISTRIBUTED_TOKEN_IDENTIFIER_VERSION = (byte) PropertiesUtils.getPropertyValueOrDefault(
+    "delegation.token.identifier.version", 1);
 
+  //for image serialize, 0 means the image will load community version
+  private static final byte SERIALIZED_TOKEN_IDENTIFIER_VERSION = (byte) PropertiesUtils.getPropertyValueOrDefault(
+    "serialization.delegation.token.identifier.version", DISTRIBUTED_TOKEN_IDENTIFIER_VERSION);
+
+  private long id;
   private Text owner;
   private Text renewer;
   private Text realUser;
@@ -47,11 +60,11 @@ extends TokenIdentifier {
   private long maxDate;
   private int sequenceNumber;
   private int masterKeyId = 0;
-  
+
   public AbstractDelegationTokenIdentifier() {
     this(new Text(), new Text(), new Text());
   }
-  
+
   public AbstractDelegationTokenIdentifier(Text owner, Text renewer, Text realUser) {
     setOwner(owner);
     setRenewer(renewer);
@@ -62,10 +75,10 @@ extends TokenIdentifier {
 
   @Override
   public abstract Text getKind();
-  
+
   /**
    * Get the username encoded in the token identifier
-   * 
+   *
    * @return the username or owner
    */
   @Override
@@ -84,6 +97,18 @@ extends TokenIdentifier {
     }
     realUgi.setAuthenticationMethod(AuthenticationMethod.TOKEN);
     return ugi;
+  }
+
+  public boolean isUnion(){
+   return id > 0;
+  }
+
+  public long getId() {
+    return id;
+  }
+
+  public void setId(long id) {
+    this.id = id;
   }
 
   public Text getOwner() {
@@ -130,15 +155,15 @@ extends TokenIdentifier {
   public void setIssueDate(long issueDate) {
     this.issueDate = issueDate;
   }
-  
+
   public long getIssueDate() {
     return issueDate;
   }
-  
+
   public void setMaxDate(long maxDate) {
     this.maxDate = maxDate;
   }
-  
+
   public long getMaxDate() {
     return maxDate;
   }
@@ -146,7 +171,7 @@ extends TokenIdentifier {
   public void setSequenceNumber(int seqNum) {
     this.sequenceNumber = seqNum;
   }
-  
+
   public int getSequenceNumber() {
     return sequenceNumber;
   }
@@ -162,7 +187,7 @@ extends TokenIdentifier {
   protected static boolean isEqual(Object a, Object b) {
     return a == null ? b == null : a.equals(b);
   }
-  
+
   @Override
   public boolean equals(Object obj) {
     if (obj == this) {
@@ -170,11 +195,11 @@ extends TokenIdentifier {
     }
     if (obj instanceof AbstractDelegationTokenIdentifier) {
       AbstractDelegationTokenIdentifier that = (AbstractDelegationTokenIdentifier) obj;
-      return this.sequenceNumber == that.sequenceNumber 
-          && this.issueDate == that.issueDate 
+      return this.sequenceNumber == that.sequenceNumber
+          && this.issueDate == that.issueDate
           && this.maxDate == that.maxDate
           && this.masterKeyId == that.masterKeyId
-          && isEqual(this.owner, that.owner) 
+          && isEqual(this.owner, that.owner)
           && isEqual(this.renewer, that.renewer)
           && isEqual(this.realUser, that.realUser);
     }
@@ -185,13 +210,17 @@ extends TokenIdentifier {
   public int hashCode() {
     return this.sequenceNumber;
   }
-  
+
   @Override
   public void readFields(DataInput in) throws IOException {
     byte version = in.readByte();
-    if (version != VERSION) {
-	throw new IOException("Unknown version of delegation token " + 
-                              version);
+    if (version != DEFAULT_DELEGATION_TOKEN_IDENTIFIER_VERSION
+        && version != UNION_DELEGATION_TOKEN_IDENTIFIER_VERSION) {
+      throw new IOException("Unknown version of delegation token " +
+        version);
+    }
+    if(version == UNION_DELEGATION_TOKEN_IDENTIFIER_VERSION){
+      id = WritableUtils.readVLong(in);
     }
     owner.readFields(in, Text.DEFAULT_MAX_LEN);
     renewer.readFields(in, Text.DEFAULT_MAX_LEN);
@@ -204,7 +233,14 @@ extends TokenIdentifier {
 
   @VisibleForTesting
   void writeImpl(DataOutput out) throws IOException {
-    out.writeByte(VERSION);
+    writeImpl(out, SERIALIZED_TOKEN_IDENTIFIER_VERSION);
+  }
+
+  private void writeImpl(DataOutput out, int serialVersion) throws IOException {
+    out.writeByte(serialVersion);
+    if (serialVersion == UNION_DELEGATION_TOKEN_IDENTIFIER_VERSION) {
+      WritableUtils.writeVLong(out, id);
+    }
     owner.write(out);
     renewer.write(out);
     realUser.write(out);
@@ -213,9 +249,24 @@ extends TokenIdentifier {
     WritableUtils.writeVInt(out, sequenceNumber);
     WritableUtils.writeVInt(out, masterKeyId);
   }
-  
+
+  @Override
+  public byte[] getBytes() {
+    DataOutputBuffer buf = new DataOutputBuffer(4096);
+    try {
+      this.write(buf, DISTRIBUTED_TOKEN_IDENTIFIER_VERSION);
+    } catch (IOException ie) {
+      throw new RuntimeException("i/o error in getBytes", ie);
+    }
+    return Arrays.copyOf(buf.getData(), buf.getLength());
+  }
+
   @Override
   public void write(DataOutput out) throws IOException {
+   write(out, SERIALIZED_TOKEN_IDENTIFIER_VERSION);
+  }
+
+  private void write(DataOutput out, int serialVersion) throws IOException {
     if (owner.getLength() > Text.DEFAULT_MAX_LEN) {
       throw new IOException("owner is too long to be serialized!");
     }
@@ -225,12 +276,15 @@ extends TokenIdentifier {
     if (realUser.getLength() > Text.DEFAULT_MAX_LEN) {
       throw new IOException("realuser is too long to be serialized!");
     }
-    writeImpl(out);
+    writeImpl(out, serialVersion);
   }
-  
+
   @Override
   public String toString() {
     StringBuilder buffer = new StringBuilder();
+    if(isUnion()){
+      buffer.append("id=" + id + ", ");
+    }
     buffer
         .append("owner=" + owner + ", renewer=" + renewer + ", realUser="
             + realUser + ", issueDate=" + issueDate + ", maxDate=" + maxDate
@@ -238,4 +292,10 @@ extends TokenIdentifier {
             + masterKeyId);
     return buffer.toString();
   }
+
+  public static int getVersion(byte[] identifier){
+    ByteBuffer identBuffer = ByteBuffer.wrap(identifier);
+    return identBuffer.getInt();
+  }
+
 }

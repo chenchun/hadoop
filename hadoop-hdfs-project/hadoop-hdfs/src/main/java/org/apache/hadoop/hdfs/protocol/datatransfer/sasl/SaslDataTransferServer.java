@@ -110,9 +110,9 @@ public class SaslDataTransferServer {
         "SASL server doing encrypted handshake for peer = {}, datanodeId = {}",
         peer, datanodeId);
       return getEncryptedStreams(peer, underlyingOut, underlyingIn);
-    } else if (!UserGroupInformation.isSecurityEnabled()) {
+    } else if (!UserGroupInformation.isSecurityEnabled() || !dnConf.getBlockAccessToken()) {
       LOG.debug(
-        "SASL server skipping handshake in unsecured configuration for "
+        "SASL server skipping handshake in unsecured configuration or not support block access token for "
         + "peer = {}, datanodeId = {}", peer, datanodeId);
       return new IOStreamPair(underlyingIn, underlyingOut);
     } else if (SecurityUtil.isPrivilegedPort(xferPort)) {

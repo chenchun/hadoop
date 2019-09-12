@@ -5946,7 +5946,7 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
       checkNameNodeSafeMode("Cannot renew delegation token");
       if (!isAllowedDelegationTokenOp()) {
         throw new IOException(
-            "Delegation Token can be renewed only with kerberos or web authentication");
+            "Delegation Token can be renewed only with tauth or kerberos or web authentication");
       }
       String renewer = getRemoteUser().getShortUserName();
       expiryTime = dtSecretManager.renewToken(token, renewer);
@@ -6059,7 +6059,8 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
     if (UserGroupInformation.isSecurityEnabled()
         && (authMethod != AuthenticationMethod.KERBEROS)
         && (authMethod != AuthenticationMethod.KERBEROS_SSL)
-        && (authMethod != AuthenticationMethod.CERTIFICATE)) {
+        && (authMethod != AuthenticationMethod.CERTIFICATE)
+        && (authMethod != AuthenticationMethod.TAUTH)) {
       return false;
     }
     return true;
