@@ -25,6 +25,8 @@ import java.util.concurrent.TimeUnit;
 /** Client configuration properties */
 @InterfaceAudience.Private
 public interface HdfsClientConfigKeys {
+    String  MDFS_VNN_ADDRESS = "mdfs.vnn.address";
+
   long SECOND = 1000L;
   long MINUTE = 60 * SECOND;
 
