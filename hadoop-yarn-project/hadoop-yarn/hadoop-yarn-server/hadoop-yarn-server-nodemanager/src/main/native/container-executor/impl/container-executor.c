@@ -36,6 +36,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include <sys/eventfd.h>
 #include <sys/stat.h>
 #include <sys/mount.h>
 #include <sys/wait.h>
@@ -2388,4 +2389,80 @@ int traffic_control_read_state(char *command_file) {
  */
 int traffic_control_read_stats(char *command_file) {
   return run_traffic_control(TC_READ_STATS_OPTS, command_file);
+}
+
+void close_cgroup_event(int efd, int event_control, int oom_control_fd) {
+
+}
+
+int catchOOMEvent(char* path) {
+  int efd = -1;
+  int oom_control_fd = -1;
+  int event_control_fd = -1;
+  char event_control_path[PATH_MAX];
+  char line[LINE_MAX];
+  int ret = -1;
+
+  if (path == NULL) {
+    fprintf(ERRORFILE, "path of cgroup memory.oom_control is null");
+    goto out;
+  }
+
+  oom_control_fd = open(path, O_RDONLY);
+  if (oom_control_fd == -1) {
+    fprintf(stderr, "Cannot open %s: %s\n", path, strerror(errno));
+    goto out;
+  }
+
+  ret = snprintf(event_control_path, PATH_MAX, "%s/cgroup.event_control",
+      dirname(path));
+  if (ret >= PATH_MAX) {
+    fprintf(ERRORFILE, "Path to cgroup.event_control is too long\n");
+    goto out;
+  }
+
+  event_control_fd = open(event_control_path, O_WRONLY);
+  if (event_control_fd == -1) {
+    fprintf(ERRORFILE, "Cannot open %s: %s\n", event_control_path, strerror(errno));
+    goto out;
+  }
+
+  efd = eventfd(0, 0);
+  if (efd == -1) {
+    perror("eventfd() failed");
+    goto out;
+  }
+
+  ret = snprintf(line, LINE_MAX, "%d %d", efd, oom_control_fd);
+  if (ret >= LINE_MAX) {
+    fputs("Arguments string is too long\n", stderr);
+    goto out;
+  }
+  ret = write(event_control_fd, line, strlen(line) + 1);
+  if (ret == -1) {
+    perror("Cannot write to cgroup.event_control");
+    goto out;
+  }
+  close(event_control_fd);
+  event_control_fd = -1;
+  close(oom_control_fd);
+  oom_control_fd = -1;
+
+  while (1) {
+    uint64_t result;
+    ret = read(efd, &result, sizeof(uint64_t));
+    if (ret == sizeof(uint64_t)) {
+      fprintf(LOGFILE, "oom event happens,%lld\n", result);
+    } else {
+      if (errno == EINTR) continue;
+      fprintf(ERRORFILE, "error happens,%d,errno\n", ret, errno);
+      break;
+    }
+  }
+
+out:
+  if (efd >= 0) close(efd);
+  if (event_control_fd >= 0) close(event_control_fd);
+  if (oom_control_fd >= 0) close(oom_control_fd);
+  return ret;
 }

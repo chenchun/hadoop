@@ -106,10 +106,11 @@ static void display_usage(FILE *stream) {
 
    strcat(usage_template,
       "            signal container:      %2d container-pid signal\n"
-      "            delete as user:        %2d relative-path\n");
+      "            delete as user:        %2d relative-path\n"
+      "            catch-oom-event:       %2d oom-control path\n");
 
   fprintf(stream, usage_template, INITIALIZE_CONTAINER, LAUNCH_CONTAINER,
-    LAUNCH_DOCKER_CONTAINER, SIGNAL_CONTAINER, DELETE_AS_USER);
+    LAUNCH_DOCKER_CONTAINER, SIGNAL_CONTAINER, DELETE_AS_USER, CATCH_OOM_EVENT);
 }
 
 /* Sets up log files for normal/error logging */
@@ -344,6 +345,12 @@ static int validate_arguments(int argc, char **argv , int *operation) {
       return FEATURE_DISABLED;
     }
   }
+
+  if (strcmp("--catch-oom-event", argv[1]) == 0) {
+    *operation = CATCH_OOM_EVENT;
+    return 0;
+  }
+
   /* Now we have to validate 'run as user' operations that don't use
     a 'long option' - we should fix this at some point. The validation/argument
     parsing here is extensive enough that it done in a separate function */
@@ -655,6 +662,9 @@ int main(int argc, char **argv) {
     exit_code = delete_as_user(cmd_input.yarn_user_name,
                         cmd_input.dir_to_be_deleted,
                         argv + optind);
+    break;
+  case CATCH_OOM_EVENT:
+    catchOOMEvent(argv[2]);
     break;
   }
 

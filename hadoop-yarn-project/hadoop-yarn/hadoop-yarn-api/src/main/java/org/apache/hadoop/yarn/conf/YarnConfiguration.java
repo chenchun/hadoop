@@ -965,6 +965,12 @@ public class YarnConfiguration extends Configuration {
   @Private
   public static final boolean DEFAULT_NM_MEMORY_RESOURCE_ENABLED = false;
 
+  public static final String NM_EMC_ENABLE = NM_PREFIX + "emc.enable";
+  public static final boolean DEFAULT_NM_EMC_ENABLE = true;
+
+  public static final String NM_KILL_CONTAINER_POLICY =
+          NM_PREFIX + "kill-container.policy";
+
   @Private
   public static final String NM_MEMORY_RESOURCE_CGROUPS_SWAPPINESS =
       NM_MEMORY_RESOURCE_PREFIX + "cgroups.swappiness";

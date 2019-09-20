@@ -50,7 +50,7 @@ public class ResourceHandlerModule {
   private static volatile CGroupsHandler cGroupsHandler;
   private static volatile CGroupsBlkioResourceHandlerImpl
       cGroupsBlkioResourceHandler;
-  private static volatile CGroupsMemoryResourceHandlerImpl
+  private static volatile MemoryResourceHandler
       cGroupsMemoryResourceHandler;
 
   /**
@@ -130,14 +130,21 @@ public class ResourceHandlerModule {
     return null;
   }
 
-  private static CGroupsMemoryResourceHandlerImpl
+  private static MemoryResourceHandler
     getCgroupsMemoryResourceHandler(
       Configuration conf) throws ResourceHandlerException {
     if (cGroupsMemoryResourceHandler == null) {
       synchronized (MemoryResourceHandler.class) {
         if (cGroupsMemoryResourceHandler == null) {
-          cGroupsMemoryResourceHandler =
-              new CGroupsMemoryResourceHandlerImpl(getCGroupsHandler(conf));
+          boolean emcEnabled = conf.getBoolean(YarnConfiguration.NM_EMC_ENABLE,
+                  YarnConfiguration.DEFAULT_NM_EMC_ENABLE);
+          if (emcEnabled) {
+            cGroupsMemoryResourceHandler =
+                    new CGroupsElasticMemoryResourceHandlerImpl(getCGroupsHandler(conf));
+          } else {
+            cGroupsMemoryResourceHandler =
+                    new CGroupsMemoryResourceHandlerImpl(getCGroupsHandler(conf));
+          }
         }
       }
     }

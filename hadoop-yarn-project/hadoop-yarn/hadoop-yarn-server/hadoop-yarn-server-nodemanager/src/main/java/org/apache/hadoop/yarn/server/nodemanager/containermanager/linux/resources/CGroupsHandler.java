@@ -55,7 +55,10 @@ public interface CGroupsHandler {
 
   String CGROUP_PARAM_MEMORY_HARD_LIMIT_BYTES = "limit_in_bytes";
   String CGROUP_PARAM_MEMORY_SOFT_LIMIT_BYTES = "soft_limit_in_bytes";
+  String CGROUP_PARAM_MEMORY_USAGE_BYTES = "usage_in_bytes";
   String CGROUP_PARAM_MEMORY_SWAPPINESS = "swappiness";
+  String CGROUP_PARAM_MEMORY_OOM_CONTROL = "oom_control";
+  String CGROUP_PARAM_MEMORY_USE_HIERARCHY = "use_hierarchy";
 
 
   /**

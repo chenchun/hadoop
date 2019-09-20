@@ -178,6 +178,7 @@ public class ContainerManagerImpl extends CompositeService implements
   private final ContainersLauncher containersLauncher;
   private final AuxServices auxiliaryServices;
   private final NodeManagerMetrics metrics;
+  private final CgroupsOOMHandler oomHandler;
 
   private final NodeStatusUpdater nodeStatusUpdater;
 
@@ -212,6 +213,9 @@ public class ContainerManagerImpl extends CompositeService implements
 
     containersLauncher = createContainersLauncher(context, exec);
     addService(containersLauncher);
+
+    oomHandler = createCgroupsOOMHandler(context, exec);
+    addService(oomHandler);
 
     this.nodeStatusUpdater = nodeStatusUpdater;
 
@@ -422,6 +426,11 @@ public class ContainerManagerImpl extends CompositeService implements
   protected ContainersLauncher createContainersLauncher(Context context,
       ContainerExecutor exec) {
     return new ContainersLauncher(context, this.dispatcher, exec, dirsHandler, this);
+  }
+
+  protected CgroupsOOMHandler createCgroupsOOMHandler(Context context,
+      ContainerExecutor exec) {
+    return new CgroupsOOMHandler(context, exec);
   }
 
   @Override

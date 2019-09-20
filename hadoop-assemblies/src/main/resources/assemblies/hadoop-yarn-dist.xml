@@ -29,6 +29,10 @@
       <fileMode>0755</fileMode>
     </fileSet>
     <fileSet>
+      <directory>hadoop-yarn/hadoop-yarn-server/hadoop-yarn-server-nodemanager/target/native/target/usr/local/lib</directory>
+      <outputDirectory>lib/native</outputDirectory>
+    </fileSet>
+    <fileSet>
       <directory>hadoop-yarn/bin</directory>
       <outputDirectory>bin</outputDirectory>
       <includes>

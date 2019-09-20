@@ -72,4 +72,10 @@ public class ContainerExitStatus {
    */
   public static final int KILLED_AFTER_APP_COMPLETION = -107;
 
+  /**
+   * Container terminated because selected by cgroups oom controller.
+   */
+  public static final int KILLED_BY_EMC = -108;
+
+
 }
