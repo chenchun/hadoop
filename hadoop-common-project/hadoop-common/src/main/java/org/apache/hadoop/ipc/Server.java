@@ -2620,7 +2620,8 @@ public abstract class Server {
                       false);
 
     // configure supported authentications
-    this.enabledAuthMethods = getAuthMethods(secretManager, conf);
+    boolean authCompatible = conf.getBoolean("tq.auth.compatible", false);
+    this.enabledAuthMethods = getAuthMethods(secretManager, conf, authCompatible);
     this.negotiateResponse = buildNegotiateResponse(enabledAuthMethods);
     
     // Start the listener here and let it bind to the port
@@ -2676,7 +2677,7 @@ public abstract class Server {
   // if a secret manager is provided, or fail if token is the conf value but
   // there is no secret manager
   private List<AuthMethod> getAuthMethods(SecretManager<?> secretManager,
-                                             Configuration conf) {
+                                             Configuration conf, boolean authCompatible) {
     AuthenticationMethod confAuthenticationMethod =
         SecurityUtil.getAuthenticationMethod(conf);        
     List<AuthMethod> authMethods = new ArrayList<AuthMethod>();
@@ -2691,7 +2692,13 @@ public abstract class Server {
       // most preferred, go to the front of the line!
       authMethods.add(AuthenticationMethod.TOKEN.getAuthMethod());
     }
-    authMethods.add(confAuthenticationMethod.getAuthMethod());        
+    authMethods.add(confAuthenticationMethod.getAuthMethod());
+    // compatible support
+    // TODO need to removed while version is unified
+    if(confAuthenticationMethod == AuthenticationMethod.TAUTH && authCompatible){
+      authMethods.add(AuthenticationMethod.SIMPLE.getAuthMethod());
+      LOG.debug(AuthenticationMethod.SIMPLE + " enabled for compatible");
+    }
     
     LOG.debug("Server accepts auth methods:" + authMethods);
     return authMethods;

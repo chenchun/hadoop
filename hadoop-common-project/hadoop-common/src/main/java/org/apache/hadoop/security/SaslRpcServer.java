@@ -58,6 +58,9 @@ import org.apache.hadoop.security.tauth.TAuthSaslServer;
 import org.apache.hadoop.security.token.SecretManager;
 import org.apache.hadoop.security.token.SecretManager.InvalidToken;
 import org.apache.hadoop.security.token.TokenIdentifier;
+import org.apache.hadoop.security.token.delegation.AbstractDelegationTokenIdentifier;
+
+import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_SPLITTER;
 
 /**
  * A utility class for dealing with SASL on RPC server
@@ -313,8 +316,22 @@ public class SaslRpcServer {
         }
       }
       if (pc != null) {
-        TokenIdentifier tokenIdentifier = getIdentifier(nc.getDefaultName(),
+        // compatible support
+        // TODO need to removed while version is unified
+        String[] names = nc.getDefaultName().split(TAUTH_SPLITTER);
+        String identifier = names[0];
+        long id = -1;
+        if (names.length > 1) {
+          id = Long.valueOf(names[1]);
+        }
+        TokenIdentifier tokenIdentifier = getIdentifier(identifier,
             secretManager);
+        if( tokenIdentifier instanceof AbstractDelegationTokenIdentifier) {
+          AbstractDelegationTokenIdentifier delegationTokenIdent = (AbstractDelegationTokenIdentifier) tokenIdentifier;
+          if(!delegationTokenIdent.isUnion()){
+            delegationTokenIdent.setId(id);
+          }
+        }
         char[] password = getPassword(tokenIdentifier);
         UserGroupInformation user = null;
         user = tokenIdentifier.getUser(); // may throw exception
