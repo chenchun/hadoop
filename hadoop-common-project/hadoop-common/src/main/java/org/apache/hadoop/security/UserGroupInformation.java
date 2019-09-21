@@ -335,7 +335,7 @@ public class UserGroupInformation {
         metrics.getGroupsQuantiles = getGroupsQuantiles;
       }
     }
-    if(conf.getBoolean("hadoop.show.authentication", false)){
+    if(conf.getBoolean("hadoop.show.authentication", true)){
       LOG.info("Hadoop UGI authentication : " + authenticationMethod);
     }
   }

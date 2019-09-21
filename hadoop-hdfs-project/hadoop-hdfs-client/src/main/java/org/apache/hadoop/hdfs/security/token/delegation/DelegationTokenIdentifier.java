@@ -86,7 +86,7 @@ public class DelegationTokenIdentifier
 
   @Override
   public String toString() {
-    return getKind() + " token " + getSequenceNumber()
+    return getKind() + " token " + getSequenceNumber() + "-" + getId()
         + " for " + getUser().getShortUserName();
   }
 

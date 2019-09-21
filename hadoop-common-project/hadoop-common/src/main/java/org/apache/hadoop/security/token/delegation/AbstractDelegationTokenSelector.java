@@ -23,6 +23,8 @@ import java.util.Collection;
 import java.util.Set;
 
 import com.tencent.tdw.security.utils.PropertiesUtils;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.classification.InterfaceStability;
 import org.apache.hadoop.io.Text;
@@ -40,6 +42,7 @@ public
 class AbstractDelegationTokenSelector<TokenIdent 
 extends AbstractDelegationTokenIdentifier> 
     implements TokenSelector<TokenIdent> {
+  private static final Log LOG =  LogFactory.getLog(AbstractDelegationTokenSelector.class);
   private Text kindName;
   private boolean unionTokenEnable;
 
@@ -76,6 +79,9 @@ extends AbstractDelegationTokenIdentifier>
             // ignore;
           }
           if (tokenIdent != null && tokenIdent.isUnion()) {
+            if(LOG.isDebugEnabled()){
+              LOG.debug("Use Union token for " + service + " ：" + token);
+            }
             return (Token<TokenIdent>) token;
           }
         }
