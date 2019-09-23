@@ -159,7 +159,7 @@ static void assert_valid_setup(char *argv0) {
   }
 
   char *orig_conf_file = HADOOP_CONF_DIR "/" CONF_FILENAME;
-  char *conf_file = resolve_config_path(orig_conf_file, executable_file);
+  conf_file = resolve_config_path(orig_conf_file, executable_file);
 
   if (conf_file == NULL) {
     free(executable_file);
@@ -174,7 +174,6 @@ static void assert_valid_setup(char *argv0) {
     exit(INVALID_CONFIG_FILE);
   }
   read_executor_config(conf_file);
-  free(conf_file);
 
   // look up the node manager group in the config file
   char *nm_group = get_nodemanager_group();

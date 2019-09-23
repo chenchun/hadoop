@@ -32,7 +32,7 @@
 #include <sys/types.h>
 #include <limits.h>
 
-#define MAX_SIZE 10
+#define MAX_SIZE 11
 
 //clean up method for freeing configuration
 void free_configurations(struct configuration *cfg) {

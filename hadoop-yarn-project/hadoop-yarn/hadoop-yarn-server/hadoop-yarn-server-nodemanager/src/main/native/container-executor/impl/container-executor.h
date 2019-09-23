@@ -99,6 +99,8 @@ enum operations {
 #define TC_SUPPORT_ENABLED_KEY "feature.tc.enabled"
 #define MOUNT_CGROUP_SUPPORT_ENABLED_KEY "feature.mount-cgroup.enabled"
 #define TMP_DIR "tmp"
+#define NEED_CREATE_USER "need.create.user"
+#define DEFAULT_GROUP_FOR_NEW_USERS "default.group.for.new.users"
 
 /* Macros for min/max. */
 #ifndef MIN
@@ -114,6 +116,8 @@ extern struct passwd *user_detail;
 extern FILE *LOGFILE;
 // the log file for error messages
 extern FILE *ERRORFILE;
+
+extern char *conf_file;
 
 // get the executable's filename
 char* get_executable(char *argv0);
