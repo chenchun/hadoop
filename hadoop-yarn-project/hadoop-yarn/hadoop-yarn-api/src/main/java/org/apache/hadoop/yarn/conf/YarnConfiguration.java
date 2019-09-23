@@ -563,7 +563,6 @@ public class YarnConfiguration extends Configuration {
   public static final String RM_HA_FC_ELECTOR_ZK_RETRIES_KEY = RM_HA_PREFIX
       + "failover-controller.active-standby-elector.zk.retries";
 
-
   /**
    * Whether to use curator-based elector for leader election.
    *
@@ -948,6 +947,11 @@ public class YarnConfiguration extends Configuration {
       NM_PREFIX + "resource.percentage-physical-cpu-limit";
   public static final int DEFAULT_NM_RESOURCE_PERCENTAGE_PHYSICAL_CPU_LIMIT =
       100;
+
+  /** Assign CPU_CFS_PERIOD value. */
+  public static final String NM_RESOURCE_CPU_CFS_PERIOD_US =
+          NM_PREFIX + "resource.cpu-cfs-period-us";
+  public static final int DEFAULT_NM_RESOURCE_CPU_CFS_PERIOD_US = -1;
 
   /** Enable or disable node hardware capability detection. */
   public static final String NM_ENABLE_HARDWARE_CAPABILITY_DETECTION =
