@@ -76,6 +76,8 @@ public interface Schedulable {
   /** Job/queue weight in fair sharing. */
   public ResourceWeights getWeights();
 
+  public ResourceWeights getDemandWeights();
+
   /** Start time for jobs in FIFO queues; meaningless for QueueSchedulables.*/
   public long getStartTime();
 

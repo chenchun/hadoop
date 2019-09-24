@@ -445,6 +445,8 @@ public class QueueManager {
       FSQueueMetrics queueMetrics = queue.getMetrics();
       queueMetrics.setMinShare(queue.getMinShare());
       queueMetrics.setMaxShare(queue.getMaxShare());
+      // demandWeight is cached in Queue, so update it explicitly
+      queue.setDemandWeights(queueConf.getQueueDemandWeight(queue.getQueueName()));
       // Set scheduling policies
       try {
         SchedulingPolicy policy = queueConf.getSchedulingPolicy(queue.getName());

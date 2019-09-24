@@ -905,6 +905,11 @@ public class FSAppAttempt extends SchedulerApplicationAttempt
   }
 
   @Override
+  public ResourceWeights getDemandWeights() {
+    return ResourceWeights.NEUTRAL;
+  }
+
+  @Override
   public Priority getPriority() {
     // Right now per-app priorities are not passed to scheduler,
     // so everyone has the same priority.

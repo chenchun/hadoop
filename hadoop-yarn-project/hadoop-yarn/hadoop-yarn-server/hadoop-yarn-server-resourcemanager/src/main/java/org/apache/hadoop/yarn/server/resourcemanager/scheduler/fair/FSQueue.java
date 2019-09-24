@@ -65,12 +65,15 @@ public abstract class FSQueue implements Queue, Schedulable {
   private long minSharePreemptionTimeout = Long.MAX_VALUE;
   private float fairSharePreemptionThreshold = 0.5f;
 
+  private ResourceWeights dWeights;
+
   public FSQueue(String name, FairScheduler scheduler, FSParentQueue parent) {
     this.name = name;
     this.scheduler = scheduler;
     this.metrics = FSQueueMetrics.forQueue(getName(), parent, true, scheduler.getConf());
     metrics.setMinShare(getMinShare());
     metrics.setMaxShare(getMaxShare());
+    this.dWeights = scheduler.getAllocationConfiguration().getQueueDemandWeight(name);
     this.parent = parent;
   }
   
@@ -104,7 +107,16 @@ public abstract class FSQueue implements Queue, Schedulable {
   public ResourceWeights getWeights() {
     return scheduler.getAllocationConfiguration().getQueueWeight(getName());
   }
-  
+
+  @Override
+  public ResourceWeights getDemandWeights() {
+    return dWeights;
+  }
+
+  public void setDemandWeights(ResourceWeights resourceWeights) {
+    this.dWeights = resourceWeights;
+  }
+
   @Override
   public Resource getMinShare() {
     return scheduler.getAllocationConfiguration().getMinResources(getName());

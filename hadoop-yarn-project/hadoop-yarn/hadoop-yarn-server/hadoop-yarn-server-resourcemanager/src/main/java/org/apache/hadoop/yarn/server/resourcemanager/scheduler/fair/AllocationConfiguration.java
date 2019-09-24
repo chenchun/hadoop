@@ -48,7 +48,9 @@ public class AllocationConfiguration extends ReservationSchedulerConfiguration {
   final Map<String, Resource> maxQueueResources;
   // Sharing weights for each queue
   private final Map<String, ResourceWeights> queueWeights;
-  
+
+  private final Map<String, ResourceWeights> queueDemandWeights;
+
   // Max concurrent running applications for each queue and for each user; in addition,
   // for users that have no max specified, we use the userMaxJobsDefault.
   @VisibleForTesting
@@ -107,6 +109,7 @@ public class AllocationConfiguration extends ReservationSchedulerConfiguration {
       Map<String, Resource> maxQueueResources,
       Map<String, Integer> queueMaxApps, Map<String, Integer> userMaxApps,
       Map<String, ResourceWeights> queueWeights,
+      Map<String, ResourceWeights> queueDemandWeights,
       Map<String, Float> queueMaxAMShares, int userMaxAppsDefault,
       int queueMaxAppsDefault, Resource queueMaxResourcesDefault,
       float queueMaxAMShareDefault,
@@ -127,6 +130,7 @@ public class AllocationConfiguration extends ReservationSchedulerConfiguration {
     this.userMaxApps = userMaxApps;
     this.queueMaxAMShares = queueMaxAMShares;
     this.queueWeights = queueWeights;
+    this.queueDemandWeights = queueDemandWeights;
     this.userMaxAppsDefault = userMaxAppsDefault;
     this.queueMaxResourcesDefault = queueMaxResourcesDefault;
     this.queueMaxAppsDefault = queueMaxAppsDefault;
@@ -148,6 +152,7 @@ public class AllocationConfiguration extends ReservationSchedulerConfiguration {
     minQueueResources = new HashMap<String, Resource>();
     maxQueueResources = new HashMap<String, Resource>();
     queueWeights = new HashMap<String, ResourceWeights>();
+    queueDemandWeights = new HashMap<String, ResourceWeights>();
     queueMaxApps = new HashMap<String, Integer>();
     userMaxApps = new HashMap<String, Integer>();
     queueMaxAMShares = new HashMap<String, Float>();
@@ -236,7 +241,16 @@ public class AllocationConfiguration extends ReservationSchedulerConfiguration {
   public void setQueueWeight(String queue, ResourceWeights weight) {
     queueWeights.put(queue, weight);
   }
-  
+
+  public ResourceWeights getQueueDemandWeight(String queue) {
+    ResourceWeights weight = queueDemandWeights.get(queue);
+    return (weight == null) ? ResourceWeights.NEUTRAL : weight;
+  }
+
+  public void setQueueDemandWeight(String queue, ResourceWeights weight) {
+    queueDemandWeights.put(queue, weight);
+  }
+
   public int getUserMaxApps(String user) {
     Integer maxApps = userMaxApps.get(user);
     return (maxApps == null) ? userMaxAppsDefault : maxApps;

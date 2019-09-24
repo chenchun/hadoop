@@ -82,10 +82,12 @@ public class FairSharePolicy extends SchedulingPolicy {
           s1.getResourceUsage(), minShare1);
       boolean s2Needy = Resources.lessThan(RESOURCE_CALCULATOR, null,
           s2.getResourceUsage(), minShare2);
-      minShareRatio1 = (double) s1.getResourceUsage().getMemorySize()
-          / Resources.max(RESOURCE_CALCULATOR, null, minShare1, ONE).getMemorySize();
-      minShareRatio2 = (double) s2.getResourceUsage().getMemorySize()
-          / Resources.max(RESOURCE_CALCULATOR, null, minShare2, ONE).getMemorySize();
+      double weightedMin1 = Resources.max(RESOURCE_CALCULATOR, null, minShare1, ONE).getMemory()
+              * s1.getDemandWeights().getWeight(ResourceType.MEMORY);
+      double weightedMin2 = Resources.max(RESOURCE_CALCULATOR, null, minShare2, ONE).getMemory()
+              * s2.getDemandWeights().getWeight(ResourceType.MEMORY);
+      minShareRatio1 = (double) s1.getResourceUsage().getMemorySize()/weightedMin1;
+      minShareRatio2 = (double) s2.getResourceUsage().getMemorySize()/weightedMin2;
       useToWeightRatio1 = s1.getResourceUsage().getMemorySize() /
           s1.getWeights().getWeight(ResourceType.MEMORY);
       useToWeightRatio2 = s2.getResourceUsage().getMemorySize() /

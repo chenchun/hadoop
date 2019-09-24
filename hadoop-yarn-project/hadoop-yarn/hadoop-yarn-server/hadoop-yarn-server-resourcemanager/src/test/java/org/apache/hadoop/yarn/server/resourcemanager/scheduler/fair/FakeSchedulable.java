@@ -129,7 +129,12 @@ public class FakeSchedulable implements Schedulable {
   public ResourceWeights getWeights() {
     return weights;
   }
-  
+
+  @Override
+  public ResourceWeights getDemandWeights() {
+    return ResourceWeights.NEUTRAL;
+  }
+
   @Override
   public Resource getMinShare() {
     return minShare;
