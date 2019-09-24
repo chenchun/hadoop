@@ -36,7 +36,8 @@ public interface CGroupsHandler {
     CPU("cpu"),
     NET_CLS("net_cls"),
     BLKIO("blkio"),
-    MEMORY("memory");
+    MEMORY("memory"),
+    CPUSET("cpuset");
 
     private final String name;
 
@@ -64,6 +65,9 @@ public interface CGroupsHandler {
   String CGROUP_CPU_PERIOD_US = "cfs_period_us";
   String CGROUP_CPU_QUOTA_US = "cfs_quota_us";
   String CGROUP_CPU_SHARES = "shares";
+
+  String CGROUP_CPUSET_CPUS = "cpus";
+  String CGROUP_CPUSET_MEMS = "mems";
 
   /**
    * Mounts a cgroup controller
@@ -153,4 +157,12 @@ public interface CGroupsHandler {
    */
   public String getCGroupParam(CGroupController controller, String cGroupId,
       String param) throws ResourceHandlerException;
+
+  /**
+   * reads a cgroup controller path
+   * @param controller - controller type for the cgroup
+   * @return cgroup controller path
+   * @throws ResourceHandlerException
+   */
+  public String getControllerPath(CGroupController controller) throws ResourceHandlerException;
 }

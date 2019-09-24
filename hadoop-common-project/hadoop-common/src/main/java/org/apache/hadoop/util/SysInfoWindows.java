@@ -18,6 +18,8 @@
 package org.apache.hadoop.util;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
 
 import com.google.common.annotations.VisibleForTesting;
 
@@ -240,6 +242,12 @@ public class SysInfoWindows extends SysInfo {
   public long getStorageBytesWritten() {
     refreshIfNeeded();
     return storageBytesWritten;
+  }
+
+  /** get cpu set */
+  public HashMap<Integer, ArrayList<Integer>> getCpuSets() {
+    // TODO: implemente it if needed
+    return null;
   }
 
 }

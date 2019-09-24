@@ -64,11 +64,14 @@ public class CGroupsCpuResourceHandlerImpl implements CpuResourceHandler {
   private float yarnProcessors;
   private int nodeVCores;
   private static int cpu_cfs_period_us;
+  private boolean cpusetEnabled = false;
   private static final CGroupsHandler.CGroupController CPU =
       CGroupsHandler.CGroupController.CPU;
 
   @VisibleForTesting
   static final int MAX_QUOTA_US = 1000 * 1000;
+  @VisibleForTesting
+  static final int MAX_PERIOD_US = 1000 * 1000;
   @VisibleForTesting
   static final int MIN_PERIOD_US = 1000;
   @VisibleForTesting
@@ -92,6 +95,9 @@ public class CGroupsCpuResourceHandlerImpl implements CpuResourceHandler {
     this.strictResourceUsageMode = conf.getBoolean(
         YarnConfiguration.NM_LINUX_CONTAINER_CGROUPS_STRICT_RESOURCE_USAGE,
         YarnConfiguration.DEFAULT_NM_LINUX_CONTAINER_CGROUPS_STRICT_RESOURCE_USAGE);
+    this.cpusetEnabled = conf.getBoolean(
+        YarnConfiguration.NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET,
+        YarnConfiguration.DEFAULT_NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET);
     this.cGroupsHandler.mountCGroupController(CPU);
     nodeVCores = NodeManagerHardwareUtils.getVCores(plugin, conf);
 
@@ -109,7 +115,7 @@ public class CGroupsCpuResourceHandlerImpl implements CpuResourceHandler {
     } catch (IOException ie) {
       throw new ResourceHandlerException(ie);
     }
-    if (systemProcessors != (int) yarnProcessors) {
+    if (systemProcessors != (int) yarnProcessors && !cpusetEnabled) {
       LOG.info("YARN containers restricted to " + yarnProcessors + " cores");
       int[] limits = getOverallLimits(yarnProcessors);
       cGroupsHandler
@@ -123,6 +129,9 @@ public class CGroupsCpuResourceHandlerImpl implements CpuResourceHandler {
       cGroupsHandler
           .updateCGroupParam(CPU, "", CGroupsHandler.CGROUP_CPU_QUOTA_US,
               String.valueOf(-1));
+      cGroupsHandler
+          .updateCGroupParam(CPU, "", CGroupsHandler.CGROUP_CPU_PERIOD_US,
+               String.valueOf(MAX_PERIOD_US));
     }
     return null;
   }

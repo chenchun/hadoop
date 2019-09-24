@@ -59,6 +59,8 @@ public class ResourceHandlerModule {
       cGroupsMemoryResourceHandler;
   private static volatile CGroupsCpuResourceHandlerImpl
       cGroupsCpuResourceHandler;
+  private static volatile CGroupsCpuSetResourceHandlerImpl
+          cGroupsCpuSetResourceHandler;
 
   /**
    * Returns an initialized, thread-safe CGroupsHandler instance.
@@ -94,6 +96,30 @@ public class ResourceHandlerModule {
             cGroupsCpuResourceHandler =
                 new CGroupsCpuResourceHandlerImpl(getCGroupsHandler(conf));
             return cGroupsCpuResourceHandler;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  private static CGroupsCpuSetResourceHandlerImpl getcGroupsCpuSetResourceHandler(
+          Configuration conf) throws ResourceHandlerException {
+    boolean cgroupsCpuSetEnabled =
+            conf.getBoolean(YarnConfiguration.NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET,
+                    YarnConfiguration.DEFAULT_NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET);
+    boolean cgroupsLCEResourcesHandlerEnabled =
+            conf.getClass(YarnConfiguration.NM_LINUX_CONTAINER_RESOURCES_HANDLER,
+                    DefaultLCEResourcesHandler.class)
+                    .equals(CgroupsLCEResourcesHandler.class);
+    if (cgroupsCpuSetEnabled || cgroupsLCEResourcesHandlerEnabled) {
+      if (cGroupsCpuSetResourceHandler == null) {
+        synchronized (CpuSetResourceHandler.class) {
+          if (cGroupsCpuSetResourceHandler == null) {
+            LOG.debug("Creating new cgroups cpuset handler");
+            cGroupsCpuSetResourceHandler =
+                    new CGroupsCpuSetResourceHandlerImpl(getCGroupsHandler(conf));
+            return cGroupsCpuSetResourceHandler;
           }
         }
       }
@@ -199,6 +225,7 @@ public class ResourceHandlerModule {
     addHandlerIfNotNull(handlerList, getDiskResourceHandler(conf));
     addHandlerIfNotNull(handlerList, getMemoryResourceHandler(conf));
     addHandlerIfNotNull(handlerList, getcGroupsCpuResourceHandler(conf));
+    addHandlerIfNotNull(handlerList, getcGroupsCpuSetResourceHandler(conf));
     resourceHandlerChain = new ResourceHandlerChain(handlerList);
   }
 
