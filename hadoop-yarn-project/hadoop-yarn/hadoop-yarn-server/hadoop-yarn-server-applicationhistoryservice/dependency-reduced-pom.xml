@@ -103,6 +103,8 @@
       <scope>provided</scope>
       <exclusions>
         <exclusion>
+          <artifactId>kafka-clients</artifactId>
+          <groupId>org.apache.kafka</groupId>
           <artifactId>tq-security</artifactId>
           <groupId>org.apache.hadoop</groupId>
         </exclusion>
@@ -198,6 +200,8 @@
       <scope>test</scope>
       <exclusions>
         <exclusion>
+          <artifactId>kafka-clients</artifactId>
+          <groupId>org.apache.kafka</groupId>
           <artifactId>tq-security</artifactId>
           <groupId>org.apache.hadoop</groupId>
         </exclusion>

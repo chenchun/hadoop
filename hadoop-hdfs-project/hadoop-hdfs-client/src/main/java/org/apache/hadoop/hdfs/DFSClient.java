@@ -28,6 +28,7 @@ import static org.apache.hadoop.hdfs.client.HdfsClientConfigKeys.DFS_CLIENT_SERV
 import static org.apache.hadoop.hdfs.client.HdfsClientConfigKeys.DFS_CLIENT_TEST_DROP_NAMENODE_RESPONSE_NUM_DEFAULT;
 import static org.apache.hadoop.hdfs.client.HdfsClientConfigKeys.DFS_CLIENT_TEST_DROP_NAMENODE_RESPONSE_NUM_KEY;
 
+import com.google.common.base.Strings;
 import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -163,6 +164,7 @@ import org.apache.hadoop.io.IOUtils;
 import org.apache.hadoop.io.MD5Hash;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.io.retry.LossyRetryInvocationHandler;
+import org.apache.hadoop.ipc.CallerContext;
 import org.apache.hadoop.ipc.RPC;
 import org.apache.hadoop.ipc.RemoteException;
 import org.apache.hadoop.ipc.RetriableException;
@@ -178,6 +180,7 @@ import org.apache.hadoop.util.Daemon;
 import org.apache.hadoop.util.DataChecksum;
 import org.apache.hadoop.util.DataChecksum.Type;
 import org.apache.hadoop.util.Progressable;
+import org.apache.hadoop.util.PropertyUtil;
 import org.apache.hadoop.util.Time;
 import org.apache.htrace.core.TraceScope;
 import org.apache.htrace.core.Tracer;
@@ -336,7 +339,21 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
           nameNodeUri, ClientProtocol.class, numResponseToDrop,
           nnFallbackToSimpleAuth);
     }
-
+    //Set application to CallerContext
+    String applicationId = getApplication();
+    if (applicationId != null) {
+      String extraContent = CallerContext.getCurrent().getExtraContext();
+      StringBuilder extraContentNew = new StringBuilder();
+      String applicationParam = "applicationId" + "=" + applicationId;
+      if(Strings.isNullOrEmpty(extraContent)) {
+        extraContentNew.append(applicationParam);
+      }else{
+        extraContentNew.append("&").append(applicationParam);
+      }
+      CallerContext.setCurrent(
+          new CallerContext.Builder(CallerContext.getCurrent().getContext(),
+              extraContentNew.toString()).build());
+    }
     if (proxyInfo != null) {
       this.dtService = proxyInfo.getDelegationTokenService();
       this.namenode = proxyInfo.getProxy();
@@ -388,6 +405,20 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
     this.saslClient = new SaslDataTransferClient(
         conf, DataTransferSaslUtil.getSaslPropertiesResolver(conf),
         TrustedChannelResolver.getInstance(conf), nnFallbackToSimpleAuth);
+  }
+
+  private String getApplication() {
+    String applicationId = PropertyUtil.getApplicationId();
+    if( applicationId == null ){
+      String containerId = System.getenv("CONTAINER_ID");
+      if( containerId != null && applicationId == null ) {
+        applicationId = PropertyUtil.tranYarnContainerId2YarnAppId( containerId );
+      }
+      if( applicationId != null ) {
+        PropertyUtil.setApplicationId(applicationId);
+      }
+    }
+    return applicationId;
   }
 
   /**

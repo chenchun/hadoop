@@ -75,8 +75,8 @@ public abstract class ProtoUtil {
     return result;
   }
 
-  
-  /** 
+
+  /**
    * This method creates the connection context  using exactly the same logic
    * as the old connection context as was done for writable where
    * the effective and real users are set based on the auth method.
@@ -110,11 +110,11 @@ public abstract class ProtoUtil {
           ugiProto.setRealUser(ugi.getRealUser().getUserName());
         }
       }
-    }   
+    }
     result.setUserInfo(ugiProto);
     return result.build();
   }
-  
+
   public static UserGroupInformation getUgi(IpcConnectionContextProto context) {
     if (context.hasUserInfo()) {
       UserInformationProto userInfo = context.getUserInfo();
@@ -123,7 +123,7 @@ public abstract class ProtoUtil {
       return null;
     }
   }
-  
+
   public static UserGroupInformation getUgi(UserInformationProto userInfo) {
     UserGroupInformation ugi = null;
     String effectiveUser = userInfo.hasEffectiveUser() ? userInfo
@@ -142,7 +142,7 @@ public abstract class ProtoUtil {
     }
     return ugi;
   }
-  
+
   static RpcKindProto convert(RPC.RpcKind kind) {
     switch (kind) {
     case RPC_BUILTIN: return RpcKindProto.RPC_BUILTIN;
@@ -151,8 +151,8 @@ public abstract class ProtoUtil {
     }
     return null;
   }
-  
-  
+
+
   public static RPC.RpcKind convert( RpcKindProto kind) {
     switch (kind) {
     case RPC_BUILTIN: return RPC.RpcKind.RPC_BUILTIN;
@@ -161,7 +161,7 @@ public abstract class ProtoUtil {
     }
     return null;
   }
- 
+
   public static RpcRequestHeaderProto makeRpcRequestHeader(RPC.RpcKind rpcKind,
       RpcRequestHeaderProto.OperationProto operation, int callId,
       int retryCount, byte[] uuid) {
@@ -183,6 +183,9 @@ public abstract class ProtoUtil {
     if (callerContext != null && callerContext.isContextValid()) {
       RPCCallerContextProto.Builder contextBuilder = RPCCallerContextProto
           .newBuilder().setContext(callerContext.getContext());
+      if (callerContext.getExtraContext() != null) {
+        contextBuilder.setExtraContext(callerContext.getExtraContext());
+      }
       if (callerContext.getSignature() != null) {
         contextBuilder.setSignature(
             ByteString.copyFrom(callerContext.getSignature()));

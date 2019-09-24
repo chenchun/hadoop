@@ -100,8 +100,8 @@ http://maven.apache.org/xsd/maven-4.0.0.xsd">
           <artifactId>netty-transport</artifactId>
         </exclusion>
         <exclusion>
-          <artifactId>logback-classic</artifactId>
           <groupId>ch.qos.logback</groupId>
+          <artifactId>logback-classic</artifactId>
         </exclusion>
       </exclusions>
     </dependency>

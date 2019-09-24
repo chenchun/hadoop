@@ -72,6 +72,7 @@ message RPCTraceInfoProto {
 message RPCCallerContextProto {
   required string context = 1;
   optional bytes signature = 2;
+  optional string extraContext = 3;
 }
 
 message RpcRequestHeaderProto { // the header for the RpcRequest

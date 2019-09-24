@@ -2283,7 +2283,8 @@ public abstract class Server {
       CallerContext callerContext = null;
       if (header.hasCallerContext()) {
         callerContext =
-            new CallerContext.Builder(header.getCallerContext().getContext())
+            new CallerContext.Builder(header.getCallerContext().getContext(),
+                header.getCallerContext().getExtraContext())
                 .setSignature(header.getCallerContext().getSignature()
                     .toByteArray())
                 .build();

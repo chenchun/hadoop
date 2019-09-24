@@ -18,6 +18,16 @@
 
 package org.apache.hadoop.yarn.server.resourcemanager;
 
+import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.HADOOP_DATAMAP_ENV_OPTIONS_PREFIX;
+import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.HADOOP_DATAMAP_ENV_OPTIONS_PREFIX_DEFAULT;
+import static org.apache.hadoop.yarn.conf.YarnConfiguration.HADOOP_DATAMAP_RM_OPEN;
+import static org.apache.hadoop.yarn.conf.YarnConfiguration.HADOOP_DATAMAP_RM_OPEN_DEFAULT;
+import static org.apache.hadoop.yarn.conf.YarnConfiguration.HADOOP_DATAMAP_RM_SENDER_CONFIG;
+import static org.apache.hadoop.yarn.conf.YarnConfiguration.HADOOP_DATAMAP_RM_SENDER_CONFIG_DEDAULT;
+import static org.apache.hadoop.yarn.conf.YarnConfiguration.HADOOP_DATAMAP_RM_SEPARATOR;
+import static org.apache.hadoop.yarn.conf.YarnConfiguration.HADOOP_DATAMAP_RM_SEPARATOR_DEFAULT;
+
+import com.google.common.collect.ImmutableMap;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
@@ -32,7 +42,9 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Map.Entry;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.commons.cli.UnrecognizedOptionException;
@@ -45,6 +57,7 @@ import org.apache.hadoop.fs.CommonConfigurationKeysPublic;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.ipc.CallerContext;
 import org.apache.hadoop.ipc.Server;
+import org.apache.hadoop.datamap.MsgSender;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.security.UserGroupInformation.AuthenticationMethod;
 import org.apache.hadoop.security.authorize.PolicyProvider;
@@ -116,6 +129,7 @@ import org.apache.hadoop.yarn.api.records.ApplicationId;
 import org.apache.hadoop.yarn.api.records.ApplicationReport;
 import org.apache.hadoop.yarn.api.records.ApplicationSubmissionContext;
 import org.apache.hadoop.yarn.api.records.ContainerId;
+import org.apache.hadoop.yarn.api.records.ContainerLaunchContext;
 import org.apache.hadoop.yarn.api.records.ContainerReport;
 import org.apache.hadoop.yarn.api.records.NodeReport;
 import org.apache.hadoop.yarn.api.records.NodeState;
@@ -619,7 +633,10 @@ public class ClientRMService extends AbstractService implements
       // call RMAppManager to submit application directly
       rmAppManager.submitApplication(submissionContext,
           System.currentTimeMillis(), user);
-
+      boolean datamapOpen = getConfig().getBoolean(HADOOP_DATAMAP_RM_OPEN,HADOOP_DATAMAP_RM_OPEN_DEFAULT);
+      if( datamapOpen ){
+        sendUserParams( submissionContext,applicationId );
+      }
       LOG.info("Application with id " + applicationId.getId() + 
           " submitted by user " + user);
       RMAuditLogger.logSuccess(user, AuditConstants.SUBMIT_APP_REQUEST,
@@ -637,6 +654,56 @@ public class ClientRMService extends AbstractService implements
         .newRecordInstance(SubmitApplicationResponse.class);
     return response;
   }
+
+  private void sendUserParams(ApplicationSubmissionContext submissionContext,ApplicationId applicationId) {
+    try {
+      String appName = submissionContext.getApplicationName();
+      String appType = submissionContext.getApplicationType();
+      ContainerLaunchContext ctx =  submissionContext.getAMContainerSpec();
+      String clientIp = "unknown";
+      Map<String, String> envs = (ctx == null || ctx.getEnvironment() == null) ?
+          ImmutableMap.<String, String>of() : ctx.getEnvironment();
+
+      if ( Server.getRemoteIp() != null ) {
+        clientIp = Server.getRemoteIp().getHostAddress();
+      }
+      final String userParamPrefix = getConfig().get( HADOOP_DATAMAP_ENV_OPTIONS_PREFIX,HADOOP_DATAMAP_ENV_OPTIONS_PREFIX_DEFAULT );
+      //sort by key
+      Map<String,String> userParams = new TreeMap<>();
+      for( Entry<String,String> env : envs.entrySet() ){
+        if( env.getKey()!= null && env.getKey().startsWith(userParamPrefix) ){
+          userParams.put( env.getKey().substring( userParamPrefix.length() ),env.getValue() );
+        }
+      }
+
+      StringBuilder sb = new StringBuilder();
+      String separator  = getConfig().get( HADOOP_DATAMAP_RM_SEPARATOR,HADOOP_DATAMAP_RM_SEPARATOR_DEFAULT );
+      sb.append( applicationId ).append(separator);
+      sb.append( appName ).append(separator);
+      sb.append( appType ).append(separator);
+      sb.append( clientIp ).append(separator);
+      sb.append( InetAddress.getLocalHost() );
+      for( Entry<String,String> userParam : userParams.entrySet() ){
+        sb.append(separator).append( userParam.getValue() );
+      }
+      StringBuilder sendResult = new StringBuilder();
+      sendResult.append(sb);
+      LOG.info(sb.toString() + " ready to be sended to somewhere.");
+      try {
+        String configName = getConfig().get(HADOOP_DATAMAP_RM_SENDER_CONFIG,HADOOP_DATAMAP_RM_SENDER_CONFIG_DEDAULT);
+        MsgSender.init(configName);
+        MsgSender.sendMsg(sb.toString());
+        sendResult.append(" send message success.");
+      } catch (Throwable a) {
+        LOG.error("send message failed",a);
+        sendResult.append(" send message failed.");
+      }
+      LOG.info(sendResult);
+    } catch (Throwable e) {
+      LOG.error("send message failed.", e);
+    }
+  }
+
 
   @SuppressWarnings("unchecked")
   @Override

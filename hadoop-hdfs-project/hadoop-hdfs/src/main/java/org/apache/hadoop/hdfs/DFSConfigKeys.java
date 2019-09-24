@@ -32,6 +32,9 @@ import org.apache.hadoop.http.HttpConfig;
  */
 @InterfaceAudience.Private
 public class DFSConfigKeys extends CommonConfigurationKeys {
+  public static final String HADOOP_DATAMAP_RM_SENDER_CONFIG = "dfs.datamap.sender.config";
+
+  public static final String HADOOP_DATAMAP_RM_SENDER_CONFIG_DEDAULT = "namenode-kafka.properties";
   public static final String  DFS_BLOCK_SIZE_KEY =
       HdfsClientConfigKeys.DFS_BLOCK_SIZE_KEY;
   public static final long    DFS_BLOCK_SIZE_DEFAULT =

@@ -90,6 +90,18 @@ public class YarnConfiguration extends Configuration {
 
   public static final String YARN_PREFIX = "yarn.";
 
+  /** datamap **/
+  public static final String HADOOP_DATAMAP_RM_OPEN = YARN_PREFIX+"rm.datamap.open";
+
+  public static final boolean HADOOP_DATAMAP_RM_OPEN_DEFAULT= false;
+
+  public static final String HADOOP_DATAMAP_RM_SEPARATOR = YARN_PREFIX+"rm.datamap.separator";
+
+  public static final String HADOOP_DATAMAP_RM_SEPARATOR_DEFAULT = ",";
+
+  public static final String HADOOP_DATAMAP_RM_SENDER_CONFIG = YARN_PREFIX+"rm.datamap.sender.config";
+
+  public static final String HADOOP_DATAMAP_RM_SENDER_CONFIG_DEDAULT = "rm-kafka.properties";
   /** Delay before deleting resource to ease debugging of NM issues */
   public static final String DEBUG_NM_DELETE_DELAY_SEC =
     YarnConfiguration.NM_PREFIX + "delete.debug-delay-sec";

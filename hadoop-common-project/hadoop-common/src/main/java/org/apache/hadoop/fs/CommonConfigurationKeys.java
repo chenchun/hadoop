@@ -34,7 +34,8 @@ import org.apache.hadoop.http.lib.StaticUserWebFilter;
 @InterfaceAudience.Private
 @InterfaceStability.Unstable
 public class CommonConfigurationKeys extends CommonConfigurationKeysPublic {
-
+  /** impl of sender **/
+  public static final String HADOOP_DATAMAP_SENDER = "fs.datamap.sender";
   /** Default location for user home directories */
   public static final String  FS_HOME_DIR_KEY = "fs.homeDir";
   /** Default value for FS_HOME_DIR_KEY */

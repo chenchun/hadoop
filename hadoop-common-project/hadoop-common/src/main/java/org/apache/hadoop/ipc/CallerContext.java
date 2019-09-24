@@ -17,6 +17,8 @@
  */
 package org.apache.hadoop.ipc;
 
+import java.util.HashMap;
+import java.util.Map;
 import org.apache.commons.lang.builder.EqualsBuilder;
 import org.apache.commons.lang.builder.HashCodeBuilder;
 import org.apache.hadoop.classification.InterfaceAudience;
@@ -45,6 +47,9 @@ public class CallerContext {
    */
   private final String context;
 
+  private final String extraContext;
+
+  private final Map<String,String> extraMap;
   /** The caller's signature for validation.
    *
    * The signature is optional. The null or empty signature will be abandoned.
@@ -57,12 +62,34 @@ public class CallerContext {
   public CallerContext(Builder builder) {
     this.context = builder.context;
     this.signature = builder.signature;
+    this.extraContext = builder.extraContext;
+    extraMap = new HashMap<>();
+    if (extraContext != null) {
+      String[] extArray = extraContext.split("&");
+      if (extArray.length > 0) {
+        for (String ext : extArray) {
+          if (ext.contains("=")) {
+            String kv[] = ext.split("=");
+            if (kv.length == 2) {
+              extraMap.put(kv[0], kv[1]);
+            }
+          }
+        }
+      }
+    }
   }
 
   public String getContext() {
     return context;
   }
 
+  public String getExtraContext() {
+    return extraContext;
+  }
+
+  public String get(String key){
+    return extraMap.get(key);
+  }
   public byte[] getSignature() {
     return signature == null ?
         null : Arrays.copyOf(signature, signature.length);
@@ -111,10 +138,17 @@ public class CallerContext {
   /** The caller context builder. */
   public static final class Builder {
     private final String context;
+    private final String extraContext;
     private byte[] signature;
 
     public Builder(String context) {
       this.context = context;
+      extraContext = null;
+    }
+
+    public Builder(String context,String extraContext) {
+      this.context = context;
+      this.extraContext = extraContext;
     }
 
     public Builder setSignature(byte[] signature) {

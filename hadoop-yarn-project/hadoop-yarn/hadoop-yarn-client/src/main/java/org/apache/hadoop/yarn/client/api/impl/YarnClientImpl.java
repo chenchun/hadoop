@@ -18,6 +18,8 @@
 
 package org.apache.hadoop.yarn.client.api.impl;
 
+import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.HADOOP_DATAMAP_ENV_OPTIONS_PREFIX;
+import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.HADOOP_DATAMAP_ENV_OPTIONS_PREFIX_DEFAULT;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -26,10 +28,13 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Map.Entry;
+import java.util.Properties;
 import java.util.Set;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.apache.directory.api.util.Strings;
 import org.apache.hadoop.classification.InterfaceAudience.Private;
 import org.apache.hadoop.classification.InterfaceStability.Unstable;
 import org.apache.hadoop.conf.Configuration;
@@ -41,6 +46,7 @@ import org.apache.hadoop.security.Credentials;
 import org.apache.hadoop.security.SecurityUtil;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.security.token.TokenIdentifier;
+import org.apache.hadoop.util.PropertyUtil;
 import org.apache.hadoop.yarn.api.ApplicationClientProtocol;
 import org.apache.hadoop.yarn.api.protocolrecords.FailApplicationAttemptRequest;
 import org.apache.hadoop.yarn.api.protocolrecords.GetApplicationAttemptReportRequest;
@@ -244,6 +250,10 @@ public class YarnClientImpl extends YarnClient {
       throw new ApplicationIdNotProvidedException(
           "ApplicationId is not provided in ApplicationSubmissionContext");
     }
+    PropertyUtil.setApplicationId( applicationId.toString() );
+    // add the jobInfo which set by user to environment
+    addEnvronmentToAppContext( appContext );
+
     SubmitApplicationRequest request =
         Records.newRecord(SubmitApplicationRequest.class);
     request.setApplicationSubmissionContext(appContext);
@@ -311,6 +321,35 @@ public class YarnClientImpl extends YarnClient {
     }
 
     return applicationId;
+  }
+
+
+  private void addEnvronmentToAppContext(ApplicationSubmissionContext appContext) {
+    Configuration configuration = getConfig();
+    if ( configuration == null ){
+      configuration = new Configuration();
+    }
+    final String datamapParamPrefix = configuration.get( HADOOP_DATAMAP_ENV_OPTIONS_PREFIX,HADOOP_DATAMAP_ENV_OPTIONS_PREFIX_DEFAULT );
+    //get options from env
+    Map<String,String> env = appContext.getAMContainerSpec().getEnvironment();
+    Map<String,String> sysEnv = System.getenv();
+    for ( Entry<String,String> datamap : sysEnv.entrySet() ){
+      String key = datamap.getKey();
+      LOG.debug("env "+key+"->"+datamap.getValue());
+      if( Strings.isNotEmpty( key ) && key.startsWith( datamapParamPrefix ) ){
+        env.put( key,datamap.getValue() );
+      }
+    }
+
+    // get options from properties
+    Properties properties = System.getProperties();
+    for( Entry<Object,Object> entry : properties.entrySet() ){
+      Object key = entry.getKey();
+      LOG.debug("system.property "+key+"->"+entry.getValue());
+      if( key != null  && key instanceof String && ((String)key).startsWith( datamapParamPrefix ) ){
+        env.put( key.toString(),entry.getValue().toString() );
+      }
+    }
   }
 
   private void addTimelineDelegationToken(

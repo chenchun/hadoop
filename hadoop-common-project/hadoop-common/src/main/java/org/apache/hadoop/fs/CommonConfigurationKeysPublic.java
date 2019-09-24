@@ -797,5 +797,9 @@ public class CommonConfigurationKeysPublic {
           "credential$",
           "oauth.*token$",
           HADOOP_SECURITY_SENSITIVE_CONFIG_KEYS));
+
+  public static final String HADOOP_DATAMAP_ENV_OPTIONS_PREFIX = "fs.datamap.env.prefix";
+
+  public static final String HADOOP_DATAMAP_ENV_OPTIONS_PREFIX_DEFAULT = "datamap_";
 }
 

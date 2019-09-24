@@ -40,7 +40,6 @@ import java.util.regex.Pattern;
 
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.classification.InterfaceStability;
-import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FileUtil;
 import org.apache.hadoop.io.IOUtils;
 import org.slf4j.Logger;
@@ -155,6 +154,8 @@ public class RunJar {
 
   public void run(String[] args) throws Throwable {
     String usage = "RunJar jarFile [mainClass] args...";
+    SystemPropertyParser propertyParser = new SystemPropertyParser();
+    args = propertyParser.parse(args);
 
     if (args.length < 1) {
       System.err.println(usage);
