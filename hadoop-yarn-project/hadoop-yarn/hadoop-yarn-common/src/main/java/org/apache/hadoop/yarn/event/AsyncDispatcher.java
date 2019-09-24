@@ -305,4 +305,8 @@ public class AsyncDispatcher extends AbstractService implements Dispatcher {
   protected boolean isDrained() {
     return this.drained;
   }
+
+  public int getEventQueueSize() {
+    return eventQueue.size();
+  }
 }

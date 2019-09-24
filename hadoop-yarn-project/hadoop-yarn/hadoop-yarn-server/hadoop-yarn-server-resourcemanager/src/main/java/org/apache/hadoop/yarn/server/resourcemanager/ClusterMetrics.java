@@ -21,6 +21,8 @@ package org.apache.hadoop.yarn.server.resourcemanager;
 import static org.apache.hadoop.metrics2.lib.Interns.info;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Timer;
+import java.util.TimerTask;
 
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.metrics2.MetricsInfo;
@@ -48,13 +50,32 @@ public class ClusterMetrics {
   @Metric("# of Shutdown NMs") MutableGaugeInt numShutdownNMs;
   @Metric("AM container launch delay") MutableRate aMLaunchDelay;
   @Metric("AM register delay") MutableRate aMRegisterDelay;
+  @Metric("# of Containers assigned in last second") MutableGaugeInt numContainerAssignedPerSecond;
+  @Metric("# rm queue size") MutableGaugeInt rmQueueSize;
+  @Metric("# scheduler queue size") MutableGaugeInt schedulerQueueSize;
 
   private static final MetricsInfo RECORD_INFO = info("ClusterMetrics",
   "Metrics for the Yarn Cluster");
   
   private static volatile ClusterMetrics INSTANCE = null;
   private static MetricsRegistry registry;
+
+  private volatile long numContainersAssigned = 0;
+  private long numContainersAssignedLast = 0;
   
+  public ClusterMetrics() {
+    Timer timer = new Timer(true);
+    TimerTask task = new TimerTask() {
+      public void run() {
+        long n = numContainersAssigned - numContainersAssignedLast;
+        numContainersAssignedLast = numContainersAssigned;
+        numContainerAssignedPerSecond.set((int)n);
+      }
+    };
+    //runs every 1000ms
+    timer.scheduleAtFixedRate(task, 1000, 1000);
+  }
+
   public static ClusterMetrics getMetrics() {
     if(!isInitialized.get()){
       synchronized (ClusterMetrics.class) {
@@ -190,4 +211,27 @@ public class ClusterMetrics {
     aMRegisterDelay.add(delay);
   }
 
+  public int getnumContainerAssignedPerSecond() {
+    return numContainerAssignedPerSecond.value();
+  }
+
+  public void incrNumContainerAssigned() {
+    numContainersAssigned++;
+  }
+
+  public void setRmQueueSize(int size) {
+    rmQueueSize.set(size);
+  }
+
+  public int getRmQueueSize() {
+    return rmQueueSize.value();
+  }
+
+  public void setSchedulerQueueSize(int size) {
+    schedulerQueueSize.set(size);
+  }
+
+  public int getSchedulerQueueSize() {
+    return schedulerQueueSize.value();
+  }
 }

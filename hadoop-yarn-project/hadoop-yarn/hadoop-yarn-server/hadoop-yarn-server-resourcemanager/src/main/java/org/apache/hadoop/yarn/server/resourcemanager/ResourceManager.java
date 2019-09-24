@@ -118,6 +118,8 @@ import java.security.PrivilegedExceptionAction;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Timer;
+import java.util.TimerTask;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 
@@ -513,6 +515,7 @@ public class ResourceManager extends CompositeService implements Recoverable {
     private ContainerAllocationExpirer containerAllocationExpirer;
     private ResourceManager rm;
     private RMActiveServiceContext activeServiceContext;
+    private Timer eventQueueMetricTimer;
 
     RMActiveServices(ResourceManager rm) {
       super("RMActiveServices");
@@ -668,6 +671,18 @@ public class ResourceManager extends CompositeService implements Recoverable {
 
       new RMNMInfo(rmContext, scheduler);
 
+      eventQueueMetricTimer = new Timer(true);
+      TimerTask task = new TimerTask() {
+        public void run() {
+          int rmQueueSize = ((AsyncDispatcher)getRMContext().getDispatcher()).getEventQueueSize();
+          ClusterMetrics.getMetrics().setRmQueueSize(rmQueueSize);
+          int schedulerQueueSize = ((SchedulerEventDispatcher)schedulerDispatcher).getEventQueueSize();
+          ClusterMetrics.getMetrics().setSchedulerQueueSize(schedulerQueueSize);
+        }
+      };
+      //runs every 1000ms
+      eventQueueMetricTimer.scheduleAtFixedRate(task, 1000, 1000);
+
       super.serviceInit(conf);
     }
 
@@ -721,7 +736,9 @@ public class ResourceManager extends CompositeService implements Recoverable {
           LOG.error("Error closing store.", e);
         }
       }
-
+      if (eventQueueMetricTimer != null) {
+        eventQueueMetricTimer.cancel();
+      }
     }
 
     protected void createPolicyMonitors() {
@@ -849,6 +866,10 @@ public class ResourceManager extends CompositeService implements Recoverable {
       } catch (InterruptedException e) {
         LOG.info("Interrupted. Trying to exit gracefully.");
       }
+    }
+
+    public int getEventQueueSize() {
+      return eventQueue.size();
     }
   }
 

@@ -49,6 +49,7 @@ import org.apache.hadoop.yarn.server.resourcemanager.nodelabels.RMNodeLabelsMana
 import org.apache.hadoop.yarn.server.resourcemanager.rmcontainer.RMContainer;
 import org.apache.hadoop.yarn.server.resourcemanager.rmcontainer.RMContainerState;
 import org.apache.hadoop.yarn.util.resource.Resources;
+import org.apache.hadoop.yarn.server.resourcemanager.ClusterMetrics;
 
 /**
  * This class keeps track of all the consumption of an application. This also
@@ -651,6 +652,7 @@ public class AppSchedulingInfo {
     metrics.allocateResources(node.getPartition(),
         user, 1, request.getCapability(), true);
     metrics.incrNodeTypeAggregations(user, type);
+    ClusterMetrics.getMetrics().incrNumContainerAssigned();
     return resourceRequests;
   }
 

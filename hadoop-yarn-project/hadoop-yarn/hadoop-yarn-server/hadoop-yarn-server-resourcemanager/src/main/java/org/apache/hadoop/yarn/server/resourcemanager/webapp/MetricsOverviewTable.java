@@ -119,6 +119,29 @@ public class MetricsOverviewTable extends HtmlBlock {
       _().
     _()._();
 
+
+    div.table("#performace").
+    thead().$class("ui-widget-header").
+      tr().
+      th().$class("ui-state-default")._("ContainersAssignedPerSec")._().
+      th().$class("ui-state-default")._("pending container")._().
+      th().$class("ui-state-default")._("allocated container")._().
+      th().$class("ui-state-default")._("reserved container")._().
+      th().$class("ui-state-default")._("RMEventQueueSize")._().
+      th().$class("ui-state-default")._("SchedulerEventQueueSize")._().
+      _().
+      _().
+      tbody().$class("ui-widget-content").
+      tr().
+      td(String.valueOf(clusterMetrics.getContainerAssignedPerSecond())).
+      td(String.valueOf(clusterMetrics.getPendingContainers())).
+      td(String.valueOf(clusterMetrics.getContainersAllocated())).
+      td(String.valueOf(clusterMetrics.getReservedContainers())).
+      td(String.valueOf(clusterMetrics.getRmEventQueueSize())).
+      td(String.valueOf(clusterMetrics.getSchedulerQueueSize())).
+      _().
+      _()._().br();
+
     String user = request().getRemoteUser();
     if (user != null) {
       UserMetricsInfo userMetrics = new UserMetricsInfo(this.rm, user);

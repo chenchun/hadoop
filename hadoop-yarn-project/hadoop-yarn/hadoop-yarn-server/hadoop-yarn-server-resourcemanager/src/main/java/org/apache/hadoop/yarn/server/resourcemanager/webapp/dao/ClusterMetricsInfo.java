@@ -61,6 +61,12 @@ public class ClusterMetricsInfo {
   protected int activeNodes;
   protected int shutdownNodes;
 
+  protected int containerAssignedPerSecond;
+  protected int avgSchedulerDelayMs;
+  protected int maxSchedulerDelayMs;
+  protected int rmQueueSize;
+  protected int schedulerQueueSize;
+
   public ClusterMetricsInfo() {
   } // JAXB needs this
 
@@ -105,6 +111,12 @@ public class ClusterMetricsInfo {
     this.shutdownNodes = clusterMetrics.getNumShutdownNMs();
     this.totalNodes = activeNodes + lostNodes + decommissionedNodes
         + rebootedNodes + unhealthyNodes + shutdownNodes;
+
+    this.containerAssignedPerSecond = clusterMetrics.getnumContainerAssignedPerSecond();
+    this.rmQueueSize = clusterMetrics.getRmQueueSize();
+    this.schedulerQueueSize = clusterMetrics.getSchedulerQueueSize();
+    this.avgSchedulerDelayMs = metrics.getAvgScheduleDelay();
+    this.maxSchedulerDelayMs = metrics.getMaxScheduleDelay();
   }
 
   public int getAppsSubmitted() {
@@ -207,4 +219,14 @@ public class ClusterMetricsInfo {
     return this.shutdownNodes;
   }
 
+  public int getContainerAssignedPerSecond() {
+    return this.containerAssignedPerSecond;
+  }
+
+  public int getRmEventQueueSize() {
+    return rmQueueSize;
+  }
+  public int getSchedulerQueueSize() {
+    return schedulerQueueSize;
+  }
 }
