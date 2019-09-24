@@ -65,6 +65,8 @@ public class MetricsOverviewTable extends HtmlBlock {
         th().$class("ui-state-default")._("Apps Pending")._().
         th().$class("ui-state-default")._("Apps Running")._().
         th().$class("ui-state-default")._("Apps Completed")._().
+        th().$class("ui-state-default")._("Apps Failed")._().
+        th().$class("ui-state-default")._("Apps Killed")._().
         th().$class("ui-state-default")._("Containers Running")._().
         th().$class("ui-state-default")._("Memory Used")._().
         th().$class("ui-state-default")._("Memory Total")._().
@@ -79,12 +81,9 @@ public class MetricsOverviewTable extends HtmlBlock {
         td(String.valueOf(clusterMetrics.getAppsSubmitted())).
         td(String.valueOf(clusterMetrics.getAppsPending())).
         td(String.valueOf(clusterMetrics.getAppsRunning())).
-        td(
-            String.valueOf(
-                clusterMetrics.getAppsCompleted() + 
-                clusterMetrics.getAppsFailed() + clusterMetrics.getAppsKilled()
-                )
-            ).
+        td(String.valueOf(clusterMetrics.getAppsCompleted())).
+        td(String.valueOf(clusterMetrics.getAppsFailed())).
+        td(String.valueOf(clusterMetrics.getAppsKilled())).
         td(String.valueOf(clusterMetrics.getContainersAllocated())).
         td(StringUtils.byteDesc(clusterMetrics.getAllocatedMB() * BYTES_IN_MB)).
         td(StringUtils.byteDesc(clusterMetrics.getTotalMB() * BYTES_IN_MB)).
