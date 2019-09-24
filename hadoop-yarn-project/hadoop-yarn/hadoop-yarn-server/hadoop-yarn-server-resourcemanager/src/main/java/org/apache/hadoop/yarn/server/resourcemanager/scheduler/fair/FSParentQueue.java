@@ -360,4 +360,9 @@ public class FSParentQueue extends FSQueue {
     // TODO Auto-generated method stub
     
   }
+
+  @Override
+  public List<Schedulable> simulateSchedule() {
+    return simulateSchedule(childQueues);
+  }
 }

@@ -18,10 +18,7 @@
 
 package org.apache.hadoop.yarn.server.resourcemanager.scheduler.fair;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -394,5 +391,21 @@ public abstract class FSQueue implements Queue, Schedulable {
       return parentQueue.fitsInMaxShare(additionalResource);
     }
     return true;
+  }
+
+  public abstract List<Schedulable> simulateSchedule();
+
+  protected List<Schedulable> simulateSchedule(Collection<? extends Schedulable> schedulables) {
+    Comparator<Schedulable> comparator = policy.getComparator();
+    TreeSet<Schedulable> appSets = new TreeSet<>(comparator);
+    appSets.addAll(schedulables);
+
+    List<Schedulable> schedulableList = new ArrayList<Schedulable>(appSets.size());
+    Schedulable child = null;
+    while (appSets.size() > 0) {
+      child = appSets.pollFirst();
+      schedulableList.add(child);
+    }
+    return schedulableList;
   }
 }

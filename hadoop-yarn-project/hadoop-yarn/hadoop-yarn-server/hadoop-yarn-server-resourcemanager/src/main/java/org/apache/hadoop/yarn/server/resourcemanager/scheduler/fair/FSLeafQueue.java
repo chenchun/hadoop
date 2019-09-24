@@ -557,4 +557,16 @@ public class FSLeafQueue extends FSQueue {
     return Resources.lessThan(policy.getResourceCalculator(),
             scheduler.getClusterResource(), resourceUsage, desiredShare);
   }
+
+  @Override
+  public List<Schedulable> simulateSchedule() {
+    List<FSAppAttempt> apps = null;
+    readLock.lock();
+    try {
+      apps = new ArrayList<>(runnableApps);
+    } finally {
+      readLock.unlock();
+    }
+    return simulateSchedule(apps);
+  }
 }

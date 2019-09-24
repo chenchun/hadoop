@@ -126,6 +126,7 @@ import org.apache.hadoop.yarn.server.resourcemanager.RMAuditLogger.AuditConstant
 import org.apache.hadoop.yarn.server.resourcemanager.RMServerUtils;
 import org.apache.hadoop.yarn.server.resourcemanager.ResourceManager;
 import org.apache.hadoop.yarn.server.resourcemanager.nodelabels.NodeLabelsUtils;
+import org.apache.hadoop.yarn.server.resourcemanager.resource.ResourceType;
 import org.apache.hadoop.yarn.server.resourcemanager.resource.ResourceWeights;
 import org.apache.hadoop.yarn.server.resourcemanager.rmapp.RMApp;
 import org.apache.hadoop.yarn.server.resourcemanager.rmapp.attempt.RMAppAttempt;
@@ -135,6 +136,7 @@ import org.apache.hadoop.yarn.server.resourcemanager.scheduler.capacity.CSQueue;
 import org.apache.hadoop.yarn.server.resourcemanager.scheduler.capacity.CapacityScheduler;
 import org.apache.hadoop.yarn.server.resourcemanager.scheduler.fair.FSQueue;
 import org.apache.hadoop.yarn.server.resourcemanager.scheduler.fair.FairScheduler;
+import org.apache.hadoop.yarn.server.resourcemanager.scheduler.fair.Schedulable;
 import org.apache.hadoop.yarn.server.resourcemanager.scheduler.fifo.FifoScheduler;
 import org.apache.hadoop.yarn.server.resourcemanager.webapp.dao.*;
 import org.apache.hadoop.yarn.server.security.ApplicationACLsManager;
@@ -2229,4 +2231,39 @@ public class RMWebServices {
     return "";
   }
 
+  private String resourceBriefString(Resource r) {
+    return String.format("(%d,%d)", r.getMemory(), r.getVirtualCores());
+  }
+
+  @GET
+  @Path("/diag/schedule/{queue}")
+  @Produces({MediaType.TEXT_PLAIN})
+  public String simulateSchedule(@Context HttpServletRequest hsr,
+                                 @PathParam("queue") String queueName) {
+    init();
+    if (!(rm.getResourceScheduler() instanceof FairScheduler)) {
+      return "only supportted for SFairScheduler";
+    }
+    FairScheduler sfair = (FairScheduler) rm.getResourceScheduler();
+    FSQueue queue = sfair.getQueueManager().getQueue(queueName);
+    if (queue == null) {
+      return "queue not found: " + queueName;
+    }
+
+    StringBuilder sb = new StringBuilder("");
+    List<Schedulable> schedulableList = queue.simulateSchedule();
+    int i = 0;
+    for (Schedulable schedulable : schedulableList) {
+      i++;
+      sb.append(String.format("%04d %s min%s max%s dem%s use%s dweight=%d weight=%d\n",
+              i, schedulable.getName(),
+              resourceBriefString(schedulable.getMinShare()),
+              resourceBriefString(schedulable.getMaxShare()),
+              resourceBriefString(schedulable.getDemand()),
+              resourceBriefString(schedulable.getResourceUsage()),
+              (int) schedulable.getDemandWeights().getWeight(ResourceType.MEMORY),
+              (int) schedulable.getWeights().getWeight(ResourceType.MEMORY)));
+    }
+    return sb.toString();
+  }
 }
