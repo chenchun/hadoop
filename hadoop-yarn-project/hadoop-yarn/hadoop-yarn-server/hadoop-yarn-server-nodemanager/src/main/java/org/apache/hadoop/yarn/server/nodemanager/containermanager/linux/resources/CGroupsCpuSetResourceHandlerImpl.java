@@ -116,7 +116,7 @@ public class CGroupsCpuSetResourceHandlerImpl implements CpuResourceHandler {
   @InterfaceAudience.Private
   private boolean cpuSetExisted(String existedCpus) throws IOException {
     String controllerPath = this.cGroupsHandler.getPathForCGroup(CPUSET, "");
-    File cpusFile = new File(controllerPath, CPUSET + "." + this.cGroupsHandler.CGROUP_CPUSET_CPUS);
+    File cpusFile = new File(controllerPath, CPUSET.getName() + "." + this.cGroupsHandler.CGROUP_CPUSET_CPUS);
     if (cpusFile.exists()) {
       String contents = FileUtils.readFileToString(cpusFile, "UTF-8").trim();
       if (contents.equals(existedCpus)) {

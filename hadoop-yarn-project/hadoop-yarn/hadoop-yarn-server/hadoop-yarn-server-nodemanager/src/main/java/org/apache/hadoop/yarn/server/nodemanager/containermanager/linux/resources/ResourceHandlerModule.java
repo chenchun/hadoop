@@ -108,11 +108,7 @@ public class ResourceHandlerModule {
     boolean cgroupsCpuSetEnabled =
             conf.getBoolean(YarnConfiguration.NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET,
                     YarnConfiguration.DEFAULT_NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET);
-    boolean cgroupsLCEResourcesHandlerEnabled =
-            conf.getClass(YarnConfiguration.NM_LINUX_CONTAINER_RESOURCES_HANDLER,
-                    DefaultLCEResourcesHandler.class)
-                    .equals(CgroupsLCEResourcesHandler.class);
-    if (cgroupsCpuSetEnabled || cgroupsLCEResourcesHandlerEnabled) {
+    if (cgroupsCpuSetEnabled) {
       if (cGroupsCpuSetResourceHandler == null) {
         synchronized (CpuSetResourceHandler.class) {
           if (cGroupsCpuSetResourceHandler == null) {
