@@ -2366,6 +2366,18 @@ int mount_cgroup(const char *pair, const char *hierarchy) {
       result = INVALID_COMMAND_PROVIDED;
       goto cleanup;
     }
+    mode_t permissions = S_IRWXU | S_IRWXG | S_IXOTH;
+    if (mkdirs(mount_path, permissions) == 0 || EEXIST == errno) {
+      if (chmod(mount_path, permissions) != 0) {
+        fprintf(LOGFILE, "Can't chmod %s to add the sticky bit - %s\n",
+                mount_path, strerror(errno));
+      }
+    }else {
+      fprintf(LOGFILE, "Can't create cgroup directory for controller %s at %s - %s\n",
+          controller, mount_path, strerror(errno));
+      goto cleanup;
+    }
+
     if (mount("none", mount_path, "cgroup", 0, controller) == 0) {
       char *buf = stpncpy(hier_path, mount_path, strlen(mount_path));
       *buf++ = '/';
