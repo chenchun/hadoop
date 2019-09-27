@@ -130,7 +130,7 @@ public abstract class ProtoUtil {
         .getEffectiveUser() : null;
     String realUser = userInfo.hasRealUser() ? userInfo.getRealUser() : null;
     // compatible support
-    // TODO need to removed while version is unified
+    // TODO need to remove while version is unified
     if (effectiveUser != null) {
       int ugiIdx = effectiveUser.indexOf(":");
       if (ugiIdx > 0) {

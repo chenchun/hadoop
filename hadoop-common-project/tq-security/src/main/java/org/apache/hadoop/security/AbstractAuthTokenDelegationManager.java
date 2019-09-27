@@ -35,7 +35,7 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
   public abstract Converter<TOKEN_ID, TOKEN_INFO> getConverter();
 
   public long pushToken(TokenIdent tokenIdent, TokenInformation tokenInfo) {
-    if (!AuthConfigureHolder.isTokenEnable()) {
+    if (!AuthConfigureHolder.isUnionTokenEnable()) {
       if (LOG.isDebugEnabled()) {
         LOG.debug("AuthConfigureHolder is disable, won't push");
       }
@@ -53,7 +53,7 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
   }
 
   public void updateToken(long globalId, TokenInformation tokenInfo) {
-    if (!AuthConfigureHolder.isTokenEnable()) {
+    if (!AuthConfigureHolder.isUnionTokenEnable()) {
       if (LOG.isDebugEnabled()) {
         LOG.debug("AuthConfigureHolder is disable, won't update");
       }
@@ -72,7 +72,7 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
 
 
   public Token pullToken(long globalId) {
-    if (!AuthConfigureHolder.isTokenEnable()) {
+    if (!AuthConfigureHolder.isUnionTokenEnable()) {
       if (LOG.isDebugEnabled()) {
         LOG.debug("AuthConfigureHolder is disable, won't pull");
       }
@@ -89,7 +89,7 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
   }
 
   public void cancelToken(long globalId) {
-    if (!AuthConfigureHolder.isTokenEnable()) {
+    if (!AuthConfigureHolder.isUnionTokenEnable()) {
       if (LOG.isDebugEnabled()) {
         LOG.debug("AuthConfigureHolder is disable, won't cancel");
       }
@@ -107,7 +107,7 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
 
   public TokenInformation fetchTokenInfo(long globalId) {
 
-    if (!AuthConfigureHolder.isTokenEnable()) {
+    if (!AuthConfigureHolder.isUnionTokenEnable()) {
       if (LOG.isDebugEnabled()) {
         LOG.debug("AuthConfigureHolder is disable, won't fetch");
       }

@@ -16,16 +16,18 @@ public class AuthConfigureHolder {
 
   private static final Logger LOG = LoggerFactory.getLogger(AuthConfigureHolder.class);
   private static String AUTH_CONF_FILE_NAME = "auth-config.properties";
-  private static String AUTH_ENABLE_KEY = "auth.enable";
-  private static String TOKEN_ENABLE_KEY = "token.enable";
+  private static String TAUTH_ENABLE_KEY = "tauth.enable";
+  private static String UNION_TOKEN_ENABLE_KEY = "union.token.enable";
+  private static String TQ_TOKEN_ENABLE_KEY = "tq.token.enable";
   private static String AUTH_WEB_CONFIG_ENABLE_KEY = "auth.web.config.enable";
   private static String AUTH_PROTOCOL_CONFIG_KEY = "auth.protocol.list";
   private static String PLAIN_PROTOCOL_CONFIG_KEY = "plain.protocol.list";
   private static String ALLOW_USER_LIST_KEY = "auth.allow.user.list";
 
   private static boolean AUTH_WEB_CONFIG_ENABLE = false;
-  private static boolean AUTH_ENABLE = true;
-  private static boolean TOKEN_ENABLE = true;
+  private static boolean TAUTH_ENABLE = true;
+  private static boolean UNION_TOKEN_ENABLE = true;
+  private static boolean TQ_TOKEN_ENABLE = true;
   private static Set<String> ALLOW_USER_LIST = new HashSet<>();
   private static final ProtocolPolicyManagement PROTOCOL_POLICY_MANAGEMENT = new
       ProtocolPolicyManagement();
@@ -44,8 +46,9 @@ public class AuthConfigureHolder {
       Properties authProps = new Properties();
       authProps.load(input);
       AUTH_WEB_CONFIG_ENABLE = Boolean.parseBoolean(authProps.getProperty(AUTH_WEB_CONFIG_ENABLE_KEY, "false"));
-      AUTH_ENABLE = Boolean.parseBoolean(authProps.getProperty(AUTH_ENABLE_KEY, "true"));
-      TOKEN_ENABLE = Boolean.parseBoolean(authProps.getProperty(TOKEN_ENABLE_KEY, "true"));
+      TAUTH_ENABLE = Boolean.parseBoolean(authProps.getProperty(TAUTH_ENABLE_KEY, "true"));
+      UNION_TOKEN_ENABLE = Boolean.parseBoolean(authProps.getProperty(TQ_TOKEN_ENABLE_KEY, "true"));
+      TQ_TOKEN_ENABLE = Boolean.parseBoolean(authProps.getProperty(UNION_TOKEN_ENABLE_KEY, "true"));
       PROTOCOL_POLICY_MANAGEMENT
           .setAuthProtocols(authProps.getProperty(AUTH_PROTOCOL_CONFIG_KEY, ""));
       PROTOCOL_POLICY_MANAGEMENT
@@ -62,12 +65,16 @@ public class AuthConfigureHolder {
     return true;
   }
 
-  public static void setAuthEnable(boolean authEnable) {
-    AUTH_ENABLE = authEnable;
+  public static void setTauthEnable(boolean tauthEnable) {
+    TAUTH_ENABLE = tauthEnable;
   }
 
-  public static void setTokenEnable(boolean tokenEnable) {
-    TOKEN_ENABLE = tokenEnable;
+  public static void setUnionTokenEnable(boolean unionTokenEnable) {
+    UNION_TOKEN_ENABLE = unionTokenEnable;
+  }
+
+  public static void setTqTokenEnable(boolean tqTokenEnable) {
+    TQ_TOKEN_ENABLE = tqTokenEnable;
   }
 
   public static void setAllowUserList(String allowUserList) {
@@ -80,24 +87,37 @@ public class AuthConfigureHolder {
     return !ALLOW_USER_LIST.isEmpty() && !ALLOW_USER_LIST.contains(userName);
   }
 
-  public static boolean isAuthEnable() {
-    return AUTH_ENABLE;
+  public static boolean isTauthEnable() {
+    return TAUTH_ENABLE;
   }
 
-  public static boolean isTokenEnable() {
-    return TOKEN_ENABLE && AUTH_ENABLE;
+  public static boolean isUnionTokenEnable() {
+    return UNION_TOKEN_ENABLE;
+  }
+
+  public static boolean isTqTokenEnable() {
+    return TQ_TOKEN_ENABLE;
   }
 
   public static String toDigest() {
     StringBuilder builder = new StringBuilder();
     builder.append("web config enable:")
         .append(AUTH_WEB_CONFIG_ENABLE)
-        .append(",auth enable:")
-        .append(AUTH_ENABLE)
-        .append(",token enable:")
-        .append(TOKEN_ENABLE)
-        .append(",protocol policy:")
-        .append(PROTOCOL_POLICY_MANAGEMENT);
+        .append("\n")
+        .append("auth enable:")
+        .append(TAUTH_ENABLE)
+        .append("\n")
+        .append("union token enable:")
+        .append(UNION_TOKEN_ENABLE)
+        .append("\n")
+        .append("tq token enable:")
+        .append(TQ_TOKEN_ENABLE)
+        .append("\n")
+        .append("protocol policy:")
+        .append(PROTOCOL_POLICY_MANAGEMENT)
+        .append("\n")
+        .append("load by " + AUTH_CONF_FILE_NAME)
+        .append("\n");
     return builder.toString();
   }
 
@@ -188,16 +208,20 @@ public class AuthConfigureHolder {
       try {
         AuthConfigureHolder.refreshAuthConfig();
         if (AUTH_WEB_CONFIG_ENABLE) {
-          String authEnable = request.getParameter(AUTH_ENABLE_KEY);
-          String tokenEnable = request.getParameter(TOKEN_ENABLE_KEY);
+          String authEnable = request.getParameter(TAUTH_ENABLE_KEY);
+          String unionTokenEnable = request.getParameter(UNION_TOKEN_ENABLE_KEY);
+          String tqTokenEnable = request.getParameter(TQ_TOKEN_ENABLE_KEY);
           String allowUserList = request.getParameter(ALLOW_USER_LIST_KEY);
           String authProtocols = request.getParameter(AUTH_PROTOCOL_CONFIG_KEY);
           String plainProtocols = request.getParameter(PLAIN_PROTOCOL_CONFIG_KEY);
           if (Utils.isNotNullOrEmpty(authEnable)) {
-            AuthConfigureHolder.setAuthEnable(Boolean.parseBoolean(authEnable));
+            AuthConfigureHolder.setTauthEnable(Boolean.parseBoolean(authEnable));
           }
-          if (Utils.isNotNullOrEmpty(tokenEnable)) {
-            AuthConfigureHolder.setTokenEnable(Boolean.parseBoolean(tokenEnable));
+          if (Utils.isNotNullOrEmpty(unionTokenEnable)) {
+            AuthConfigureHolder.setUnionTokenEnable(Boolean.parseBoolean(unionTokenEnable));
+          }
+          if (Utils.isNotNullOrEmpty(tqTokenEnable)) {
+            AuthConfigureHolder.setTqTokenEnable(Boolean.parseBoolean(tqTokenEnable));
           }
           if (Utils.isNotNullOrEmpty(authProtocols)) {
             AuthConfigureHolder.getProtocolPolicyManagement().setAuthProtocols(authProtocols);
@@ -216,11 +240,12 @@ public class AuthConfigureHolder {
         digestBuilder.append("Failed:").append(e.getMessage());
       }
       digestBuilder.append("\n");
+      digestBuilder.append("----------------------------------------------------------------------------------------");
       digestBuilder.append("After:").append(AuthConfigureHolder.toDigest());
 
       if (!AUTH_WEB_CONFIG_ENABLE) {
         digestBuilder.append("\n");
-        digestBuilder.append("Web Config is disable");
+        digestBuilder.append("And Web Config is disable");
       }
       response.getWriter().write(digestBuilder.toString());
       LOG.info(digestBuilder.toString());

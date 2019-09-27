@@ -38,7 +38,7 @@ public final class TAuthSaslServer extends TAuthSaslBase implements SaslServer {
 
   public TAuthSaslServer(String protocol, String serverName, Map<String, ?> props, CallbackHandler cbh) {
     super(protocol, serverName, props, cbh);
-    this.authEnable = AuthConfigureHolder.isAuthEnable();
+    this.authEnable = AuthConfigureHolder.isTauthEnable();
   }
 
   @Override

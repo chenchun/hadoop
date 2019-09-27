@@ -20,9 +20,10 @@ package org.apache.hadoop.security.token.delegation;
 
 import java.io.IOException;
 import java.util.Collection;
-import java.util.Set;
+import java.util.List;
 
 import com.tencent.tdw.security.utils.PropertiesUtils;
+import com.tencent.tdw.security.utils.StringUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.classification.InterfaceAudience;
@@ -31,6 +32,7 @@ import org.apache.hadoop.io.Text;
 import org.apache.hadoop.security.token.Token;
 import org.apache.hadoop.security.token.TokenIdentifier;
 import org.apache.hadoop.security.token.TokenSelector;
+import org.apache.hadoop.security.token.TqTokenIdentifier;
 
 /**
  * Look through tokens to find the first delegation token that matches the
@@ -38,25 +40,32 @@ import org.apache.hadoop.security.token.TokenSelector;
  */
 @InterfaceAudience.LimitedPrivate({"HDFS", "MapReduce"})
 @InterfaceStability.Evolving
-public 
-class AbstractDelegationTokenSelector<TokenIdent 
-extends AbstractDelegationTokenIdentifier> 
+public
+class AbstractDelegationTokenSelector<TokenIdent
+    extends AbstractDelegationTokenIdentifier>
     implements TokenSelector<TokenIdent> {
-  private static final Log LOG =  LogFactory.getLog(AbstractDelegationTokenSelector.class);
+  private static final Log LOG = LogFactory.getLog(AbstractDelegationTokenSelector.class);
   private Text kindName;
   private boolean unionTokenEnable;
+  private boolean tqTokenEnable;
+  private boolean filterEnable;
 
   protected AbstractDelegationTokenSelector(Text kindName) {
     this.kindName = kindName;
-    this.unionTokenEnable  = PropertiesUtils.getPropertyValueOrDefault(
-        String.format("tq.%s.union.token.selective.enable", kindName.toString()), true);
+    this.unionTokenEnable = PropertiesUtils.getPropertyValueOrDefault(
+        String.format("tq.%s.union.token.enable", kindName.toString()), true);
+    this.tqTokenEnable = PropertiesUtils.getPropertyValueOrDefault(
+        String.format("tq.%s.token.enable", kindName.toString()), true);
+    this.filterEnable = PropertiesUtils.getPropertyValueOrDefault(
+        String.format("tq.%s.token.filter.enable", kindName.toString()), true);
+
   }
 
   @SuppressWarnings("unchecked")
   @Override
   public Token<TokenIdent> selectToken(Text service,
       Collection<Token<? extends TokenIdentifier>> tokens) {
-    if (service == null) {
+    if (service == null || tokens == null || tokens.isEmpty()) {
       return null;
     }
     for (Token<? extends TokenIdentifier> token : tokens) {
@@ -79,8 +88,39 @@ extends AbstractDelegationTokenIdentifier>
             // ignore;
           }
           if (tokenIdent != null && tokenIdent.isUnion()) {
-            if(LOG.isDebugEnabled()){
+            if (LOG.isDebugEnabled()) {
               LOG.debug("Use Union token for " + service + " ：" + token);
+            }
+            return (Token<TokenIdent>) token;
+          }
+        }
+      }
+    }
+    //try found from tq token
+    if (tqTokenEnable) {
+      for (Token<? extends TokenIdentifier> token : tokens) {
+        if (token.getKind().equals(TqTokenIdentifier.TQ_TOKEN)) {
+          boolean filter = true;
+          if (filterEnable) {
+            try {
+              TqTokenIdentifier tokenIdentifier = (TqTokenIdentifier) token.decodeIdentifier();
+              String ignoreStr = tokenIdentifier.getProps().get("ignore");
+              if (!StringUtils.isBlank(ignoreStr)) {
+                List<String> ignoreList = StringUtils.getStringCollection(ignoreStr);
+                for (String ignore : ignoreList) {
+                  if (service.toString().startsWith(ignore)) {
+                    filter = false;
+                  }
+                }
+              }
+            } catch (IOException e) {
+              LOG.warn("Failed to decode identifier : " + token, e);
+              continue;
+            }
+          }
+          if (filter) {
+            if (LOG.isDebugEnabled()) {
+              LOG.debug("Use tq token for " + service + " ：" + token);
             }
             return (Token<TokenIdent>) token;
           }

@@ -24,9 +24,12 @@ import static org.apache.hadoop.util.PlatformName.IBM_JAVA;
 
 import com.google.common.annotations.VisibleForTesting;
 
+import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.security.AccessControlContext;
 import java.security.AccessController;
@@ -42,6 +45,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -75,6 +79,7 @@ import org.apache.hadoop.security.authentication.util.KerberosUtil;
 import org.apache.hadoop.security.tauth.TAuthLoginModule;
 import org.apache.hadoop.security.token.Token;
 import org.apache.hadoop.security.token.TokenIdentifier;
+import org.apache.hadoop.security.token.TqTokenIdentifier;
 import org.apache.hadoop.util.Shell;
 import org.apache.hadoop.util.Time;
 import org.slf4j.Logger;
@@ -272,6 +277,23 @@ public class UserGroupInformation {
   /**Environment variable pointing to the token cache file*/
   public static final String HADOOP_TOKEN_FILE_LOCATION = 
     "HADOOP_TOKEN_FILE_LOCATION";
+
+  /**
+   * Environment variable pointing to the token cache file
+   */
+  public static final String TQ_TOKEN_FILE_LOCATION =
+      "TQ_TOKEN_FILE_LOCATION";
+
+  /**
+   * Environment variable pointing to the token
+   */
+  public static final String TQ_TOKEN = "TQ_TOKEN";
+
+  /**
+   * Environment variable pointing to the token props cache file
+   */
+  public static final String TQ_PROPS_TOKEN_FILE_LOCATION =
+      "TQ_TOKEN_PROPS_FILE_LOCATION";
   
   public static boolean isInitialized() {
     return conf != null;
@@ -960,6 +982,9 @@ public class UserGroupInformation {
         LOG.debug("Loaded {} tokens", cred.numberOfTokens());
         loginUser.addCredentials(cred);
       }
+      // load tq token
+      loadTqTokenForLogin();
+
       loginUser.spawnAutoRenewalThreadForUserCreds();
     } catch (LoginException le) {
       LOG.debug("failure to login", le);
@@ -968,6 +993,87 @@ public class UserGroupInformation {
     if (LOG.isDebugEnabled()) {
       LOG.debug("UGI loginUser:"+loginUser);
     } 
+  }
+
+  private static void loadTqTokenForLogin() throws IOException {
+    String fileLocation;
+    fileLocation = System.getenv(TQ_TOKEN_FILE_LOCATION);
+    String tqTokenStr = System.getenv(TQ_TOKEN);
+    if (fileLocation != null || tqTokenStr != null) {
+      byte[] tokenIdent;
+      String tqTokenPropsLocation = System.getenv(TQ_PROPS_TOKEN_FILE_LOCATION);
+      TqTokenIdentifier identifier;
+      if (fileLocation != null) {
+        File source = new File(fileLocation);
+        LOG.debug("Reading credentials from location set in {}: {}",
+            TQ_TOKEN_FILE_LOCATION,
+            source.getCanonicalPath());
+        if (!source.isFile()) {
+          throw new FileNotFoundException("Source file "
+              + source.getCanonicalPath() + " from "
+              + TQ_TOKEN_FILE_LOCATION
+              + " not found");
+        }
+        InputStream input = null;
+        try {
+          input = new BufferedInputStream(new FileInputStream(source));
+          int readLen;
+          byte[] tmpTokenIdent = null;
+          byte[] bytes = new byte[1024];
+          while ((readLen = input.read(bytes)) != -1) {
+            if (tmpTokenIdent == null) {
+              tmpTokenIdent = new byte[readLen];
+            } else {
+              byte[] preBytes = tmpTokenIdent;
+              tmpTokenIdent = new byte[tmpTokenIdent.length + readLen];
+              System.arraycopy(preBytes, 0, tmpTokenIdent, 0, preBytes.length);
+            }
+            System.arraycopy(bytes, 0, tmpTokenIdent, tmpTokenIdent.length - readLen, readLen);
+          }
+          tokenIdent = tmpTokenIdent;
+        } catch (Exception e) {
+          throw new IOException("Exception reading " + source, e);
+        } finally {
+          if (input != null) {
+            input.close();
+          }
+        }
+      } else {
+        tokenIdent = tqTokenStr.getBytes();
+      }
+      Map<String, String> tqTokenPropsMap = new HashMap<>();
+      if (tqTokenPropsLocation != null) {
+        Properties tqTokenProps = new Properties();
+        FileInputStream input = null;
+        try {
+          input = new FileInputStream(new File(tqTokenPropsLocation));
+          tqTokenProps.load(input);
+        }catch (Exception e){
+          throw new IOException("Exception reading " + tqTokenPropsLocation, e);
+        }finally {
+          if(input != null){
+            input.close();
+          }
+        }
+        for (final String name : tqTokenProps.stringPropertyNames())
+          tqTokenPropsMap.put(name, tqTokenProps.getProperty(name));
+      }
+      LOG.debug("Loaded tq token identifier: "
+          + (tokenIdent != null ? new String(tokenIdent) : "null")
+
+
+          + ", properties:" + tqTokenPropsMap);
+      if (tokenIdent != null) {
+        identifier = new TqTokenIdentifier(new String(tokenIdent), tqTokenPropsMap);
+        Token<TqTokenIdentifier> tqToken =
+            new Token<>(identifier.getBytes(), identifier.getPassword(),
+                identifier.getKind(), TqTokenIdentifier.TQ_TOKEN);
+        LOG.debug("Loaded tq token : " + tqToken);
+        Credentials credentials = new Credentials();
+        credentials.addToken(TqTokenIdentifier.TQ_TOKEN, tqToken);
+        loginUser.addCredentials(credentials);
+      }
+    }
   }
 
   @InterfaceAudience.Private

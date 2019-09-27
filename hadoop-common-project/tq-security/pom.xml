@@ -18,7 +18,7 @@
     <dependency>
       <groupId>com.tencent.tdw</groupId>
       <artifactId>security-common</artifactId>
-      <version>0.2.1-SNAPSHOT</version>
+      <version>0.3.0</version>
       <classifier>shaded</classifier>
       <exclusions>
         <exclusion>

@@ -18,6 +18,7 @@
 
 package org.apache.hadoop.security;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.DataInput;
 import java.io.DataInputStream;
@@ -27,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.PrivilegedExceptionAction;
 import java.security.Security;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
@@ -44,6 +46,9 @@ import javax.security.sasl.SaslException;
 import javax.security.sasl.SaslServer;
 import javax.security.sasl.SaslServerFactory;
 
+import com.tencent.tdw.security.authentication.Authentication;
+import com.tencent.tdw.security.authentication.service.SecureService;
+import com.tencent.tdw.security.authentication.service.SecureServiceFactory;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -58,6 +63,7 @@ import org.apache.hadoop.security.tauth.TAuthSaslServer;
 import org.apache.hadoop.security.token.SecretManager;
 import org.apache.hadoop.security.token.SecretManager.InvalidToken;
 import org.apache.hadoop.security.token.TokenIdentifier;
+import org.apache.hadoop.security.token.TqTokenIdentifier;
 import org.apache.hadoop.security.token.delegation.AbstractDelegationTokenIdentifier;
 
 import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_SPLITTER;
@@ -77,13 +83,13 @@ public class SaslRpcServer {
     AUTHENTICATION("auth"),
     INTEGRITY("auth-int"),
     PRIVACY("auth-conf");
-    
+
     public final String saslQop;
-    
+
     private QualityOfProtection(String saslQop) {
       this.saslQop = saslQop;
     }
-    
+
     public String getSaslQop() {
       return saslQop;
     }
@@ -95,12 +101,12 @@ public class SaslRpcServer {
   public String mechanism;
   public String protocol;
   public String serverId;
-  
+
   @InterfaceAudience.Private
   @InterfaceStability.Unstable
   public SaslRpcServer(AuthMethod authMethod) throws IOException {
     this.authMethod = authMethod;
-    mechanism = authMethod.getMechanismName();    
+    mechanism = authMethod.getMechanismName();
     switch (authMethod) {
       case SIMPLE: {
         return; // no sasl for simple
@@ -129,7 +135,7 @@ public class SaslRpcServer {
             "Server does not support SASL " + authMethod);
     }
   }
-  
+
   @InterfaceAudience.Private
   @InterfaceStability.Unstable
   public SaslServer create(final Connection connection,
@@ -164,7 +170,7 @@ public class SaslRpcServer {
         throw new AccessControlException(
             "Server does not support SASL " + authMethod);
     }
-    
+
     final SaslServer saslServer;
     if (ugi != null) {
       saslServer = ugi.doAs(
@@ -199,7 +205,7 @@ public class SaslRpcServer {
       PROVIDER_INITIALIZED = true;
     }
   }
-  
+
   static String encodeIdentifier(byte[] identifier) {
     return new String(Base64.encodeBase64(identifier), StandardCharsets.UTF_8);
   }
@@ -211,11 +217,28 @@ public class SaslRpcServer {
   public static <T extends TokenIdentifier> T getIdentifier(String id,
       SecretManager<T> secretManager) throws InvalidToken {
     byte[] tokenId = decodeIdentifier(id);
-    T tokenIdentifier = secretManager.createIdentifier();
+    T tokenIdentifier;
     try {
+      byte[] header = new byte[TqTokenIdentifier.TQ_TOKEN.getLength()];
+      System.arraycopy(tokenId, 0, header, 0, Math.min(tokenId.length, header.length));
+      // Tq token
+      if (Arrays.equals(header, TqTokenIdentifier.TQ_TOKEN.copyBytes())) {
+        TqTokenIdentifier tqTokenIdentifier = new TqTokenIdentifier();
+        DataInput in = new DataInputStream(new BufferedInputStream(
+            new ByteArrayInputStream(tokenId)));
+        tqTokenIdentifier.readFields(in);
+        if (AuthConfigureHolder.isTqTokenEnable()) {
+          SecureService secureService = SecureServiceFactory.getDefault();
+          secureService.authenticate(Authentication.valueOf(tqTokenIdentifier.getAuthentication()));
+        }
+        return (T) tqTokenIdentifier;
+      }
+
+      tokenIdentifier = secretManager.createIdentifier();
+
       tokenIdentifier.readFields(new DataInputStream(new ByteArrayInputStream(
           tokenId)));
-    } catch (IOException e) {
+    } catch (Exception e) {
       throw (InvalidToken) new InvalidToken(
           "Can't de-serialize tokenIdentifier").initCause(e);
     }
@@ -247,7 +270,7 @@ public class SaslRpcServer {
     public final byte code;
     public final String mechanismName;
 
-    private AuthMethod(byte code, String mechanismName) { 
+    private AuthMethod(byte code, String mechanismName) {
       this.code = code;
       this.mechanismName = mechanismName;
     }
@@ -280,8 +303,8 @@ public class SaslRpcServer {
   @InterfaceStability.Evolving
   public static class SaslDigestCallbackHandler implements CallbackHandler {
     private SecretManager<TokenIdentifier> secretManager;
-    private Server.Connection connection; 
-    
+    private Server.Connection connection;
+
     public SaslDigestCallbackHandler(
         SecretManager<TokenIdentifier> secretManager,
         Server.Connection connection) {
@@ -291,6 +314,9 @@ public class SaslRpcServer {
 
     private char[] getPassword(TokenIdentifier tokenid) throws InvalidToken,
         StandbyException, RetriableException, IOException {
+      if (TqTokenIdentifier.TQ_TOKEN.equals(tokenid.getKind())) {
+        return encodePassword(((TqTokenIdentifier) tokenid).getPassword());
+      }
       return encodePassword(secretManager.retriableRetrievePassword(tokenid));
     }
 
@@ -336,7 +362,7 @@ public class SaslRpcServer {
         UserGroupInformation user = null;
         user = tokenIdentifier.getUser(); // may throw exception
         connection.attemptingUser = user;
-        
+
         if (LOG.isDebugEnabled()) {
           LOG.debug("SASL server DIGEST-MD5 callback: setting password "
               + "for client: " + tokenIdentifier.getUser());

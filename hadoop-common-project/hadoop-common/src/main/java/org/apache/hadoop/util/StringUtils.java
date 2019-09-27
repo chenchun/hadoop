@@ -26,6 +26,8 @@ import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -1153,12 +1155,54 @@ public class StringUtils {
     return s1.equalsIgnoreCase(s2);
   }
 
- public static String getPropOrEnvVar(String key){
-   String value  = System.getProperty(key);
-   if(value == null){
-       String envKey = key.toUpperCase().replaceAll("[.-]", "_");
-       value =  System.getenv(envKey);
-     }
-     return value;
-   }
+  public static String getPropOrEnvVar(String key) {
+    return getPropOrEnvVar(key, null);
+  }
+
+  public static String getPropOrEnvVar(String key, Map<String, String> props) {
+    String value = null;
+    if (props != null) {
+      value = props.get(key);
+    }
+    if (value == null) {
+      value = System.getProperty(key);
+    }
+    if (value == null) {
+      String envKey = key.toUpperCase().replaceAll("[.-]", "_");
+      value = System.getenv(envKey);
+    }
+    return value;
+  }
+
+  public static String mapToStr(Map<String, String> map) {
+    StringBuilder builder = new StringBuilder();
+    if (map != null && !map.isEmpty()) {
+      boolean firstTime = true;
+      for (Map.Entry<String, String> entry : map.entrySet()) {
+        if (!firstTime) {
+          builder.append("&");
+        } else {
+          firstTime = false;
+        }
+        builder.append(entry.getKey() + "=" + entry.getValue());
+      }
+    }
+    return builder.toString();
+  }
+
+  public static Map strToMap(String str) {
+    Map<String, String> map;
+    if (str == null || str.length() == 0) {
+      return Collections.emptyMap();
+    }
+    String[] kvPairs = str.split("&");
+    map = new HashMap<>();
+    for (String kvStr : kvPairs) {
+      String[] kv = kvStr.split("=");
+      if (kv.length == 2) {
+        map.put(kv[0], kv[1]);
+      }
+    }
+    return map;
+  }
 }

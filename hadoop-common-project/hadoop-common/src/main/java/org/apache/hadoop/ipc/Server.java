@@ -2694,7 +2694,7 @@ public abstract class Server {
     }
     authMethods.add(confAuthenticationMethod.getAuthMethod());
     // compatible support
-    // TODO need to removed while version is unified
+    // TODO need to remove while version is unified
     if(confAuthenticationMethod == AuthenticationMethod.TAUTH && authCompatible){
       authMethods.add(AuthenticationMethod.SIMPLE.getAuthMethod());
       LOG.debug(AuthenticationMethod.SIMPLE + " enabled for compatible");
