@@ -244,7 +244,7 @@ public class WebAppUtils {
         resolved.isLoopbackAddress()) {
       String lh = address.getHostName();
       try {
-        lh = InetAddress.getLocalHost().getCanonicalHostName();
+        lh = InetAddress.getLocalHost().getHostAddress();
       } catch (UnknownHostException e) {
         //Ignore and fallback.
       }

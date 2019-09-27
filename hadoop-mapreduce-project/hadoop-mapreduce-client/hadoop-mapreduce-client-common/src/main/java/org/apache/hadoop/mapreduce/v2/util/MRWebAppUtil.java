@@ -141,7 +141,7 @@ public class MRWebAppUtil {
     if (address.getAddress() != null &&
         (address.getAddress().isAnyLocalAddress() ||
          address.getAddress().isLoopbackAddress())) {
-      sb.append(InetAddress.getLocalHost().getCanonicalHostName());
+      sb.append(InetAddress.getLocalHost().getHostAddress());
     } else {
       sb.append(address.getHostName());
     }

@@ -105,6 +105,8 @@
         <exclusion>
           <artifactId>kafka-clients</artifactId>
           <groupId>org.apache.kafka</groupId>
+        </exclusion>
+        <exclusion>
           <artifactId>tq-security</artifactId>
           <groupId>org.apache.hadoop</groupId>
         </exclusion>
@@ -202,6 +204,8 @@
         <exclusion>
           <artifactId>kafka-clients</artifactId>
           <groupId>org.apache.kafka</groupId>
+        </exclusion>
+        <exclusion>
           <artifactId>tq-security</artifactId>
           <groupId>org.apache.hadoop</groupId>
         </exclusion>

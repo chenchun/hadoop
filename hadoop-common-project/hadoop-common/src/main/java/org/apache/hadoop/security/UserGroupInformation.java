@@ -789,6 +789,13 @@ public class UserGroupInformation {
     }
   }
 
+  // compatible
+  // TODO need to remove while version is unified
+  public synchronized
+  static UserGroupInformation getCurrentUser(Configuration conf) throws IOException{
+    return getCurrentUser();
+  }
+
   /**
    * Find the most appropriate UserGroupInformation to use
    *

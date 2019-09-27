@@ -141,6 +141,8 @@ import org.apache.hadoop.yarn.util.RackResolver;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 
+import static org.apache.hadoop.net.NetUtils.RESOLVE_HOST;
+
 /**
  * Implementation of TaskAttempt interface.
  */
@@ -1668,12 +1670,14 @@ public abstract class TaskAttemptImpl implements
 
   protected String resolveHost(String src) {
     String result = src; // Fallback in case of failure.
-    try {
-      InetAddress addr = InetAddress.getByName(src);
-      result = addr.getHostName();
-    } catch (UnknownHostException e) {
-      LOG.warn("Failed to resolve address: " + src
-          + ". Continuing to use the same.");
+    if (RESOLVE_HOST) {
+      try {
+        InetAddress addr = InetAddress.getByName(src);
+        result = addr.getHostName();
+      } catch (UnknownHostException e) {
+        LOG.warn("Failed to resolve address: " + src
+            + ". Continuing to use the same.");
+      }
     }
     return result;
   }

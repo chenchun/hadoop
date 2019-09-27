@@ -62,6 +62,8 @@ import org.apache.hadoop.yarn.factory.providers.RecordFactoryProvider;
 import com.google.common.annotations.VisibleForTesting;
 import org.apache.hadoop.yarn.proto.YarnServiceProtos.SchedulerResourceTypes;
 
+import static org.apache.hadoop.net.NetUtils.PREFER_HOST;
+
 /**
  * Registers/unregisters to RM and sends heartbeats to RM.
  */
@@ -151,11 +153,12 @@ public abstract class RMCommunicator extends AbstractService
       RegisterApplicationMasterRequest request =
         recordFactory.newRecordInstance(RegisterApplicationMasterRequest.class);
       if (serviceAddr != null) {
-        request.setHost(serviceAddr.getHostName());
+        String host = !PREFER_HOST ? serviceAddr.getAddress().getHostAddress() : serviceAddr.getHostName();
+        request.setHost(host);
         request.setRpcPort(serviceAddr.getPort());
         request.setTrackingUrl(MRWebAppUtil
             .getAMWebappScheme(getConfig())
-            + serviceAddr.getHostName() + ":" + clientService.getHttpPort());
+            + host + ":" + clientService.getHttpPort());
       }
       RegisterApplicationMasterResponse response =
         scheduler.registerApplicationMaster(request);
