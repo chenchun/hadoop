@@ -327,7 +327,7 @@ public class YarnClientImpl extends YarnClient {
   private void addEnvronmentToAppContext(ApplicationSubmissionContext appContext) {
     Configuration configuration = getConfig();
     if ( configuration == null ){
-      configuration = new Configuration();
+      configuration = new YarnConfiguration();
     }
     final String datamapParamPrefix = configuration.get( HADOOP_DATAMAP_ENV_OPTIONS_PREFIX,HADOOP_DATAMAP_ENV_OPTIONS_PREFIX_DEFAULT );
     //get options from env
@@ -335,19 +335,23 @@ public class YarnClientImpl extends YarnClient {
     Map<String,String> sysEnv = System.getenv();
     for ( Entry<String,String> datamap : sysEnv.entrySet() ){
       String key = datamap.getKey();
-      LOG.debug("env "+key+"->"+datamap.getValue());
-      if( Strings.isNotEmpty( key ) && key.startsWith( datamapParamPrefix ) ){
-        env.put( key,datamap.getValue() );
+      String value =datamap.getValue();
+      LOG.debug("env "+key+"->"+value);
+      if( Strings.isNotEmpty( key ) && key.startsWith( datamapParamPrefix ) && value != null ){
+        env.put( key,value );
       }
     }
 
     // get options from properties
     Properties properties = System.getProperties();
-    for( Entry<Object,Object> entry : properties.entrySet() ){
-      Object key = entry.getKey();
-      LOG.debug("system.property "+key+"->"+entry.getValue());
-      if( key != null  && key instanceof String && ((String)key).startsWith( datamapParamPrefix ) ){
-        env.put( key.toString(),entry.getValue().toString() );
+    if(properties != null) {
+      for (Entry<Object, Object> entry : properties.entrySet()) {
+        Object key = entry.getKey();
+        LOG.debug("system.property " + key + "->" + entry.getValue());
+        if (key != null && key instanceof String && ((String) key).startsWith(datamapParamPrefix)
+            && entry.getValue() != null) {
+          env.put(key.toString(), entry.getValue().toString());
+        }
       }
     }
   }

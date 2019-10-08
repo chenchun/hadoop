@@ -342,19 +342,8 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
     }
     //Set application to CallerContext
     String applicationId = getApplication();
-    if (applicationId != null) {
-      String extraContent = CallerContext.getCurrent().getExtraContext();
-      StringBuilder extraContentNew = new StringBuilder();
-      String applicationParam = "applicationId" + "=" + applicationId;
-      if(Strings.isNullOrEmpty(extraContent)) {
-        extraContentNew.append(applicationParam);
-      }else{
-        extraContentNew.append("&").append(applicationParam);
-      }
-      CallerContext.setCurrent(
-          new CallerContext.Builder(CallerContext.getCurrent().getContext(),
-              extraContentNew.toString()).build());
-    }
+    setApplicationId2CallerContext(applicationId);
+
     if (proxyInfo != null) {
       this.dtService = proxyInfo.getDelegationTokenService();
       this.namenode = proxyInfo.getProxy();
@@ -408,18 +397,48 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
         TrustedChannelResolver.getInstance(conf), nnFallbackToSimpleAuth);
   }
 
-  private String getApplication() {
-    String applicationId = PropertyUtil.getApplicationId();
-    if( applicationId == null ){
-      String containerId = System.getenv("CONTAINER_ID");
-      if( containerId != null && applicationId == null ) {
-        applicationId = PropertyUtil.tranYarnContainerId2YarnAppId( containerId );
+  private void setApplicationId2CallerContext(String applicationId) {
+    try {
+      if (applicationId != null) {
+        String applicationParam = "applicationId=" + applicationId;
+        if (CallerContext.getCurrent() != null) {
+          String extraContent = CallerContext.getCurrent().getExtraContext();
+          StringBuilder extraContentNew = new StringBuilder();
+          if (Strings.isNullOrEmpty(extraContent)) {
+            extraContentNew.append(applicationParam);
+          } else {
+            extraContentNew.append("&").append(applicationParam);
+          }
+          CallerContext.setCurrent(
+              new CallerContext.Builder(CallerContext.getCurrent().getContext(),
+                  extraContentNew.toString()).build());
+        } else {
+          CallerContext ctx = new CallerContext.Builder(applicationId, applicationParam).build();
+          CallerContext.setCurrent(ctx);
+        }
       }
-      if( applicationId != null ) {
-        PropertyUtil.setApplicationId(applicationId);
-      }
+    }catch (Throwable a){
+      LOG.debug("set application to callerContext failed.",a);
     }
-    return applicationId;
+  }
+
+  private String getApplication() {
+    try {
+      String applicationId = PropertyUtil.getApplicationId();
+      if (applicationId == null) {
+        String containerId = System.getenv("CONTAINER_ID");
+        if (containerId != null && applicationId == null) {
+          applicationId = PropertyUtil.tranYarnContainerId2YarnAppId(containerId);
+        }
+        if (applicationId != null) {
+          PropertyUtil.setApplicationId(applicationId);
+        }
+      }
+      return applicationId;
+    }catch (Throwable a){
+      LOG.debug("get application failed.",a);
+      return null;
+    }
   }
 
   /**
