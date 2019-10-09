@@ -79,12 +79,12 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xs
   </organization>
 
   <properties>
-    <distMgmtSnapshotsId>apache.snapshots.https</distMgmtSnapshotsId>
-    <distMgmtSnapshotsName>Apache Development Snapshot Repository</distMgmtSnapshotsName>
-    <distMgmtSnapshotsUrl>https://repository.apache.org/content/repositories/snapshots</distMgmtSnapshotsUrl>
-    <distMgmtStagingId>apache.staging.https</distMgmtStagingId>
-    <distMgmtStagingName>Apache Release Distribution Repository</distMgmtStagingName>
-    <distMgmtStagingUrl>https://repository.apache.org/service/local/staging/deploy/maven2</distMgmtStagingUrl>
+    <distMgmtSnapshotsId>tianqiong-snapshots-repo</distMgmtSnapshotsId>
+    <distMgmtSnapshotsName>Tencent TQ Development Snapshot Repository</distMgmtSnapshotsName>
+    <distMgmtSnapshotsUrl>https://mirrors.tencent.com/repository/maven/tianqiong-snapshots</distMgmtSnapshotsUrl>
+    <distMgmtStagingId>tianqiong-releases-repo</distMgmtStagingId>
+    <distMgmtStagingName>Tencent TQ Release Distribution Repository</distMgmtStagingName>
+    <distMgmtStagingUrl>https://mirrors.tencent.com/repository/maven/tianqiong-releases</distMgmtStagingUrl>
 
     <!-- platform encoding override -->
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -109,6 +109,8 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xs
     <dependency-check-maven.version>1.3.6</dependency-check-maven.version>
 
     <shell-executable>bash</shell-executable>
+    <!-- base version -->
+    <project.base.version>2.8.5</project.base.version>
   </properties>
 
   <modules>
