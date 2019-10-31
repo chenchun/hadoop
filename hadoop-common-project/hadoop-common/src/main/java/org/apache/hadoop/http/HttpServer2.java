@@ -65,6 +65,7 @@ import org.apache.hadoop.security.SecurityUtil;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.security.authentication.server.AuthenticationFilter;
 import org.apache.hadoop.security.authorize.AccessControlList;
+import org.apache.hadoop.security.token.delegation.DelegationTokenVersionHolder;
 import org.apache.hadoop.util.ReflectionUtils;
 import org.apache.hadoop.util.Shell;
 import org.apache.hadoop.util.StringUtils;
@@ -1230,6 +1231,20 @@ public final class HttpServer2 implements FilterContainer {
     @Override
     protected boolean isAccessAllowed(HttpServletRequest request, HttpServletResponse response) throws IOException {
       return  HttpServer2.isInstrumentationAccessAllowed(getServletContext(), request, response);
+    }
+
+    @Override
+    public void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
+      super.doGet(request, response);
+      DelegationTokenVersionHolder.refresh();
+      response.getWriter().write("\n");
+      response.getWriter().write("=======================================");
+      response.getWriter().write("\n");
+      response.getWriter().write("TOKEN_IDENTIFIER_TRANSMISSION_VERSION:"
+          + DelegationTokenVersionHolder.TOKEN_IDENTIFIER_TRANSMISSION_VERSION);
+      response.getWriter().write("\n");
+      response.getWriter().write("TOKEN_IDENTIFIER_SERIALIZATION_VERSION:"
+          + DelegationTokenVersionHolder.TOKEN_IDENTIFIER_SERIALIZATION_VERSION);
     }
   }
 

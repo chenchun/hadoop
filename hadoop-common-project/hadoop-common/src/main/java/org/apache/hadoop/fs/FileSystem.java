@@ -63,6 +63,7 @@ import org.apache.hadoop.security.Credentials;
 import org.apache.hadoop.security.SecurityUtil;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.security.token.Token;
+import org.apache.hadoop.security.token.TqTokenIdentifier;
 import org.apache.hadoop.util.ClassUtil;
 import org.apache.hadoop.util.DataChecksum;
 import org.apache.hadoop.util.Progressable;
@@ -545,6 +546,13 @@ public abstract class FileSystem extends Configured implements Closeable {
     if (serviceName != null) { // fs has token, grab it
       final Text service = new Text(serviceName);
       Token<?> token = credentials.getToken(service);
+      // try tq token
+      if (token == null && getConf().getBoolean("fs.client.use.tq.token", true)) {
+        token = credentials.getToken(TqTokenIdentifier.TQ_TOKEN);
+        if (LOG.isDebugEnabled() && token != null) {
+          LOG.debug("Found tq token(" + token + ") for : " + getUri());
+        }
+      }
       if (token == null) {
         token = getDelegationToken(renewer);
         if (token != null) {

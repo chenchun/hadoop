@@ -22,13 +22,13 @@ import java.io.IOException;
 import java.util.Collection;
 import java.util.List;
 
-import com.tencent.tdw.security.utils.PropertiesUtils;
 import com.tencent.tdw.security.utils.StringUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.classification.InterfaceStability;
 import org.apache.hadoop.io.Text;
+import org.apache.hadoop.security.Utils;
 import org.apache.hadoop.security.token.Token;
 import org.apache.hadoop.security.token.TokenIdentifier;
 import org.apache.hadoop.security.token.TokenSelector;
@@ -52,13 +52,12 @@ class AbstractDelegationTokenSelector<TokenIdent
 
   protected AbstractDelegationTokenSelector(Text kindName) {
     this.kindName = kindName;
-    this.unionTokenEnable = PropertiesUtils.getPropertyValueOrDefault(
+    this.unionTokenEnable = Utils.getSystemPropertyOrEnvVar(
         String.format("tq.%s.union.token.enable", kindName.toString()), true);
-    this.tqTokenEnable = PropertiesUtils.getPropertyValueOrDefault(
+    this.tqTokenEnable = Utils.getSystemPropertyOrEnvVar(
         String.format("tq.%s.token.enable", kindName.toString()), true);
-    this.filterEnable = PropertiesUtils.getPropertyValueOrDefault(
+    this.filterEnable = Utils.getSystemPropertyOrEnvVar(
         String.format("tq.%s.token.filter.enable", kindName.toString()), true);
-
   }
 
   @SuppressWarnings("unchecked")
@@ -78,20 +77,21 @@ class AbstractDelegationTokenSelector<TokenIdent
     if (unionTokenEnable) {
       for (Token<? extends TokenIdentifier> token : tokens) {
         if (kindName.equals(token.getKind())) {
-          TokenIdent tokenIdent = null;
-          try {
-            if (AbstractDelegationTokenIdentifier.getVersion(token.getIdentifier())
-                == AbstractDelegationTokenIdentifier.UNION_DELEGATION_TOKEN_IDENTIFIER_VERSION) {
+          if (AbstractDelegationTokenIdentifier.getVersion(token.getIdentifier())
+              == AbstractDelegationTokenIdentifier.UNION_DELEGATION_TOKEN_IDENTIFIER_VERSION) {
+            TokenIdent tokenIdent;
+            try {
               tokenIdent = (TokenIdent) token.decodeIdentifier();
+            } catch (IOException e) {
+              LOG.warn("Failed to decode identifier : " + token, e);
+              continue;
             }
-          } catch (IOException e) {
-            // ignore;
-          }
-          if (tokenIdent != null && tokenIdent.isUnion()) {
-            if (LOG.isDebugEnabled()) {
-              LOG.debug("Use Union token for " + service + " ：" + token);
+            if (tokenIdent != null && tokenIdent.isUnion()) {
+              if (LOG.isDebugEnabled()) {
+                LOG.debug("Use Union token for " + service + " ：" + token);
+              }
+              return (Token<TokenIdent>) token;
             }
-            return (Token<TokenIdent>) token;
           }
         }
       }

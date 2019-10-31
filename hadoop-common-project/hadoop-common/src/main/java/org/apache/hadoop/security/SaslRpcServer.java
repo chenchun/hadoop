@@ -227,10 +227,6 @@ public class SaslRpcServer {
         DataInput in = new DataInputStream(new BufferedInputStream(
             new ByteArrayInputStream(tokenId)));
         tqTokenIdentifier.readFields(in);
-        if (AuthConfigureHolder.isTqTokenEnable()) {
-          SecureService secureService = SecureServiceFactory.getDefault();
-          secureService.authenticate(Authentication.valueOf(tqTokenIdentifier.getAuthentication()));
-        }
         return (T) tqTokenIdentifier;
       }
 
@@ -315,7 +311,16 @@ public class SaslRpcServer {
     private char[] getPassword(TokenIdentifier tokenid) throws InvalidToken,
         StandbyException, RetriableException, IOException {
       if (TqTokenIdentifier.TQ_TOKEN.equals(tokenid.getKind())) {
-        return encodePassword(((TqTokenIdentifier) tokenid).getPassword());
+        TqTokenIdentifier tqTokenIdentifier = (TqTokenIdentifier) tokenid;
+        if (AuthConfigureHolder.isTqTokenEnable()) {
+          try {
+            SecureService secureService = SecureServiceFactory.getDefault();
+            secureService.authenticate(Authentication.valueOf(tqTokenIdentifier.getAuthentication()));
+          } catch (Exception e) {
+            throw new InvalidToken("TQ token is invalid : " + e.getMessage());
+          }
+        }
+        return encodePassword(tqTokenIdentifier.getPassword());
       }
       return encodePassword(secretManager.retriableRetrievePassword(tokenid));
     }

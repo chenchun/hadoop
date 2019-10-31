@@ -291,6 +291,7 @@ import org.apache.hadoop.security.token.SecretManager.InvalidToken;
 import org.apache.hadoop.security.token.Token;
 import org.apache.hadoop.security.token.TokenIdentifier;
 import org.apache.hadoop.security.token.delegation.DelegationKey;
+import org.apache.hadoop.security.token.delegation.UnionDelegationTokenManager;
 import org.apache.hadoop.util.Daemon;
 import org.apache.hadoop.util.DataChecksum;
 import org.apache.hadoop.util.ReflectionUtils;
@@ -553,6 +554,8 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
   private INodeAttributeProvider inodeAttributeProvider;
 
   private String nameNodeHostName = null;
+
+  private final boolean delegationTokenOpUnlimited;
 
   /**
    * Notify that loading of this FSDirectory is complete, and
@@ -889,6 +892,8 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
           DFSConfigKeys.DFS_NAMENODE_LIST_OPENFILES_NUM_RESPONSES +
               " must be a positive integer."
       );
+      this.delegationTokenOpUnlimited = conf.getBoolean("tq.delegation.token.op.unlimited", false);
+      LOG.info("Delegation token operation unlimited: " + delegationTokenOpUnlimited);
     } catch(IOException e) {
       LOG.error(getClass().getSimpleName() + " initialization failed.", e);
       close();
@@ -5862,6 +5867,18 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
    */
   private DelegationTokenSecretManager createDelegationTokenSecretManager(
       Configuration conf) {
+    UnionDelegationTokenManager<DelegationTokenIdentifier> unionDelegationTokenManager = null;
+    boolean unionTokenEnable = conf.getBoolean("tq.hdfs.union.token.enable", true);
+    if(unionTokenEnable) {
+      unionDelegationTokenManager =
+          new UnionDelegationTokenManager<>(conf.getLong(
+              "tq.union.token.max.idle.time", 30 * 60 * 1000L),
+              conf.getInt(
+                  "tq.union.token.cache.max.num", 1024 * 100),
+              conf.getLong(
+                  "tq.union.token.remover.scan.interval", 15 * 60 * 1000L));
+      LOG.info("Enable union token manager");
+    }
     return new DelegationTokenSecretManager(conf.getLong(
         DFS_NAMENODE_DELEGATION_KEY_UPDATE_INTERVAL_KEY,
         DFS_NAMENODE_DELEGATION_KEY_UPDATE_INTERVAL_DEFAULT),
@@ -5872,7 +5889,7 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
         DELEGATION_TOKEN_REMOVER_SCAN_INTERVAL,
         conf.getBoolean(DFS_NAMENODE_AUDIT_LOG_TOKEN_TRACKING_ID_KEY,
             DFS_NAMENODE_AUDIT_LOG_TOKEN_TRACKING_ID_DEFAULT),
-        this);
+        this, unionDelegationTokenManager);
   }
 
   /**
@@ -5898,7 +5915,7 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
       checkNameNodeSafeMode("Cannot issue delegation token");
       if (!isAllowedDelegationTokenOp()) {
         throw new IOException(
-          "Delegation Token can be issued only with kerberos or web authentication");
+          "Delegation Token can be issued only with tauth or kerberos or web authentication");
       }
       if (dtSecretManager == null || !dtSecretManager.isRunning()) {
         LOG.warn("trying to get DT with no secret manager running");
@@ -6053,7 +6070,8 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
    */
   private boolean isAllowedDelegationTokenOp() throws IOException {
     AuthenticationMethod authMethod = getConnectionAuthenticationMethod();
-    if (UserGroupInformation.isSecurityEnabled()
+    if (!delegationTokenOpUnlimited
+        && UserGroupInformation.isSecurityEnabled()
         && (authMethod != AuthenticationMethod.KERBEROS)
         && (authMethod != AuthenticationMethod.KERBEROS_SSL)
         && (authMethod != AuthenticationMethod.CERTIFICATE)

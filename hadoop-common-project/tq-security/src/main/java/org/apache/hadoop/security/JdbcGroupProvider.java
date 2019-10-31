@@ -12,60 +12,46 @@ import java.sql.ResultSet;
 import java.util.*;
 
 public class JdbcGroupProvider {
-
-  public static final String USER_NAME = "user_name";
-  public static final String ROLE_NAME = "role_name";
   private static Logger LOG = LoggerFactory.getLogger(JdbcGroupProvider.class);
+
+  private static final String USER_NAME = "user_name";
+  private static final String ROLE_NAME = "role_name";
   private String url;
   private String roleTable;
   private ConnectionPool connPool;
-  private final String QUERY_SQL_FORMAT = "select %s from %s %s";
+  private final static String QUERY_SQL_FORMAT = "select %s from %s %s";
   private String queryUserGroupSql;
   private String queryAllUserGroupSql;
+  private boolean initialized;
 
-  public static final JdbcGroupProvider GROUP_PROVIDER = new JdbcGroupProvider();
+  public JdbcGroupProvider() {
 
-  static {
-    GROUP_PROVIDER.initialize();
-    Runtime.getRuntime().addShutdownHook(new Thread(){
+  }
+
+  public void initialize(String url, String roleTable, String user, String password,
+      int maxConnection, int minConnection) {
+    this.url = url;
+    this.roleTable = roleTable;
+    this.connPool = new ConnectionPool(ConnectionPool.buildPoolFactory(url, user, password),
+        ConnectionPool.buildPoolConfig(maxConnection, minConnection));
+    this.queryUserGroupSql = String.format(QUERY_SQL_FORMAT, ROLE_NAME, roleTable,
+        "where " + USER_NAME + "=? or " + USER_NAME + "=?");
+    this.queryAllUserGroupSql = String.format(QUERY_SQL_FORMAT, USER_NAME + "," + ROLE_NAME, roleTable,
+        "where " + "1=1");
+    Runtime.getRuntime().addShutdownHook(new Thread() {
       @Override
       public void run() {
-        GROUP_PROVIDER.destroy();
+        close();
       }
     });
+    this.initialized = true;
   }
 
-  private JdbcGroupProvider() {
-
-  }
-
-  public void initialize() {
-    this.url = PropertiesUtils.getPropertyValueOrDefault("tdw.security.permissiondb.url",
-        "jdbc:postgresql://localhost:5432/db");
-    this.roleTable = PropertiesUtils.getPropertyValueOrDefault("tdw.security.permissiondb.role.table",
-        "tdwuserrole");
-
-    ConnectionPool.ConnectionPoolFactory poolFactory = ConnectionPool.buildPoolFactory(url,
-        PropertiesUtils.getPropertyValueOrDefault("tdw.security.permissiondb.user",
-            "user"),
-        PropertiesUtils.getPropertyValueOrDefault("tdw.security.permissiondb.password",
-            "password"));
-    ConnectionPool.ConnectionPoolConfig poolConfig = ConnectionPool.buildPoolConfig(
-        PropertiesUtils.getPropertyValueOrDefault("tdw.security.permissiondb.connection.max",
-            20),
-        PropertiesUtils.getPropertyValueOrDefault("tdw.security.permissiondb.connection.min",
-            2)
-    );
-    this.connPool = new ConnectionPool(poolFactory, poolConfig);
-    this.queryUserGroupSql = String.format(QUERY_SQL_FORMAT, ROLE_NAME, roleTable, "where " + USER_NAME + "=? or " + USER_NAME + "=?");
-    this.queryAllUserGroupSql = String.format(QUERY_SQL_FORMAT, USER_NAME + "," + ROLE_NAME, roleTable, "where " + "1=1");
-  }
-
-  private  void destroy() {
+  private void close() {
     if (this.connPool != null) {
       connPool.close();
     }
-    if(LOG.isDebugEnabled()) {
+    if (LOG.isDebugEnabled()) {
       LOG.debug("Destroy connection pool");
     }
   }
@@ -150,6 +136,10 @@ public class JdbcGroupProvider {
     });
   }
 
+  public boolean isInitialized() {
+    return initialized;
+  }
+
   private <T> T apply(Function<Connection, T> function) {
     Connection conn = null;
     try {
@@ -164,5 +154,13 @@ public class JdbcGroupProvider {
         connPool.returnObject(conn);
       }
     }
+  }
+
+  @Override
+  public String toString() {
+    return "JdbcGroupProvider{" +
+        "url='" + url + '\'' +
+        ", roleTable='" + roleTable + '\'' +
+        '}';
   }
 }

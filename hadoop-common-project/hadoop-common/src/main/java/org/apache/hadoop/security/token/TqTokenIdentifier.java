@@ -11,14 +11,14 @@ import com.tencent.tdw.security.authentication.client.RenewTokenRequest;
 import com.tencent.tdw.security.authentication.client.SecureClientFactory;
 import com.tencent.tdw.security.authentication.client.TokenProtocol;
 import com.tencent.tdw.security.utils.Action;
-import com.tencent.tdw.security.utils.ENVUtils;
 import com.tencent.tdw.security.utils.EncryptUtils;
-import com.tencent.tdw.security.utils.PropertiesUtils;
 import com.tencent.tdw.security.utils.Try;
+import org.apache.commons.collections.map.LRUMap;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.io.DataOutputBuffer;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.security.UserGroupInformation;
+import org.apache.hadoop.security.token.delegation.AbstractDelegationTokenIdentifier;
 import org.apache.hadoop.util.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,27 +27,26 @@ import java.io.DataInput;
 import java.io.DataOutput;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
-public class TqTokenIdentifier extends TokenIdentifier {
+public class TqTokenIdentifier extends AbstractDelegationTokenIdentifier {
   private static final Logger LOG = LoggerFactory.getLogger(
       TqTokenIdentifier.class);
   private static final int VERSION = 0;
   public static final Text TQ_TOKEN = new Text("TQ_TOKEN");
   public static final Text AUTHORIZED_KIND = new Text("TQ_AUTHORIZED_TOKEN");
   public static final Text NORMAL_KIND = new Text("TQ_NORMAL_TOKEN");
-  private long id;
-  private Text owner;
-  private Text renewer;
-  private Text realUser;
-  private long issueDate;
-  private long maxDate;
   private Text realKind;
   private String rawToken;
   private String authentication;
   private byte[] password;
   private Map<String, String> props = new HashMap<>();
+
+  @SuppressWarnings("unchecked")
+  private static Map<TokenIdentifier, UserGroupInformation> ugiCache =
+      Collections.synchronizedMap(new LRUMap(64));
 
 
   public TqTokenIdentifier() {
@@ -68,14 +67,14 @@ public class TqTokenIdentifier extends TokenIdentifier {
             com.tencent.tdw.security.authentication.Token.valueOf(tokenAuthentication.getToken());
         com.tencent.tdw.security.authentication.TokenIdentifier tokenIdentifier = authToken.getTokenIdentifier();
         String tokenSignature = authToken.getSignature();
-        this.id = tokenIdentifier.getId();
-        this.owner = new Text(tokenIdentifier.getOwner());
-        this.renewer = tokenIdentifier.getRenewer() != null
+        setId(tokenIdentifier.getId());
+        setOwner(new Text(tokenIdentifier.getOwner()));
+        setRenewer(tokenIdentifier.getRenewer() != null
             ? new Text(tokenIdentifier.getRenewer())
-            : new Text(tokenIdentifier.getOwner());
-        this.realUser = tokenIdentifier.getRealUser() != null ? new Text(tokenIdentifier.getRealUser()) : new Text();
-        this.issueDate = tokenIdentifier.getIssueTime();
-        this.maxDate = tokenIdentifier.getMaxTime();
+            : new Text(tokenIdentifier.getOwner()));
+        setRealUser(tokenIdentifier.getRealUser() != null ? new Text(tokenIdentifier.getRealUser()) : new Text());
+        setIssueDate(tokenIdentifier.getIssueTime());
+        setMaxDate(tokenIdentifier.getMaxTime());
         this.realKind = authType == AuthType.TOKEN ? NORMAL_KIND : AUTHORIZED_KIND;
         this.rawToken = tokenAuthentication.getToken();
         this.authentication = tqToken;
@@ -92,25 +91,14 @@ public class TqTokenIdentifier extends TokenIdentifier {
     }
   }
 
-
-  public Text getOwner() {
-    return owner;
-  }
-
-  public Text getRenewer() {
-    return renewer;
-  }
-
-  public Text getRealUser() {
-    return realUser;
-  }
-
-  public long getIssueDate() {
-    return issueDate;
-  }
-
-  public long getMaxDate() {
-    return maxDate;
+  @Override
+  public UserGroupInformation getUser() {
+    UserGroupInformation ugi = ugiCache.get(this);
+    if (ugi == null) {
+      ugi = super.getUser();
+      ugiCache.put(this, ugi);
+    }
+    return ugi;
   }
 
   public Map<String, String> getProps() {
@@ -124,25 +112,6 @@ public class TqTokenIdentifier extends TokenIdentifier {
 
   public Text getRealKind() {
     return realKind;
-  }
-
-  @Override
-  public UserGroupInformation getUser() {
-    if ((owner == null) || (owner.toString().isEmpty())) {
-      return null;
-    }
-    final UserGroupInformation realUgi;
-    final UserGroupInformation ugi;
-    if ((realUser == null) || (realUser.toString().isEmpty())
-        || realUser.equals(owner)) {
-      ugi = realUgi = UserGroupInformation.createRemoteUser(owner.toString());
-    } else {
-      realUgi = UserGroupInformation.createRemoteUser(realUser.toString());
-      ugi = UserGroupInformation.createProxyUser(owner.toString(), realUgi);
-    }
-    realUgi.setAuthenticationMethod(UserGroupInformation.AuthenticationMethod.TOKEN);
-    realUgi.addTokenIdentifier(this);
-    return ugi;
   }
 
   public String getAuthentication() {
@@ -212,16 +181,15 @@ public class TqTokenIdentifier extends TokenIdentifier {
   @Override
   public String toString() {
     return "TqTokenIdentifier{" +
-        "id=" + id +
-        ", owner=" + owner +
-        ", renewer=" + renewer +
-        ", realUser=" + realUser +
-        ", issueDate=" + issueDate +
-        ", maxDate=" + maxDate +
+        "id=" + getId() +
+        ", owner=" + getOwner() +
+        ", renewer=" + getRenewer() +
+        ", realUser=" + getRealUser() +
+        ", issueDate=" + getIssueDate() +
+        ", maxDate=" + getMaxDate() +
         ", realKind=" + realKind +
         ", rawToken='" + rawToken + '\'' +
         ", tokenIdent=" + authentication +
-        ", password=" + Arrays.toString(password) +
         ", props=" + props +
         '}';
   }
@@ -238,7 +206,7 @@ public class TqTokenIdentifier extends TokenIdentifier {
     public boolean isManaged(Token<?> token) throws IOException {
       TqTokenIdentifier tqTokenIdentifier = decodeTqTokenIdentifier(token);
       return Boolean.parseBoolean(StringUtils.getPropOrEnvVar("tq.token.managed",
-          tqTokenIdentifier.getProps()));
+          tqTokenIdentifier.getProps(), Boolean.TRUE.toString()));
     }
 
     private static TqTokenIdentifier decodeTqTokenIdentifier(Token<?> token) throws IOException {
@@ -296,9 +264,9 @@ public class TqTokenIdentifier extends TokenIdentifier {
         keyManager = LocalKeyManager.generateByDefaultKey(key);
       }
       if (keyManager == null) {
-        boolean keyLoadLogin = PropertiesUtils.getPropertyValueOrDefault("tq.token.manager.load.login.key.",
+        boolean keyLoadLogin = conf.getBoolean("tq.token.manager.load.login.key",
             true);
-        String keyDir = PropertiesUtils.getPropertyValueOrDefault("tq.token.manager.key.dir",
+        String keyDir = conf.get("tq.token.manager.key.dir",
             keyLoadLogin
                 ? SecretKeyProvider.getLoginUserKeyPath(true)
                 : SecretKeyProvider.getKeyPath(manager,

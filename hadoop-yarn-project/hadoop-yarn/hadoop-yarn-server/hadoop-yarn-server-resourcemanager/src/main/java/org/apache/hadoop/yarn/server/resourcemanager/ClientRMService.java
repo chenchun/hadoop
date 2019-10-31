@@ -1135,7 +1135,7 @@ public class ClientRMService extends AbstractService implements
       // Verify that the connection is kerberos authenticated
       if (!isAllowedDelegationTokenOp()) {
         throw new IOException(
-          "Delegation Token can be issued only with kerberos authentication");
+          "Delegation Token can be issued only with tauth or kerberos authentication");
       }
 
       GetDelegationTokenResponse response =

@@ -18,14 +18,12 @@
 
 package org.apache.hadoop.security.token.delegation;
 
-import com.tencent.tdw.security.utils.PropertiesUtils;
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.classification.InterfaceStability;
 
 import java.io.DataInput;
 import java.io.DataOutput;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.util.Arrays;
 
 import org.apache.hadoop.io.DataOutputBuffer;
@@ -38,19 +36,15 @@ import org.apache.hadoop.security.token.TokenIdentifier;
 
 import com.google.common.annotations.VisibleForTesting;
 
+import static org.apache.hadoop.security.token.delegation.DelegationTokenVersionHolder.TOKEN_IDENTIFIER_SERIALIZATION_VERSION;
+import static org.apache.hadoop.security.token.delegation.DelegationTokenVersionHolder.TOKEN_IDENTIFIER_TRANSMISSION_VERSION;
+
 @InterfaceAudience.Public
 @InterfaceStability.Evolving
 public abstract class AbstractDelegationTokenIdentifier
 extends TokenIdentifier {
-   static final byte DEFAULT_DELEGATION_TOKEN_IDENTIFIER_VERSION = 0;
-   static final byte UNION_DELEGATION_TOKEN_IDENTIFIER_VERSION = 1;
-  //for bytes of identifier
-  private static final byte DISTRIBUTED_TOKEN_IDENTIFIER_VERSION = (byte) PropertiesUtils.getPropertyValueOrDefault(
-    "delegation.token.identifier.version", 1);
-
-  //for image serialize, 0 means the image will load community version
-  private static final byte SERIALIZED_TOKEN_IDENTIFIER_VERSION = (byte) PropertiesUtils.getPropertyValueOrDefault(
-    "serialization.delegation.token.identifier.version", DISTRIBUTED_TOKEN_IDENTIFIER_VERSION);
+  public static final byte DEFAULT_DELEGATION_TOKEN_IDENTIFIER_VERSION = 0;
+  public static final byte UNION_DELEGATION_TOKEN_IDENTIFIER_VERSION = 1;
 
   private long id;
   private Text owner;
@@ -233,7 +227,7 @@ extends TokenIdentifier {
 
   @VisibleForTesting
   void writeImpl(DataOutput out) throws IOException {
-    writeImpl(out, SERIALIZED_TOKEN_IDENTIFIER_VERSION);
+    writeImpl(out, TOKEN_IDENTIFIER_SERIALIZATION_VERSION);
   }
 
   private void writeImpl(DataOutput out, int serialVersion) throws IOException {
@@ -254,7 +248,7 @@ extends TokenIdentifier {
   public byte[] getBytes() {
     DataOutputBuffer buf = new DataOutputBuffer(4096);
     try {
-      this.write(buf, DISTRIBUTED_TOKEN_IDENTIFIER_VERSION);
+      this.write(buf, TOKEN_IDENTIFIER_TRANSMISSION_VERSION);
     } catch (IOException ie) {
       throw new RuntimeException("i/o error in getBytes", ie);
     }
@@ -263,7 +257,7 @@ extends TokenIdentifier {
 
   @Override
   public void write(DataOutput out) throws IOException {
-   write(out, SERIALIZED_TOKEN_IDENTIFIER_VERSION);
+   write(out, TOKEN_IDENTIFIER_SERIALIZATION_VERSION);
   }
 
   private void write(DataOutput out, int serialVersion) throws IOException {
@@ -293,9 +287,8 @@ extends TokenIdentifier {
     return buffer.toString();
   }
 
-  public static int getVersion(byte[] identifier){
-    ByteBuffer identBuffer = ByteBuffer.wrap(identifier);
-    return identBuffer.getInt();
+  public static int getVersion(byte[] identifier) {
+    return (identifier != null && identifier.length > 0) ? identifier[0] : -1;
   }
 
 }

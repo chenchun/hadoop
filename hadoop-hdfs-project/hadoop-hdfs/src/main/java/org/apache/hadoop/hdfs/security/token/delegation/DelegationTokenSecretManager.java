@@ -27,7 +27,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map.Entry;
 
-import com.tencent.tdw.security.utils.PropertiesUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.classification.InterfaceAudience;
@@ -53,6 +52,7 @@ import org.apache.hadoop.security.token.delegation.DelegationKey;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.Lists;
 import com.google.protobuf.ByteString;
+import org.apache.hadoop.security.token.delegation.UnionDelegationTokenManager;
 
 /**
  * A HDFS specific delegation token secret manager.
@@ -74,7 +74,7 @@ public class DelegationTokenSecretManager
       long delegationTokenRemoverScanInterval, FSNamesystem namesystem) {
     this(delegationKeyUpdateInterval, delegationTokenMaxLifetime,
         delegationTokenRenewInterval, delegationTokenRemoverScanInterval, false,
-        namesystem);
+        namesystem, null);
   }
 
   /**
@@ -92,10 +92,9 @@ public class DelegationTokenSecretManager
   public DelegationTokenSecretManager(long delegationKeyUpdateInterval,
       long delegationTokenMaxLifetime, long delegationTokenRenewInterval,
       long delegationTokenRemoverScanInterval, boolean storeTokenTrackingId,
-      FSNamesystem namesystem) {
+      FSNamesystem namesystem, UnionDelegationTokenManager<DelegationTokenIdentifier> unionDelegationTokenManager) {
     super(delegationKeyUpdateInterval, delegationTokenMaxLifetime,
-        delegationTokenRenewInterval, delegationTokenRemoverScanInterval,
-        PropertiesUtils.getPropertyValueOrDefault("tq.hdfs.union.token.enable",true));
+        delegationTokenRenewInterval, delegationTokenRemoverScanInterval, unionDelegationTokenManager);
     this.namesystem = namesystem;
     this.storeTokenTrackingId = storeTokenTrackingId;
   }

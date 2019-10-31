@@ -5,7 +5,6 @@ import com.tencent.tdw.security.beans.TokenInformation;
 
 import java.net.InetAddress;
 
-import com.tencent.tdw.security.utils.PropertiesUtils;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.hadoop.security.AbstractAuthTokenDelegationManager;
 import org.apache.hadoop.security.token.delegation.AbstractDelegationTokenSecretManager.DelegationTokenInformation;
@@ -13,26 +12,21 @@ import org.apache.hadoop.security.token.delegation.AbstractDelegationTokenSecret
 public class UnionDelegationTokenManager<TOKEN_IDENT extends AbstractDelegationTokenIdentifier>
     extends AbstractAuthTokenDelegationManager<TOKEN_IDENT, DelegationTokenInformation> {
 
-  UnionDelegationTokenManager() {
-    super(PropertiesUtils.getPropertyValueOrDefault(
-        "tq.union.token.max.idle.time", 30 * 60 * 1000L),
-        PropertiesUtils.getPropertyValueOrDefault(
-            "tq.union.token.cache.max.num", 1024 * 100),
-        PropertiesUtils.getPropertyValueOrDefault(
-            "tq.union.token.remover.scan.interval", 15 * 60 * 1000L));
+  public UnionDelegationTokenManager(long maxIdleTime, int maxTokenCacheNum, long tokenRemoverScanInterval) {
+    super(maxIdleTime, maxTokenCacheNum, tokenRemoverScanInterval);
   }
-
 
   private static final byte [] PASSWORD_PLACEHOLDER = "nopassword".getBytes();
   static final TokenInformation TOKEN_INFO_PLACEHOLDER =
-      new TokenInformation(0,Base64.encodeBase64String(PASSWORD_PLACEHOLDER), "temporary", "placeholder");
+      new TokenInformation(0, Base64.encodeBase64String(PASSWORD_PLACEHOLDER),
+          "temporary", "placeholder");
   private static String ISSUER;
 
   static {
     try {
       ISSUER = InetAddress.getLocalHost().getHostAddress();
     } catch (Exception e) {
-      ISSUER = "";
+      ISSUER = "unknown";
     }
   }
 

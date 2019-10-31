@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Map;
+import java.util.Properties;
 
 @SuppressWarnings("ALL")
 public class Utils {
@@ -38,6 +39,19 @@ public class Utils {
     return getProperty(properties, propertyName, null);
   }
 
+  public static String getProperty(Properties properties, String propertyName, String defaultValue) {
+    String answer = (String)properties.get(propertyName);
+    if (!Utils.isNullOrEmpty(answer)) {
+      return answer;
+    }
+
+    return getSystemPropertyOrEnvVar(propertyName, defaultValue);
+  }
+
+  public static String getProperty(Properties properties, String propertyName) {
+    return getProperty(properties, propertyName, null);
+  }
+
   public static String getSystemPropertyOrEnvVar(String systemPropertyName, String envVarName, String defaultValue) {
     String answer = System.getProperty(systemPropertyName);
     if (isNotNullOrEmpty(answer)) {
@@ -62,7 +76,8 @@ public class Utils {
   }
 
   public static String getSystemPropertyOrEnvVar(String systemPropertyName, String defaultValue) {
-    return getSystemPropertyOrEnvVar(systemPropertyName, convertSystemPropertyNameToEnvVar(systemPropertyName), defaultValue);
+    return getSystemPropertyOrEnvVar(systemPropertyName,
+        convertSystemPropertyNameToEnvVar(systemPropertyName), defaultValue);
   }
 
   public static String getSystemPropertyOrEnvVar(String systemPropertyName) {
@@ -77,6 +92,16 @@ public class Utils {
   public static int getSystemPropertyOrEnvVar(String systemPropertyName, int defaultValue) {
     String result = getSystemPropertyOrEnvVar(systemPropertyName, Integer.toString(defaultValue));
     return Integer.parseInt(result);
+  }
+
+  public static long getSystemPropertyOrEnvVar(String systemPropertyName, long defaultValue) {
+    String result = getSystemPropertyOrEnvVar(systemPropertyName, Long.toString(defaultValue));
+    return Long.parseLong(result);
+  }
+
+  public static Float getSystemPropertyOrEnvVar(String systemPropertyName, float defaultValue) {
+    String result = getSystemPropertyOrEnvVar(systemPropertyName, Float.toString(defaultValue));
+    return Float.parseFloat(result);
   }
 
   public static String join(final Object[] array) {

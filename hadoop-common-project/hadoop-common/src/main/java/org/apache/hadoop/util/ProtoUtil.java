@@ -150,7 +150,7 @@ public abstract class ProtoUtil {
         ugi = UserGroupInformation
             .createProxyUser(effectiveUser, realUserUgi);
       } else {
-        ugi = org.apache.hadoop.security.UserGroupInformation
+        ugi = UserGroupInformation
             .createRemoteUser(effectiveUser);
       }
     }

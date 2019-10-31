@@ -50,6 +50,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.PrivilegedExceptionAction;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -70,6 +71,8 @@ import javax.security.sasl.Sasl;
 import javax.security.sasl.SaslException;
 import javax.security.sasl.SaslServer;
 
+import com.tencent.tdw.security.authentication.AuthorizationDelegationProvider;
+import com.tencent.tdw.security.authentication.service.SecureServiceFactory;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.classification.InterfaceAudience;
@@ -105,6 +108,7 @@ import org.apache.hadoop.security.SaslRpcServer.AuthMethod;
 import org.apache.hadoop.security.SecurityUtil;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.security.UserGroupInformation.AuthenticationMethod;
+import org.apache.hadoop.security.Utils;
 import org.apache.hadoop.security.authorize.AuthorizationException;
 import org.apache.hadoop.security.authorize.PolicyProvider;
 import org.apache.hadoop.security.authorize.ProxyUsers;
@@ -112,6 +116,7 @@ import org.apache.hadoop.security.authorize.ServiceAuthorizationManager;
 import org.apache.hadoop.security.token.SecretManager;
 import org.apache.hadoop.security.token.SecretManager.InvalidToken;
 import org.apache.hadoop.security.token.TokenIdentifier;
+import org.apache.hadoop.security.token.TqTokenIdentifier;
 import org.apache.hadoop.util.ExitUtil;
 import org.apache.hadoop.util.ProtoUtil;
 import org.apache.hadoop.util.StringUtils;
@@ -303,8 +308,14 @@ public abstract class Server {
 
   private static final Map<String, Class<?>> PROTOCOL_CACHE = 
     new ConcurrentHashMap<String, Class<?>>();
-  
-  static Class<?> getProtocolClass(String protocolName, Configuration conf) 
+
+  private static final boolean IGNORE_DELEGATION_FAILURE = Utils.getSystemPropertyOrEnvVar(
+      "tq.ignore.delegation.failure", true);
+
+  private static final AuthorizationDelegationProvider AUTHORIZATION_DELEGATION_PROVIDER =
+      SecureServiceFactory.getAuthorizationDelegationProvider(SecureServiceFactory.getDefault());
+
+  static Class<?> getProtocolClass(String protocolName, Configuration conf)
   throws ClassNotFoundException {
     Class<?> protocol = PROTOCOL_CACHE.get(protocolName);
     if (protocol == null) {
@@ -1687,7 +1698,8 @@ public abstract class Server {
           IOException tce = (IOException) getCauseForInvalidToken(e);
           AUDITLOG.warn(AUTH_FAILED_FOR + this.toString() + ":"
               + attemptingUser + " (" + e.getLocalizedMessage()
-              + ") with true cause: (" + tce.getLocalizedMessage() + ")");
+              + ") with true cause: (" + tce.getLocalizedMessage() + ")"
+              + " from " + getHostAddress());
           throw tce;
         }
         
@@ -1701,7 +1713,7 @@ public abstract class Server {
             LOG.debug("SASL server successfully authenticated client: " + user);
           }
           rpcMetrics.incrAuthenticationSuccesses();
-          AUDITLOG.info(AUTH_SUCCESSFUL_FOR + user);
+          AUDITLOG.info(AUTH_SUCCESSFUL_FOR + user + " from " + getHostAddress());
           saslContextEstablished = true;
         }
       } catch (RpcServerException rse) { // don't re-wrap
@@ -2060,6 +2072,7 @@ public abstract class Server {
       UserGroupInformation protocolUser = ProtoUtil.getUgi(connectionContext);
       if (authProtocol == AuthProtocol.NONE) {
         user = protocolUser;
+        AUDITLOG.info("Record for " + user + " from " + getHostAddress());
       } else {
         // user is authenticated
         user.setAuthenticationMethod(authMethod);
@@ -2364,6 +2377,13 @@ public abstract class Server {
             && (authMethod != AuthMethod.TOKEN)) {
           ProxyUsers.authorize(user, this.getHostAddress());
         }
+        // Get tq authorized token's delegation groups
+        if(user != null && authMethod == AuthMethod.TOKEN) {
+          List<String> authzGroups = getAuthorizedGroupIfNeeded(user.getTokenIdentifiers());
+          if (authzGroups != null) {
+            user.setSpecGroups(authzGroups);
+          }
+        }
         authorize(user, protocolName, getHostInetAddress());
         if (LOG.isDebugEnabled()) {
           LOG.debug("Successfully authorized " + connectionContext);
@@ -2377,6 +2397,29 @@ public abstract class Server {
         throw new FatalRpcServerException(
             RpcErrorCodeProto.FATAL_UNAUTHORIZED, ae);
       }
+    }
+    
+    private List<String> getAuthorizedGroupIfNeeded(Collection<TokenIdentifier> identifiers)
+        throws AuthorizationException {
+      if (identifiers != null) {
+        for (TokenIdentifier identifier : identifiers) {
+          if (identifier instanceof TqTokenIdentifier
+              && TqTokenIdentifier.AUTHORIZED_KIND.equals(((TqTokenIdentifier) identifier).getRealKind())) {
+            TqTokenIdentifier tqTokenIdentifier = (TqTokenIdentifier) identifier;
+            try {
+              List<String> authzGroups = AUTHORIZATION_DELEGATION_PROVIDER.validateAndReturnDelegationGroups(
+                  tqTokenIdentifier.getRealUser().toString(),
+                  tqTokenIdentifier.getOwner().toString());
+              return !authzGroups.isEmpty() && authzGroups.contains("*") ? null : authzGroups;
+            } catch (com.tencent.tdw.security.authentication.AuthorizationException e) {
+              if (!IGNORE_DELEGATION_FAILURE) {
+                throw new AuthorizationException(e);
+              }
+            }
+          }
+        }
+      }
+      return null;
     }
     
     /**

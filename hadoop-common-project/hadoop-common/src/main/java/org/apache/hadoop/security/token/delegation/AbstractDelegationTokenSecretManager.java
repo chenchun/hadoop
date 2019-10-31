@@ -126,7 +126,7 @@ extends AbstractDelegationTokenIdentifier>
       long delegationTokenMaxLifetime, long delegationTokenRenewInterval,
       long delegationTokenRemoverScanInterval) {
    this(delegationKeyUpdateInterval, delegationTokenMaxLifetime,
-       delegationTokenRenewInterval,delegationTokenRemoverScanInterval, false);
+       delegationTokenRenewInterval,delegationTokenRemoverScanInterval, null);
   }
 
   /**
@@ -142,16 +142,14 @@ extends AbstractDelegationTokenIdentifier>
    */
   public AbstractDelegationTokenSecretManager(long delegationKeyUpdateInterval,
       long delegationTokenMaxLifetime, long delegationTokenRenewInterval,
-      long delegationTokenRemoverScanInterval, boolean unionToken) {
+      long delegationTokenRemoverScanInterval, UnionDelegationTokenManager unionDelegationTokenManager) {
     this.keyUpdateInterval = delegationKeyUpdateInterval;
     this.tokenMaxLifetime = delegationTokenMaxLifetime;
     this.tokenRenewInterval = delegationTokenRenewInterval;
     this.tokenRemoverScanInterval = delegationTokenRemoverScanInterval;
     this.storeTokenTrackingId = false;
-    this.unionToken = unionToken;
-    if(unionToken){
-      unionDelegationTokenManager = new UnionDelegationTokenManager<>();
-    }
+    this.unionToken = unionDelegationTokenManager != null;
+    this.unionDelegationTokenManager = unionDelegationTokenManager;
   }
 
   /** should be called before this object is used */

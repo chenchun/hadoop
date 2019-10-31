@@ -250,7 +250,7 @@ public class WebAppUtils {
       }
       sb.append(lh);
     } else {
-      sb.append(address.getHostName());
+      sb.append(resolved.getHostAddress());
     }
     sb.append(":").append(address.getPort());
     return sb.toString();

@@ -150,6 +150,7 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
 
     if (token != null) {
       if (!token.getTokenId().equals(identifier)) {
+        LOG.warn(String.format("Token(%d) identifier is unmatched. %s : %s", tokenId, token.getTokenId(), identifier));
         tokenInfo = FAKE_TOKEN_INFO;
       } else {
         tokenInfo = token.getTokenInfo();

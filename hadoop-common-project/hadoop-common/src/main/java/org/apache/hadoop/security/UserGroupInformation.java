@@ -24,12 +24,12 @@ import static org.apache.hadoop.util.PlatformName.IBM_JAVA;
 
 import com.google.common.annotations.VisibleForTesting;
 
-import java.io.BufferedInputStream;
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.security.AccessControlContext;
 import java.security.AccessController;
@@ -42,6 +42,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -81,6 +82,7 @@ import org.apache.hadoop.security.token.Token;
 import org.apache.hadoop.security.token.TokenIdentifier;
 import org.apache.hadoop.security.token.TqTokenIdentifier;
 import org.apache.hadoop.util.Shell;
+import org.apache.hadoop.util.StringUtils;
 import org.apache.hadoop.util.Time;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -285,9 +287,9 @@ public class UserGroupInformation {
       "TQ_TOKEN_FILE_LOCATION";
 
   /**
-   * Environment variable pointing to the token
+   * Variable pointing to the token
    */
-  public static final String TQ_TOKEN = "TQ_TOKEN";
+  public static final String TQ_TOKEN = "tq.token";
 
   /**
    * Environment variable pointing to the token props cache file
@@ -429,7 +431,9 @@ public class UserGroupInformation {
 
   private final boolean isLoadLocalTAuthKey;
   private final boolean isSpecificTAuthKey;
-  
+
+  private volatile List<String> specGroups = null;
+
   private static String OS_LOGIN_MODULE_NAME;
   private static Class<? extends Principal> OS_PRINCIPAL_CLASS;
   
@@ -990,7 +994,7 @@ public class UserGroupInformation {
         loginUser.addCredentials(cred);
       }
       // load tq token
-      loadTqTokenForLogin();
+      loadTqTokensForLogin();
 
       loginUser.spawnAutoRenewalThreadForUserCreds();
     } catch (LoginException le) {
@@ -1002,14 +1006,13 @@ public class UserGroupInformation {
     } 
   }
 
-  private static void loadTqTokenForLogin() throws IOException {
+  private static void loadTqTokensForLogin() throws IOException {
     String fileLocation;
     fileLocation = System.getenv(TQ_TOKEN_FILE_LOCATION);
-    String tqTokenStr = System.getenv(TQ_TOKEN);
+    String tqTokenStr = StringUtils.getPropOrEnvVar(TQ_TOKEN);
     if (fileLocation != null || tqTokenStr != null) {
-      byte[] tokenIdent;
       String tqTokenPropsLocation = System.getenv(TQ_PROPS_TOKEN_FILE_LOCATION);
-      TqTokenIdentifier identifier;
+      Set<String> tqTokenIdents = new HashSet<>();
       if (fileLocation != null) {
         File source = new File(fileLocation);
         LOG.debug("Reading credentials from location set in {}: {}",
@@ -1021,23 +1024,13 @@ public class UserGroupInformation {
               + TQ_TOKEN_FILE_LOCATION
               + " not found");
         }
-        InputStream input = null;
+        BufferedReader input = null;
         try {
-          input = new BufferedInputStream(new FileInputStream(source));
-          int readLen;
-          byte[] tmpTokenIdent = null;
-          byte[] bytes = new byte[1024];
-          while ((readLen = input.read(bytes)) != -1) {
-            if (tmpTokenIdent == null) {
-              tmpTokenIdent = new byte[readLen];
-            } else {
-              byte[] preBytes = tmpTokenIdent;
-              tmpTokenIdent = new byte[tmpTokenIdent.length + readLen];
-              System.arraycopy(preBytes, 0, tmpTokenIdent, 0, preBytes.length);
-            }
-            System.arraycopy(bytes, 0, tmpTokenIdent, tmpTokenIdent.length - readLen, readLen);
+          input = new BufferedReader(new InputStreamReader(new FileInputStream(source)));
+          String tmpTokenIdent;
+          while ((tmpTokenIdent = input.readLine()) != null) {
+            tqTokenIdents.add(tmpTokenIdent);
           }
-          tokenIdent = tmpTokenIdent;
         } catch (Exception e) {
           throw new IOException("Exception reading " + source, e);
         } finally {
@@ -1046,7 +1039,9 @@ public class UserGroupInformation {
           }
         }
       } else {
-        tokenIdent = tqTokenStr.getBytes();
+        tqTokenIdents.addAll(StringUtils.getStringCollection(tqTokenStr, "[ ,\t\r\n]*"));
+        LOG.debug("Reading tq token from variable {}: {}",
+            TQ_TOKEN, tqTokenStr);
       }
       Map<String, String> tqTokenPropsMap = new HashMap<>();
       if (tqTokenPropsLocation != null) {
@@ -1055,29 +1050,31 @@ public class UserGroupInformation {
         try {
           input = new FileInputStream(new File(tqTokenPropsLocation));
           tqTokenProps.load(input);
-        }catch (Exception e){
+        } catch (Exception e) {
           throw new IOException("Exception reading " + tqTokenPropsLocation, e);
-        }finally {
-          if(input != null){
+        } finally {
+          if (input != null) {
             input.close();
           }
         }
         for (final String name : tqTokenProps.stringPropertyNames())
           tqTokenPropsMap.put(name, tqTokenProps.getProperty(name));
       }
-      LOG.debug("Loaded tq token identifier: "
-          + (tokenIdent != null ? new String(tokenIdent) : "null")
-
-
-          + ", properties:" + tqTokenPropsMap);
-      if (tokenIdent != null) {
-        identifier = new TqTokenIdentifier(new String(tokenIdent), tqTokenPropsMap);
-        Token<TqTokenIdentifier> tqToken =
-            new Token<>(identifier.getBytes(), identifier.getPassword(),
-                identifier.getKind(), TqTokenIdentifier.TQ_TOKEN);
-        LOG.debug("Loaded tq token : " + tqToken);
+      LOG.debug("Loaded tq token identifiers: " + tqTokenIdents + ", properties:" + tqTokenPropsMap);
+      if (!tqTokenIdents.isEmpty()) {
         Credentials credentials = new Credentials();
-        credentials.addToken(TqTokenIdentifier.TQ_TOKEN, tqToken);
+        for (String tokenIdent : tqTokenIdents) {
+          tokenIdent = tokenIdent.trim();
+          if (tokenIdent.isEmpty()) {
+            continue;
+          }
+          TqTokenIdentifier identifier = new TqTokenIdentifier(tokenIdent, tqTokenPropsMap);
+          Token<TqTokenIdentifier> tqToken =
+              new Token<>(identifier.getBytes(), identifier.getPassword(),
+                  identifier.getKind(), TqTokenIdentifier.TQ_TOKEN);
+          LOG.debug("Loaded tq token : " + tqToken);
+          credentials.addToken(TqTokenIdentifier.TQ_TOKEN, tqToken);
+        }
         loginUser.addCredentials(credentials);
       }
     }
@@ -2074,6 +2071,14 @@ public class UserGroupInformation {
     return credentials;
   }
 
+  public void setSpecGroups(List<String> specGroups) {
+    this.specGroups = specGroups;
+  }
+
+  public void cleanSpecGroups(){
+    this.specGroups = null;
+  }
+
   /**
    * Get the group names for this user. {@link #getGroups()} is less
    * expensive alternative when checking for a contained element.
@@ -2093,7 +2098,12 @@ public class UserGroupInformation {
   public List<String> getGroups() {
     ensureInitialized();
     try {
-      return groups.getGroups(getShortUserName());
+      List<String> userGroups = groups.getGroups(getShortUserName());
+      if (specGroups != null) {
+        userGroups = new ArrayList<>(userGroups);
+        userGroups.retainAll(specGroups);
+      }
+      return userGroups;
     } catch (IOException ie) {
       if (LOG.isDebugEnabled()) {
         LOG.debug("Failed to get groups for user " + getShortUserName()

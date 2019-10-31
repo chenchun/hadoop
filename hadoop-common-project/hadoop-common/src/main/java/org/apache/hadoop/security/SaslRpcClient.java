@@ -81,6 +81,8 @@ import com.google.protobuf.ByteString;
 
 import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_ALLOW_WITHOUT_LOGIN_DEFAULT;
 import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_ALLOW_WITHOUT_LOGIN_KEY;
+import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_NOKEY_FALLBACK_ALLOWED;
+import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_NOKEY_FALLBACK_ALLOWED_DEFAULT;
 
 /**
  * A utility class that encapsulates SASL logic for RPC client
@@ -255,12 +257,12 @@ public class SaslRpcClient {
         break;
       }
       case TAUTH: {
+        AccessControlContext context = AccessController.getContext();
+        Subject subject = Subject.getSubject(context);
         if (ugi.getRealAuthenticationMethod().getAuthMethod() != AuthMethod.TAUTH) {
           if (!conf.getBoolean(TAUTH_ALLOW_WITHOUT_LOGIN_KEY, TAUTH_ALLOW_WITHOUT_LOGIN_DEFAULT)) {
             return null;
           }
-          AccessControlContext context = AccessController.getContext();
-          Subject subject = Subject.getSubject(context);
           Tuple<TAuthLoginModule.TAuthPrincipal, TAuthLoginModule.TAuthCredential> tauthTuple =
               TAuthLoginModule.buildCustomPrincipalAndCredentialTupleIfEnabled();
           if (tauthTuple == null) {
@@ -269,6 +271,14 @@ public class SaslRpcClient {
           subject.getPrincipals().add(tauthTuple._1());
           subject.getPrivateCredentials().add(tauthTuple._2());
         }
+
+        TAuthLoginModule.TAuthCredential credential = TAuthLoginModule.TAuthCredential.getFromSubject(subject);
+        if (credential == null || !credential.getLocalKeyManager().hasAnyKey()
+            && conf.getBoolean(TAUTH_NOKEY_FALLBACK_ALLOWED, TAUTH_NOKEY_FALLBACK_ALLOWED_DEFAULT)) {
+          LOG.warn("Not found any key : " + ugi + " for service " +  serverAddr);
+          return null;
+        }
+
         ProtocolInfo protocolInfo = protocol.getAnnotation(ProtocolInfo.class);
         if (protocolInfo != null) {
           saslCallback = new TAuthSaslClient.DefaultTAuthSaslCallbackHandler(ugi.getUserName(), serverAddr,
