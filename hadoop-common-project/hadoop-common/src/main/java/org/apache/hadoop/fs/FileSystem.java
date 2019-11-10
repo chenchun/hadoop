@@ -541,13 +541,22 @@ public abstract class FileSystem extends Configured implements Closeable {
                                        final Credentials credentials,
                                        final List<Token<?>> tokens)
                                            throws IOException {
+    URI uri = getUri();
+    Configuration conf = getConf();
+    if (conf.getTrimmedStringCollection("tq.gray.list").contains(uri.getHost())) {
+      if (LOG.isDebugEnabled()) {
+        LOG.debug("The filesystem(" + uri.getHost()+") is gray, will not collect delegation token");
+      }
+      return;
+    }
+
     final String serviceName = getCanonicalServiceName();
     // Collect token of the this filesystem and then of its embedded children
     if (serviceName != null) { // fs has token, grab it
       final Text service = new Text(serviceName);
       Token<?> token = credentials.getToken(service);
       // try tq token
-      if (token == null && getConf().getBoolean("fs.client.use.tq.token", true)) {
+      if (token == null && conf.getBoolean("fs.client.use.tq.token", true)) {
         token = credentials.getToken(TqTokenIdentifier.TQ_TOKEN);
         if (LOG.isDebugEnabled() && token != null) {
           LOG.debug("Found tq token(" + token + ") for : " + getUri());
