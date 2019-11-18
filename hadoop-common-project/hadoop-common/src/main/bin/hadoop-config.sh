@@ -59,6 +59,8 @@ HADOOP_COMMON_LIB_JARS_DIR=${HADOOP_COMMON_LIB_JARS_DIR:-"share/hadoop/common/li
 HADOOP_COMMON_LIB_NATIVE_DIR=${HADOOP_COMMON_LIB_NATIVE_DIR:-"lib/native"}
 HDFS_DIR=${HDFS_DIR:-"share/hadoop/hdfs"}
 HDFS_LIB_JARS_DIR=${HDFS_LIB_JARS_DIR:-"share/hadoop/hdfs/lib"}
+RAID_DIR=${RAID_DIR:-"share/hadoop/raid"}
+RAID_LIB_JARS_DIR=${RAID_LIB_JARS_DIR:-"share/hadoop/raid/lib"}
 YARN_DIR=${YARN_DIR:-"share/hadoop/yarn"}
 YARN_LIB_JARS_DIR=${YARN_LIB_JARS_DIR:-"share/hadoop/yarn/lib"}
 MAPRED_DIR=${MAPRED_DIR:-"share/hadoop/mapreduce"}
@@ -289,6 +291,22 @@ fi
 
 CLASSPATH=${CLASSPATH}:$HADOOP_HDFS_HOME/$HDFS_DIR'/*'
 
+# put raid in classpath if present
+if [ "$HADOOP_RAID_HOME" = "" ]; then
+  if [ -d "${HADOOP_PREFIX}/$RAID_DIR" ]; then
+    export HADOOP_RAID_HOME=$HADOOP_PREFIX
+  fi
+fi
+
+if [ -d "$HADOOP_RAID_HOME/$RAID_DIR/webapps" ]; then
+  CLASSPATH=${CLASSPATH}:$HADOOP_RAID_HOME/$RAID_DIR
+fi
+
+if [ -d "$HADOOP_RAID_HOME/$RAID_LIB_JARS_DIR" ]; then
+  CLASSPATH=${CLASSPATH}:$HADOOP_RAID_HOME/$RAID_LIB_JARS_DIR'/*'
+fi
+
+CLASSPATH=${CLASSPATH}:$HADOOP_RAID_HOME/$RAID_DIR'/*'
 # put yarn in classpath if present
 if [ "$HADOOP_YARN_HOME" = "" ]; then
   if [ -d "${HADOOP_PREFIX}/$YARN_DIR" ]; then

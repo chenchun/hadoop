@@ -68,6 +68,8 @@ function print_usage(){
   echo "  cacheadmin           configure the HDFS cache"
   echo "  crypto               configure HDFS encryption zones"
   echo "  storagepolicies      list/get/set block storage policies"
+  echo "  raidshell [options]  run RAID-shell utility"
+  echo "  raidnode             run RAID NODE"
   echo "  version              print the version"
   echo ""
   echo "Most commands print help when invoked w/o parameters."
@@ -215,6 +217,14 @@ elif [ "$COMMAND" = "classpath" ]; then
     echo $CLASSPATH
     exit 0
   fi
+elif [ "$COMMAND" = "raidnode" ] ; then
+  CLASS='org.apache.hadoop.raid.RaidNode'
+  JMX_OPTS=$HADOOP_JMX_RAIDNODE_OPTS
+  HADOOP_OPTS="$HADOOP_OPTS $HADOOP_GC_LOG_OPTS"
+#  CLASSPATH=${CORONA_LIB_PATH}:${CLASSPATH}:${TOOL_PATH}
+elif [ "$COMMAND" = "raidshell" ] ; then
+  CLASS=org.apache.hadoop.raid.RaidShell
+  HADOOP_OPTS="$HADOOP_OPTS $HADOOP_CLIENT_OPTS"
 else
   CLASS="$COMMAND"
 fi
@@ -232,6 +242,21 @@ if [ "$cygwin" = true ]; then
 fi
 
 export CLASSPATH=$CLASSPATH
+
+if [ "$COMMAND" = "raidnode" ] ; then
+	for f in "$bin"/../share/hadoop/raid/lib/*.jar; do
+	  CLASSPATH=${CLASSPATH}:$f
+	done
+else
+	for f in "$bin"/../share/hadoop/raid/lib/hadoop-hdfs-raid*.jar; do
+	  CLASSPATH=${CLASSPATH}:$f
+	done
+fi
+
+for f in "$bin"/../share/hadoop/tools/lib/*.jar; do
+  CLASSPATH=${CLASSPATH}:$f
+done
+
 
 HADOOP_OPTS="$HADOOP_OPTS -Dhadoop.security.logger=${HADOOP_SECURITY_LOGGER:-INFO,NullAppender}"
 
