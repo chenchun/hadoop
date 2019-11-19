@@ -222,16 +222,21 @@ public class Credentials implements Writable {
       throw new IOException("Bad header found in token storage.");
     }
     byte version = in.readByte();
-    if (version != TOKEN_STORAGE_VERSION) {
+    if (version != TOKEN_STORAGE_VERSION && version != UNSUPPORTED_TOKEN_STORAGE_VERSION) {
       throw new IOException("Unknown version " + version + 
                             " in token storage.");
     }
-    readFields(in);
+    if (version == TOKEN_STORAGE_VERSION) {
+      readFields(in);
+    } else {
+      readFields(in, true);
+    }
   }
   
   private static final byte[] TOKEN_STORAGE_MAGIC =
       "HDTS".getBytes(StandardCharsets.UTF_8);
   private static final byte TOKEN_STORAGE_VERSION = 0;
+  private static final byte UNSUPPORTED_TOKEN_STORAGE_VERSION = 1;
   
   public void writeTokenStorageToStream(DataOutputStream os)
     throws IOException {
@@ -278,6 +283,11 @@ public class Credentials implements Writable {
    */
   @Override
   public void readFields(DataInput in) throws IOException {
+    readFields(in, false);
+  }
+
+  // todo remove while version is unified
+  private void readFields(DataInput in, boolean skipTokenId) throws IOException {
     secretKeysMap.clear();
     tokenMap.clear();
     
@@ -287,6 +297,9 @@ public class Credentials implements Writable {
       alias.readFields(in);
       Token<? extends TokenIdentifier> t = new Token<TokenIdentifier>();
       t.readFields(in);
+      if (skipTokenId) {
+        WritableUtils.readVLong(in);
+      }
       tokenMap.put(alias, t);
     }
     
