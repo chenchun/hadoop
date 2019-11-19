@@ -2125,6 +2125,15 @@ public abstract class Server {
           }
         }
       }
+      if (AuthConfigureHolder.isRegularUsernameEnable()) {
+        String userName = AuthConfigureHolder.regularUserName(user.getUserName());
+        UserGroupInformation realUser = user.getRealUser();
+        if (realUser != null) {
+          user = UserGroupInformation.createProxyUser(userName, realUser);
+        } else {
+          user = UserGroupInformation.createRemoteUser(userName, authMethod);
+        }
+      }
       authorizeConnection();
       // don't set until after authz because connection isn't established
       connectionContextRead = true;
@@ -2730,7 +2739,7 @@ public abstract class Server {
       for (AuthMethod authMethod : authMethods) {
         SaslRpcServer saslRpcServer;
         if(authMethod == AuthMethod.TAUTH) {
-          saslRpcServer = new SaslRpcServer(authMethod, AuthConfigureHolder.getTauthSaslVersion() > 0 ? 1 : 0);
+          saslRpcServer = new SaslRpcServer(authMethod, AuthConfigureHolder.getTAuthSaslVersion() > 0 ? 1 : 0);
         }else {
           saslRpcServer = new SaslRpcServer(authMethod);
         }

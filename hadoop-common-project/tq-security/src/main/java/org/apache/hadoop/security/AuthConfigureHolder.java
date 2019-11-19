@@ -24,6 +24,9 @@ public class AuthConfigureHolder {
   private static String PLAIN_PROTOCOL_CONFIG_KEY = "plain.protocol.list";
   private static String ALLOW_USER_LIST_KEY = "auth.allow.user.list";
   private static String TAUTH_SASL_VERSION_KEY = "tauth.sasl.version";
+  private static String REGULAR_USERNAME_ENABLE_KEY = "tq.regular.username.enable";
+  private static String REGULAR_USER_UNIFY_PERMISSION_ENABLE_KEY =
+      "tq.regular.user.permission.unify.enable";
 
   private static boolean AUTH_WEB_CONFIG_ENABLE = false;
   private static boolean AUTH_ENABLE = true;
@@ -33,6 +36,9 @@ public class AuthConfigureHolder {
   private static final ProtocolPolicyManagement PROTOCOL_POLICY_MANAGEMENT = new
       ProtocolPolicyManagement();
   private static int TAUTH_SASL_VERSION = 1;
+  private static boolean REGULAR_USERNAME_ENABLE = false;
+  private final static String IRREGULAR_USER_PREFIX = "tdw_";
+  private static boolean REGULAR_USER_UNIFY_PERMISSION_ENABLE = true;
 
   static {
     refreshAuthConfig();
@@ -56,6 +62,8 @@ public class AuthConfigureHolder {
     PROTOCOL_POLICY_MANAGEMENT.setAuthProtocols(Utils.getProperty(authProps, AUTH_PROTOCOL_CONFIG_KEY, ""));
     PROTOCOL_POLICY_MANAGEMENT.setPlainProtocols(Utils.getProperty(authProps, PLAIN_PROTOCOL_CONFIG_KEY, ""));
     TAUTH_SASL_VERSION = Integer.parseInt(Utils.getProperty(authProps, TAUTH_SASL_VERSION_KEY, "1"));
+    REGULAR_USERNAME_ENABLE = Boolean.parseBoolean(Utils.getProperty(authProps, REGULAR_USERNAME_ENABLE_KEY, "false"));
+    REGULAR_USER_UNIFY_PERMISSION_ENABLE = Boolean.parseBoolean(Utils.getProperty(authProps, REGULAR_USER_UNIFY_PERMISSION_ENABLE_KEY, "true"));
     AuthConfigureHolder.setAllowUserList(Utils.getProperty(authProps, ALLOW_USER_LIST_KEY, ""));
 
     if (LOG.isDebugEnabled()) {
@@ -98,9 +106,25 @@ public class AuthConfigureHolder {
     return TQ_TOKEN_ENABLE;
   }
 
-  public static int getTauthSaslVersion() {
+  public static int getTAuthSaslVersion() {
     return TAUTH_SASL_VERSION;
   }
+
+  public static boolean isRegularUsernameEnable() {
+    return REGULAR_USERNAME_ENABLE;
+  }
+
+  public static boolean isRegularUserUnifyPermissionEnable() {
+    return REGULAR_USER_UNIFY_PERMISSION_ENABLE;
+  }
+
+  public static String regularUserName(String userName) {
+    if (userName != null && userName.startsWith(IRREGULAR_USER_PREFIX)) {
+      userName = userName.substring(IRREGULAR_USER_PREFIX.length());
+    }
+    return userName;
+  }
+
 
   public static String toDigest() {
     StringBuilder builder = new StringBuilder();
@@ -118,6 +142,18 @@ public class AuthConfigureHolder {
         .append("\n")
         .append("protocol policy:")
         .append(PROTOCOL_POLICY_MANAGEMENT)
+        .append("\n")
+        .append("tauth sasl version:")
+        .append(TAUTH_SASL_VERSION)
+        .append("\n")
+        .append("regular username enable:")
+        .append(REGULAR_USERNAME_ENABLE)
+        .append("\n")
+        .append("regular user unify permission enable:")
+        .append(REGULAR_USER_UNIFY_PERMISSION_ENABLE)
+        .append("\n")
+        .append("irregular name prefix:")
+        .append(IRREGULAR_USER_PREFIX)
         .append("\n")
         .append("load by " + AUTH_CONF_FILE_NAME)
         .append("\n");
