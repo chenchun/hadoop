@@ -14,4 +14,6 @@ public class TAuthConst {
   public static String TAUTH_PROTOCOL_NAME_KEY = "tauth.protocol.name";
 
   public static String TAUTH_SPLITTER = "---";
+
+  public final static int VERSION = 0;
 }

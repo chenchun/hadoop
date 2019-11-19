@@ -14,7 +14,6 @@ import javax.security.auth.callback.CallbackHandler;
 import javax.security.sasl.SaslException;
 import javax.security.sasl.SaslServer;
 import java.nio.ByteBuffer;
-import java.security.Provider;
 import java.util.Map;
 
 public final class TAuthSaslServer extends TAuthSaslBase implements SaslServer {
@@ -23,16 +22,6 @@ public final class TAuthSaslServer extends TAuthSaslBase implements SaslServer {
   private AuthServer authServer;
   private boolean authEnable;
   private ProtocolPolicyManagement protocolPolicyManagement = AuthConfigureHolder.getProtocolPolicyManagement();
-
-  @SuppressWarnings("serial")
-  public static class SecurityProvider extends Provider {
-
-    public SecurityProvider() {
-      super("TAuthSaslServer", 1.0, "SASL TAUTH Authentication Server");
-      put("SaslServerFactory.TAUTH",
-          TAuthFactory.class.getName());
-    }
-  }
 
   private String authId;
 

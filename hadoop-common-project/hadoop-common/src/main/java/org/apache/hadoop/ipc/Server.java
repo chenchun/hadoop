@@ -102,6 +102,7 @@ import org.apache.hadoop.ipc.protobuf.RpcHeaderProtos.RpcSaslProto.SaslAuth;
 import org.apache.hadoop.ipc.protobuf.RpcHeaderProtos.RpcSaslProto.SaslState;
 import org.apache.hadoop.net.NetUtils;
 import org.apache.hadoop.security.AccessControlException;
+import org.apache.hadoop.security.AuthConfigureHolder;
 import org.apache.hadoop.security.SaslPropertiesResolver;
 import org.apache.hadoop.security.SaslRpcServer;
 import org.apache.hadoop.security.SaslRpcServer.AuthMethod;
@@ -113,6 +114,9 @@ import org.apache.hadoop.security.authorize.AuthorizationException;
 import org.apache.hadoop.security.authorize.PolicyProvider;
 import org.apache.hadoop.security.authorize.ProxyUsers;
 import org.apache.hadoop.security.authorize.ServiceAuthorizationManager;
+import org.apache.hadoop.security.sasl.TqNegotiationToken;
+import org.apache.hadoop.security.sasl.TqSaslMessage;
+import org.apache.hadoop.security.sasl.TqSaslState;
 import org.apache.hadoop.security.token.SecretManager;
 import org.apache.hadoop.security.token.SecretManager.InvalidToken;
 import org.apache.hadoop.security.token.TokenIdentifier;
@@ -1762,7 +1766,7 @@ public abstract class Server {
           }
           // verify the client requested an advertised authType
           SaslAuth clientSaslAuth = saslMessage.getAuths(0);
-          if (!negotiateResponse.getAuthsList().contains(clientSaslAuth)) {
+          if (!enabledAuthMethods.contains(AuthMethod.valueOf(clientSaslAuth.getMethod()))) {
             if (sentNegotiate) {
               throw new AccessControlException(
                   clientSaslAuth.getMethod() + " authentication is not enabled."
@@ -1781,7 +1785,7 @@ public abstract class Server {
           }
           // sasl server for tokens may already be instantiated
           if (saslServer == null || authMethod != AuthMethod.TOKEN) {
-            saslServer = createSaslServer(authMethod);
+            saslServer = createSaslServer(authMethod, clientSaslAuth.getClientVersion());
           }
           saslResponse = processSaslToken(saslMessage);
           break;
@@ -1991,19 +1995,42 @@ public abstract class Server {
             .setChallenge(ByteString.copyFrom(challenge));
         negotiateMessage = negotiateBuilder.build();
       }
+      // client upgraded tauth
+      if (enabledAuthMethods.contains(AuthMethod.TAUTH)
+          && conf.getBoolean("tq.tauth.send.negotiate", false)) {
+        RpcSaslProto.Builder negotiateBuilder =
+            RpcSaslProto.newBuilder(negotiateMessage);
+        for (SaslAuth.Builder authBuilder : negotiateBuilder.getAuthsBuilderList()) {
+          if (AuthMethod.valueOf(authBuilder.getMethod()) == AuthMethod.TAUTH
+              && authBuilder.getServerVersion() == 1) {
+            authBuilder.setChallenge(ByteString.copyFrom(
+                new TqSaslMessage(TqSaslState.NEGOTIATE, new TqNegotiationToken(AuthConfigureHolder.isAuthEnable()
+                    && AuthConfigureHolder.getProtocolPolicyManagement().isNeedAuth(protocolName),
+                    Utils.getSystemPropertyOrEnvVar("tq.service.name")))
+                    .toBytes()));
+          }
+        }
+        negotiateMessage = negotiateBuilder.build();
+      }
       sentNegotiate = true;
       return negotiateMessage;
     }
-    
+
     private SaslServer createSaslServer(AuthMethod authMethod)
         throws IOException, InterruptedException {
+      return createSaslServer(authMethod, 0);
+    }
+
+    private SaslServer createSaslServer(AuthMethod authMethod, int authVersion)
+        throws IOException, InterruptedException {
       final Map<String,String> saslProps =
-                  saslPropsResolver.getServerProperties(addr);
+          saslPropsResolver.getServerProperties(addr);
 
       if(protocolName != null) {
         saslProps.put(TAUTH_PROTOCOL_NAME_KEY, protocolName);
+        saslProps.put("tq.service.name", getConf().get("tq.service.name"));
       }
-      return new SaslRpcServer(authMethod).create(this, saslProps, secretManager);
+      return new SaslRpcServer(authMethod, authVersion).create(this, saslProps, secretManager);
     }
     
     /**
@@ -2701,10 +2728,17 @@ public abstract class Server {
     } else {
       negotiateBuilder.setState(SaslState.NEGOTIATE);
       for (AuthMethod authMethod : authMethods) {
-        SaslRpcServer saslRpcServer = new SaslRpcServer(authMethod);      
+        SaslRpcServer saslRpcServer;
+        if(authMethod == AuthMethod.TAUTH) {
+          saslRpcServer = new SaslRpcServer(authMethod, AuthConfigureHolder.getTauthSaslVersion() > 0 ? 1 : 0);
+        }else {
+          saslRpcServer = new SaslRpcServer(authMethod);
+        }
+
         SaslAuth.Builder builder = negotiateBuilder.addAuthsBuilder()
             .setMethod(authMethod.toString())
-            .setMechanism(saslRpcServer.mechanism);
+            .setMechanism(saslRpcServer.mechanism)
+            .setServerVersion(saslRpcServer.authVersion);
         if (saslRpcServer.protocol != null) {
           builder.setProtocol(saslRpcServer.protocol);
         }

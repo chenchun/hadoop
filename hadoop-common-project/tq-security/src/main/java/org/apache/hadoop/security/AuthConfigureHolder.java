@@ -23,6 +23,7 @@ public class AuthConfigureHolder {
   private static String AUTH_PROTOCOL_CONFIG_KEY = "auth.protocol.list";
   private static String PLAIN_PROTOCOL_CONFIG_KEY = "plain.protocol.list";
   private static String ALLOW_USER_LIST_KEY = "auth.allow.user.list";
+  private static String TAUTH_SASL_VERSION_KEY = "tauth.sasl.version";
 
   private static boolean AUTH_WEB_CONFIG_ENABLE = false;
   private static boolean AUTH_ENABLE = true;
@@ -31,6 +32,7 @@ public class AuthConfigureHolder {
   private static Set<String> ALLOW_USER_LIST = new HashSet<>();
   private static final ProtocolPolicyManagement PROTOCOL_POLICY_MANAGEMENT = new
       ProtocolPolicyManagement();
+  private static int TAUTH_SASL_VERSION = 1;
 
   static {
     refreshAuthConfig();
@@ -53,6 +55,7 @@ public class AuthConfigureHolder {
     TQ_TOKEN_ENABLE = Boolean.parseBoolean(Utils.getProperty(authProps, TQ_TOKEN_ENABLE_KEY, "true"));
     PROTOCOL_POLICY_MANAGEMENT.setAuthProtocols(Utils.getProperty(authProps, AUTH_PROTOCOL_CONFIG_KEY, ""));
     PROTOCOL_POLICY_MANAGEMENT.setPlainProtocols(Utils.getProperty(authProps, PLAIN_PROTOCOL_CONFIG_KEY, ""));
+    TAUTH_SASL_VERSION = Integer.parseInt(Utils.getProperty(authProps, TAUTH_SASL_VERSION_KEY, "1"));
     AuthConfigureHolder.setAllowUserList(Utils.getProperty(authProps, ALLOW_USER_LIST_KEY, ""));
 
     if (LOG.isDebugEnabled()) {
@@ -93,6 +96,10 @@ public class AuthConfigureHolder {
 
   public static boolean isTqTokenEnable() {
     return TQ_TOKEN_ENABLE;
+  }
+
+  public static int getTauthSaslVersion() {
+    return TAUTH_SASL_VERSION;
   }
 
   public static String toDigest() {

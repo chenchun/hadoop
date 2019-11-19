@@ -50,6 +50,12 @@ import javax.security.sasl.SaslException;
 import javax.security.sasl.SaslClient;
 
 import com.tencent.tdw.security.Tuple;
+import com.tencent.tdw.security.authentication.ServiceTarget;
+import com.tencent.tdw.security.authentication.tauth.AuthClient;
+import com.tencent.tdw.security.authentication.tauth.AuthClient2;
+import com.tencent.tdw.security.netbeans.AppServerInfo;
+import com.tencent.tdw.security.netbeans.AuthTicket;
+import com.tencent.tdw.security.netbeans.Ticket;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.classification.InterfaceAudience;
@@ -68,6 +74,13 @@ import org.apache.hadoop.ipc.protobuf.RpcHeaderProtos.RpcSaslProto.SaslAuth;
 import org.apache.hadoop.ipc.protobuf.RpcHeaderProtos.RpcSaslProto.SaslState;
 import org.apache.hadoop.security.SaslRpcServer.AuthMethod;
 import org.apache.hadoop.security.authentication.util.KerberosName;
+import org.apache.hadoop.security.sasl.TqClientCallbackHandler;
+import org.apache.hadoop.security.sasl.TqClientSecurityProvider;
+import org.apache.hadoop.security.sasl.TqTicketResponseToken;
+import org.apache.hadoop.security.sasl.TqAuthConst;
+import org.apache.hadoop.security.sasl.TqSaslClient;
+import org.apache.hadoop.security.sasl.TqSaslServer;
+import org.apache.hadoop.security.tauth.TAuthConst;
 import org.apache.hadoop.security.tauth.TAuthLoginModule;
 import org.apache.hadoop.security.tauth.TAuthSaslClient;
 import org.apache.hadoop.security.token.Token;
@@ -111,8 +124,8 @@ public class SaslRpcClient {
 
 
   public static void init(Configuration conf) {
-    if(!PROVIDER_INITIALIZED) {
-      Security.addProvider(new TAuthSaslClient.SecurityProvider());
+    if (!PROVIDER_INITIALIZED) {
+      Security.addProvider(new TqClientSecurityProvider());
       PROVIDER_INITIALIZED = true;
     }
   }
@@ -275,23 +288,32 @@ public class SaslRpcClient {
         TAuthLoginModule.TAuthCredential credential = TAuthLoginModule.TAuthCredential.getFromSubject(subject);
         if (credential == null || !credential.getLocalKeyManager().hasAnyKey()
             && conf.getBoolean(TAUTH_NOKEY_FALLBACK_ALLOWED, TAUTH_NOKEY_FALLBACK_ALLOWED_DEFAULT)) {
-          LOG.warn("Not found any key : " + ugi + " for service " +  serverAddr);
+          LOG.warn("Not found any key : " + ugi + " for service " + serverAddr);
           return null;
         }
-
+        int version = authType.getServerVersion();
+        if (LOG.isDebugEnabled()) {
+          LOG.debug("RPC Server ask TAUTH version:" + version);
+        }
+        String protocolName;
         ProtocolInfo protocolInfo = protocol.getAnnotation(ProtocolInfo.class);
         if (protocolInfo != null) {
-          saslCallback = new TAuthSaslClient.DefaultTAuthSaslCallbackHandler(ugi.getUserName(), serverAddr,
-              protocolInfo.protocolName());
+          protocolName = protocolInfo.protocolName();
         } else {
-          saslCallback = new TAuthSaslClient.DefaultTAuthSaslCallbackHandler(ugi.getUserName(), serverAddr, protocol);
+          protocolName = protocol.getName().replaceAll("PB", "");
+        }
+        final String userName = ugi.getUserName();
+        if (version == TAuthConst.VERSION) {
+          // reset mechanism
+          saslCallback = new TAuthSaslClient.DefaultTAuthSaslCallbackHandler(userName, serverAddr, protocolName);
+        } else if (version == TqAuthConst.VERSION) {
+          saslCallback = new TqAuthClientCallbackHandler(userName, credential, protocolName);
         }
         break;
       }
       default:
         throw new IOException("Unknown authentication method " + method);
     }
-    
     String mechanism = method.getMechanismName();
     if (LOG.isDebugEnabled()) {
       LOG.debug("Creating SASL " + mechanism + "(" + method + ") "
@@ -459,6 +481,13 @@ public class SaslRpcClient {
                     : new byte[0];
           }
           response = createSaslReply(SaslState.INITIATE, responseToken);
+          // ack version
+          if(authMethod == AuthMethod.TAUTH &&
+              saslAuthType.hasServerVersion() && saslAuthType.getServerVersion() > 0){
+            SaslAuth.Builder builder = SaslAuth.newBuilder(saslAuthType);
+            builder.setClientVersion(saslAuthType.getServerVersion());
+            saslAuthType = builder.build();
+          }
           response.addAuths(saslAuthType);
           break;
         }
@@ -739,6 +768,54 @@ public class SaslRpcClient {
               + rc.getDefaultText());
         rc.setText(rc.getDefaultText());
       }
+    }
+  }
+
+  private class TqAuthClientCallbackHandler extends TqClientCallbackHandler {
+    private final String userName;
+    private final TAuthLoginModule.TAuthCredential credential;
+    private final String protocolName;
+
+    public TqAuthClientCallbackHandler(String userName, TAuthLoginModule.TAuthCredential credential, String protocolName) {
+      this.userName = userName;
+      this.credential = credential;
+      this.protocolName = protocolName;
+    }
+
+    @Override
+    protected Tuple<byte[], byte[]> processChallenge(String target) throws Exception {
+      Ticket ticket = null;
+      try {
+        if (target != null && !TqSaslServer.DEFAULT_SERVER_NAME.equals(target)) {
+          AuthClient2 authClient = new AuthClient2(userName, credential.getLocalKeyManager());
+          ticket = authClient.ask(ServiceTarget.valueOf(target));
+        }
+      } catch (Exception e) {
+        LOG.error("Failed ask ticket for " + target + ", will try address and protocol index service", e);
+      }
+      if (ticket == null) {
+        AuthClient authClient = new AuthClient(userName, credential.getLocalKeyManager());
+        ticket = authClient.ask(new AppServerInfo(serverAddr.getAddress().getHostAddress(),
+            serverAddr.getPort(), protocolName));
+      }
+      AuthTicket authTicket = ticket.getAuthTicket();
+      if (LOG.isDebugEnabled()) {
+        LOG.debug("Got ticket for " + userName);
+      }
+      return Tuple.of(ticket.getSessionTicket().getSessionKey(),
+          new TqTicketResponseToken(authTicket.getEncryptedAuthenticator()
+              , authTicket.getServiceTicket(), authTicket.getSmkId())
+              .toBytes());
+    }
+
+    @Override
+    protected String getUserName() {
+      return userName;
+    }
+
+    @Override
+    protected byte[] getExtraId() {
+      return protocolName.getBytes();
     }
   }
 }

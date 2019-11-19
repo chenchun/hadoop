@@ -46,9 +46,13 @@ import javax.security.sasl.SaslException;
 import javax.security.sasl.SaslServer;
 import javax.security.sasl.SaslServerFactory;
 
+import com.tencent.tdw.security.Tuple;
 import com.tencent.tdw.security.authentication.Authentication;
 import com.tencent.tdw.security.authentication.service.SecureService;
 import com.tencent.tdw.security.authentication.service.SecureServiceFactory;
+import com.tencent.tdw.security.authentication.tauth.AuthServer;
+import com.tencent.tdw.security.authentication.tauth.ServerAuthResult;
+import com.tencent.tdw.security.netbeans.AuthTicket;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -59,6 +63,12 @@ import org.apache.hadoop.ipc.RetriableException;
 import org.apache.hadoop.ipc.Server;
 import org.apache.hadoop.ipc.Server.Connection;
 import org.apache.hadoop.ipc.StandbyException;
+import org.apache.hadoop.security.sasl.TqServerSecurityProvider;
+import org.apache.hadoop.security.sasl.TqTicketResponseToken;
+import org.apache.hadoop.security.sasl.TqAuthConst;
+import org.apache.hadoop.security.sasl.TqSaslServer;
+import org.apache.hadoop.security.sasl.TqServerCallbackHandler;
+import org.apache.hadoop.security.tauth.TAuthConst;
 import org.apache.hadoop.security.tauth.TAuthSaslServer;
 import org.apache.hadoop.security.token.SecretManager;
 import org.apache.hadoop.security.token.SecretManager.InvalidToken;
@@ -98,6 +108,7 @@ public class SaslRpcServer {
   @InterfaceAudience.Private
   @InterfaceStability.Unstable
   public AuthMethod authMethod;
+  public int authVersion;
   public String mechanism;
   public String protocol;
   public String serverId;
@@ -105,7 +116,14 @@ public class SaslRpcServer {
   @InterfaceAudience.Private
   @InterfaceStability.Unstable
   public SaslRpcServer(AuthMethod authMethod) throws IOException {
+    this(authMethod, 0);
+  }
+
+  @InterfaceAudience.Private
+  @InterfaceStability.Unstable
+  public SaslRpcServer(AuthMethod authMethod, int version) throws IOException {
     this.authMethod = authMethod;
+    this.authVersion = version;
     mechanism = authMethod.getMechanismName();
     switch (authMethod) {
       case SIMPLE: {
@@ -161,8 +179,17 @@ public class SaslRpcServer {
       }
       case TAUTH:{
         ugi = UserGroupInformation.getCurrentUser();
-        //no need callback
-        callback = null;
+        if (authVersion == 0) {
+          //no need callback
+          callback = null;
+        } else if (authVersion == 1) {
+          callback = new TqAuthServerCallbackHandler(saslProperties);
+        } else {
+          throw new IOException("Unknown version of TAUTH " + authVersion);
+        }
+        if (LOG.isDebugEnabled()) {
+          LOG.debug("TAUTH mechanism:" + mechanism +", version:" + authVersion);
+        }
         break;
       }
       default:
@@ -198,7 +225,7 @@ public class SaslRpcServer {
   public static void init(Configuration conf) {
     if (!PROVIDER_INITIALIZED) {
       Security.addProvider(new SaslPlainServer.SecurityProvider());
-      Security.addProvider(new TAuthSaslServer.SecurityProvider());
+      Security.addProvider(new TqServerSecurityProvider());
       // passing null so factory is populated with all possibilities.  the
       // properties passed when instantiating a server are what really matter
       saslFactory = new FastSaslServerFactory(null);
@@ -260,7 +287,7 @@ public class SaslRpcServer {
     DIGEST((byte) 82, "DIGEST-MD5"),
     TOKEN((byte) 82, "DIGEST-MD5"),
     PLAIN((byte) 83, "PLAIN"),
-    TAUTH((byte) 84, "TAUTH");
+    TAUTH((byte) 84, TqAuthConst.TAUTH);
 
     /** The code for this method. */
     public final byte code;
@@ -470,6 +497,44 @@ public class SaslRpcServer {
     @Override
     public String[] getMechanismNames(Map<String, ?> props) {
       return factoryCache.keySet().toArray(new String[0]);
+    }
+  }
+
+  private static class TqAuthServerCallbackHandler extends TqServerCallbackHandler {
+    private final Map<String, ?> saslProperties;
+
+    public TqAuthServerCallbackHandler(Map<String, ?> saslProperties) {
+      this.saslProperties = saslProperties;
+    }
+
+    @Override
+    protected boolean isNeedAuth(byte[] extraId) {
+      return AuthConfigureHolder.isAuthEnable()
+          && (extraId == null
+          || AuthConfigureHolder.getProtocolPolicyManagement().isNeedAuth(new String(extraId)));
+    }
+
+    @Override
+    protected boolean isForbidden(String userName) {
+      return AuthConfigureHolder.isNotAllow(userName);
+    }
+
+    @Override
+    protected Tuple<byte[], String> processResponse(byte[] response) throws Exception {
+      TqTicketResponseToken token = TqTicketResponseToken.valueOf(response);
+      AuthServer authServer = AuthServer.getDefault();
+      ServerAuthResult ret = authServer.auth(new AuthTicket(token.getSmkId(),
+          token.getServiceTicket(), token.getAuthenticator()));
+      return Tuple.of(ret.getTicket().getSessionKey(), ret.getAuthenticator().getPrinciple());
+    }
+
+    @Override
+    protected String getServiceName() {
+      Object serviceNameObj = saslProperties.get("tq.service.name");
+      if (serviceNameObj != null) {
+        return serviceNameObj.toString();
+      }
+      return Utils.getSystemPropertyOrEnvVar("tq.service.name");
     }
   }
 }

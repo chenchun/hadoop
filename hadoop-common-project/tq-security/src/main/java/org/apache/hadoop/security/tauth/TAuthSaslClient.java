@@ -24,22 +24,10 @@ import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.security.AccessControlContext;
 import java.security.AccessController;
-import java.security.Provider;
 import java.util.Map;
 import java.util.Objects;
 
 public final class TAuthSaslClient extends TAuthSaslBase implements SaslClient {
-
-
-  public static class SecurityProvider extends Provider {
-
-    public SecurityProvider() {
-      super("TAuthSaslClient", 1.0, "SASL TAUTH Authentication Client");
-      put("SaslClientFactory.TAUTH",
-          TAuthFactory.class.getName());
-    }
-
-  }
 
   public static final Log LOG = LogFactory.getLog(TAuthSaslClient.class);
 
