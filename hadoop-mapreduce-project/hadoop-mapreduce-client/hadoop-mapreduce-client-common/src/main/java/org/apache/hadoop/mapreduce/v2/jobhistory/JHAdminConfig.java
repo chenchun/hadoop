@@ -93,6 +93,26 @@ public class JHAdminConfig {
    **/
   public static final String MR_HISTORY_INTERMEDIATE_DONE_DIR =
     MR_HISTORY_PREFIX + "intermediate-done-dir";
+
+  /**
+   *  Path where history files should be stored after a job finished and before
+   *  they are pulled into the job history server.
+   **/
+  public static final String MR_HISTORY_INTERMEDIATE_DONE_DIR_DATE_FORMAT =
+      MR_HISTORY_PREFIX + "intermediate-done-dir.date-format";
+
+  /**
+   *  Path where history files should be stored after a job finished and before
+   *  they are pulled into the job history server.
+   **/
+  public static final boolean DEFAULT_MR_HISTORY_INTERMEDIATE_DONE_DIR_DATE_FORMAT = false;
+
+  /**
+   *  Path where history files should be stored after a job finished and before
+   *  they are pulled into the job history server.
+   **/
+  public static final String MR_HISTORY_INTERMEDIATE_LOCAL_DONE_DIR =
+      MR_HISTORY_PREFIX + "intermediate-done-local-dir";
   
   /** Size of the job list cache.*/
   public static final String MR_HISTORY_JOBLIST_CACHE_SIZE =
@@ -141,6 +161,9 @@ public class JHAdminConfig {
   /** To enable https in MR history server */
   public static final String MR_HS_HTTP_POLICY = MR_HISTORY_PREFIX
       + "http.policy";
+  public static final String MR_HISTORY_LOCAL_ENABLE = MR_HISTORY_PREFIX
+      + "local.enable";
+  public static final boolean DEFAULT_MR_HISTORY_LOCAL_ENABLE = true;
   public static String DEFAULT_MR_HS_HTTP_POLICY =
           HttpConfig.Policy.HTTP_ONLY.name();
   
