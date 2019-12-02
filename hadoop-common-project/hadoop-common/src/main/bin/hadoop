@@ -44,6 +44,7 @@ function print_usage(){
   echo "  credential           interact with credential providers"
   echo "  daemonlog            get/set the log level for each daemon"
   echo "  trace                view and modify Hadoop tracing settings"
+  echo "  cfg                  operate with remote config resource"
   echo ""
   echo "Most commands print help when invoked w/o parameters."
 }
@@ -134,6 +135,8 @@ case $COMMAND in
         echo $CLASSPATH
         exit
       fi
+    elif [ "$COMMAND" = "cfg" ] ; then
+      CLASS=org.apache.hadoop.conf.DistributedConfigHelper
     elif [[ "$COMMAND" = -*  ]] ; then
         # class and package names cannot begin with a -
         echo "Error: No command named \`$COMMAND' was found. Perhaps you meant \`hadoop ${COMMAND#-}'"
