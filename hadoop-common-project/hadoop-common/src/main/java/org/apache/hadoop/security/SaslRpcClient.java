@@ -300,8 +300,9 @@ public class SaslRpcClient {
         if (protocolInfo != null) {
           protocolName = protocolInfo.protocolName();
         } else {
-          protocolName = protocol.getName().replaceAll("PB", "");
+          protocolName = protocol.getName();
         }
+        protocolName = protocolName.replaceAll("PB", "");
         final String userName = ugi.getUserName();
         if (version == TAuthConst.VERSION) {
           // reset mechanism

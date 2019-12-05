@@ -45,7 +45,11 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
     Preconditions.checkNotNull(tokenIdent);
     Preconditions.checkNotNull(tokenInfo);
     try {
-      return TokenUtil.push(tokenIdent, tokenInfo);
+      long id =  TokenUtil.push(tokenIdent, tokenInfo);
+      if (LOG.isDebugEnabled()) {
+        LOG.debug("Pushed union token:" + id + "-" + tokenIdent);
+      }
+      return id;
     } catch (Exception e) {
       LOG.error("push token failed", e);
     }
@@ -68,6 +72,9 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
     } catch (Exception e) {
       LOG.error("push token failed", e);
     }
+    if (LOG.isDebugEnabled()) {
+      LOG.debug("Update token:" + globalId + "-" + tokenInfo);
+    }
   }
 
 
@@ -81,9 +88,13 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
     Preconditions.checkArgument(globalId > -1);
 
     try {
-      return TokenUtil.pull(globalId);
+      Token token = TokenUtil.pull(globalId);
+      if (LOG.isDebugEnabled()) {
+        LOG.debug("Pulled token:" + globalId + "-" + token);
+      }
+      return token;
     } catch (Exception e) {
-      LOG.error("pull globalToken failed", e);
+      LOG.error("Pull globalToken failed", e);
       return null;
     }
   }
@@ -103,6 +114,9 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
     } catch (Exception e) {
       LOG.error("cancel token failed", e);
     }
+    if (LOG.isDebugEnabled()) {
+      LOG.debug("Canceled token:" + globalId);
+    }
   }
 
   public TokenInformation fetchTokenInfo(long globalId) {
@@ -119,6 +133,10 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
     try {
       TokenInformation tInfo = TokenUtil.pullInfo(globalId);
       Preconditions.checkNotNull(tInfo, "remote token is not found,global id=" + globalId);
+
+      if (LOG.isDebugEnabled()) {
+        LOG.debug("Fetched token:" + globalId + "-" + tInfo);
+      }
       return tInfo;
     } catch (Exception e) {
       LOG.error("fetch token info failed", e);

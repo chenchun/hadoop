@@ -90,7 +90,6 @@ extends AbstractDelegationTokenIdentifier>
    */
   private DelegationKey currentKey;
 
-  private boolean unionToken;
   private long keyUpdateInterval;
   private long tokenMaxLifetime;
   private long tokenRemoverScanInterval;
@@ -109,7 +108,7 @@ extends AbstractDelegationTokenIdentifier>
    */
   protected Object noInterruptsLock = new Object();
 
-  private UnionDelegationTokenManager<TokenIdent> unionDelegationTokenManager;
+  protected UnionDelegationTokenManager<TokenIdent> unionDelegationTokenManager;
 
   /**
    * Create a secret manager
@@ -142,13 +141,12 @@ extends AbstractDelegationTokenIdentifier>
    */
   public AbstractDelegationTokenSecretManager(long delegationKeyUpdateInterval,
       long delegationTokenMaxLifetime, long delegationTokenRenewInterval,
-      long delegationTokenRemoverScanInterval, UnionDelegationTokenManager unionDelegationTokenManager) {
+      long delegationTokenRemoverScanInterval, UnionDelegationTokenManager<TokenIdent> unionDelegationTokenManager) {
     this.keyUpdateInterval = delegationKeyUpdateInterval;
     this.tokenMaxLifetime = delegationTokenMaxLifetime;
     this.tokenRenewInterval = delegationTokenRenewInterval;
     this.tokenRemoverScanInterval = delegationTokenRemoverScanInterval;
     this.storeTokenTrackingId = false;
-    this.unionToken = unionDelegationTokenManager != null;
     this.unionDelegationTokenManager = unionDelegationTokenManager;
   }
 
@@ -160,7 +158,7 @@ extends AbstractDelegationTokenIdentifier>
       running = true;
       tokenRemoverThread = new Daemon(new ExpiredTokenRemover());
       tokenRemoverThread.start();
-      if(unionToken){
+      if (isUnionTokenEnable()) {
         unionDelegationTokenManager.startThreads();
       }
     }
@@ -220,7 +218,7 @@ extends AbstractDelegationTokenIdentifier>
 
   // RM
   protected void removeStoredToken(TokenIdent ident) throws IOException {
-    if (unionToken && ident.isUnion()) {
+    if (isUnionTokenEnable() && ident.isUnion()) {
       unionDelegationTokenManager.cancelToken(ident.getId());
     }
   }
@@ -307,14 +305,15 @@ extends AbstractDelegationTokenIdentifier>
    * based implementations
    */
   protected DelegationTokenInformation getTokenInfo(TokenIdent ident) {
-    if (unionToken && ident.isUnion()) {
+    DelegationTokenInformation tokenInformation = currentTokens.get(ident);
+    if (tokenInformation == null && isUnionTokenEnable() && ident.isUnion()) {
       TokenInformation globalTokenInfo = unionDelegationTokenManager.getToken(ident.getId(),
           unionDelegationTokenManager.getConverter().toId(ident));
       if (globalTokenInfo != null) {
-        return unionDelegationTokenManager.getConverter().toInfo(globalTokenInfo);
+        tokenInformation = unionDelegationTokenManager.getConverter().toInfo(globalTokenInfo);
       }
     }
-    return currentTokens.get(ident);
+    return tokenInformation;
   }
 
   /**
@@ -335,7 +334,7 @@ extends AbstractDelegationTokenIdentifier>
       DelegationTokenInformation tokenInfo) throws IOException {
     currentTokens.put(ident, tokenInfo);
     updateStoredToken(ident, tokenInfo.getRenewDate());
-    if(unionToken && ident.isUnion()) {
+    if (isUnionTokenEnable() && ident.isUnion()) {
       unionDelegationTokenManager.updateToken(
           ident.getId(), unionDelegationTokenManager.getConverter().toInfo(tokenInfo));
     }
@@ -443,7 +442,7 @@ extends AbstractDelegationTokenIdentifier>
     identifier.setMaxDate(now + tokenMaxLifetime);
     identifier.setMasterKeyId(currentKey.getKeyId());
     identifier.setSequenceNumber(sequenceNum);
-    if(unionToken) {
+    if (isUnionTokenEnable()) {
       long id = unionDelegationTokenManager.pushToken(
           unionDelegationTokenManager.getConverter().toId(identifier), TOKEN_INFO_PLACEHOLDER);
       if (id > 0) {
@@ -455,7 +454,7 @@ extends AbstractDelegationTokenIdentifier>
     byte[] password = createPassword(identifier.getBytes(), currentKey.getKey());
     DelegationTokenInformation tokenInfo = new DelegationTokenInformation(now
         + tokenRenewInterval, password, getTrackingIdIfEnabled(identifier));
-    if(unionToken) {
+    if (isUnionTokenEnable()) {
       unionDelegationTokenManager.updateToken(identifier.getId(),
           unionDelegationTokenManager.getConverter().toInfo(tokenInfo));
     }
@@ -710,7 +709,7 @@ extends AbstractDelegationTokenIdentifier>
             "Unable to join on token removal thread", e);
       }
     }
-    if(unionToken){
+    if (isUnionTokenEnable()) {
       unionDelegationTokenManager.stopThreads();
     }
   }
@@ -770,6 +769,18 @@ extends AbstractDelegationTokenIdentifier>
    */
   public TokenIdent decodeTokenIdentifier(Token<TokenIdent> token) throws IOException {
     return token.decodeIdentifier();
+  }
+
+  public void register(UnionDelegationTokenManager<TokenIdent> unionDelegationTokenManager) {
+    Preconditions.checkState(!running);
+    Preconditions.checkArgument(unionDelegationTokenManager != null);
+    synchronized (this) {
+      this.unionDelegationTokenManager = unionDelegationTokenManager;
+    }
+  }
+  
+  public boolean isUnionTokenEnable(){
+    return unionDelegationTokenManager != null;
   }
 
 }
