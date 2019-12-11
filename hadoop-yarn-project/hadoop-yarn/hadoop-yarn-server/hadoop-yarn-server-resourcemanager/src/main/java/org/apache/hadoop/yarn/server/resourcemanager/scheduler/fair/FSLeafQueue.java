@@ -142,6 +142,7 @@ public class FSLeafQueue extends FSQueue {
   public boolean removeNonRunnableApp(FSAppAttempt app) {
     writeLock.lock();
     try {
+      app.setRemoved();
       return nonRunnableApps.remove(app);
     } finally {
       writeLock.unlock();
@@ -330,8 +331,18 @@ public class FSLeafQueue extends FSQueue {
     } finally {
       readLock.unlock();
     }
+
+    if (node.isRemoved()) {
+      LOG.debug(node.getNodeName() + " has been removed, skip assign container for it.");
+      return assigned;
+    }
+
     for (FSAppAttempt sched : pendingForResourceApps) {
       if (SchedulerAppUtils.isPlaceBlacklisted(sched, node, LOG)) {
+        continue;
+      }
+      if (sched.isRemoved()) {
+        LOG.debug(sched.getName() + " has been removed, skip assign container for it.");
         continue;
       }
       assigned = sched.assignContainer(node);

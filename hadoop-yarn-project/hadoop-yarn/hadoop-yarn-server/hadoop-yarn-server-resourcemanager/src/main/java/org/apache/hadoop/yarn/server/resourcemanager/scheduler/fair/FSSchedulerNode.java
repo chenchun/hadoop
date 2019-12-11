@@ -36,6 +36,7 @@ public class FSSchedulerNode extends SchedulerNode {
   private static final Log LOG = LogFactory.getLog(FSSchedulerNode.class);
 
   private FSAppAttempt reservedAppSchedulable;
+  private boolean isRemoved = false;
 
   public FSSchedulerNode(RMNode node, boolean usePortForNodeName) {
     super(node, usePortForNodeName);
@@ -101,5 +102,13 @@ public class FSSchedulerNode extends SchedulerNode {
 
   public synchronized FSAppAttempt getReservedAppSchedulable() {
     return reservedAppSchedulable;
+  }
+
+  public void setRemoved(boolean isRemoved) {
+    this.isRemoved = isRemoved;
+  }
+
+  public boolean isRemoved() {
+    return this.isRemoved;
   }
 }

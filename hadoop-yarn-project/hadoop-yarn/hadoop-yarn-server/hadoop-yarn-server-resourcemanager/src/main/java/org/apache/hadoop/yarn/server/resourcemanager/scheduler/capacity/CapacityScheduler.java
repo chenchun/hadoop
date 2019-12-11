@@ -2209,4 +2209,10 @@ public class CapacityScheduler extends
   public PreemptionManager getPreemptionManager() {
     return preemptionManager;
   }
+
+  public void lock() {
+  }
+
+  public void unlock() {
+  }
 }

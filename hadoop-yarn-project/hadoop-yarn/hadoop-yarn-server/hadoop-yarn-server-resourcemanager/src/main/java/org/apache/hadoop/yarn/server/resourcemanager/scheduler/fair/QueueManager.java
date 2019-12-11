@@ -170,7 +170,7 @@ public class QueueManager {
           // if the queue doesn't exist,create it and return
           queue = createQueue(name, queueType);
         }
-        if (queue != null) {
+        if (recomputeSteadyShares) {
           rootQueue.recomputeSteadyShares();
         }
       }

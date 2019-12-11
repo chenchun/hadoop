@@ -87,6 +87,9 @@ public class FSAppAttempt extends SchedulerApplicationAttempt
   private Map<String, Set<String>> reservations = new HashMap<>();
 
   private List<NodeId> blacklistNodeIds = new ArrayList<NodeId>();
+
+  private boolean isRemoved = false;
+
   /**
    * Delay scheduling: We often want to prioritize scheduling of node-local
    * containers over rack-local or off-switch containers. To achieve this
@@ -974,5 +977,13 @@ public class FSAppAttempt extends SchedulerApplicationAttempt
       }
     }
     return toBePreempted;
+  }
+
+  public void setRemoved() {
+    isRemoved = true;
+  }
+
+  public boolean isRemoved() {
+    return isRemoved;
   }
 }

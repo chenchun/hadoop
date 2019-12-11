@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -206,6 +207,8 @@ public class FairScheduler extends
   boolean maxAssignDynamic;
   protected int maxAssign; // Max containers to assign per heartbeat
 
+  private ReentrantLock lock;
+
   @VisibleForTesting
   final MaxRunningAppsEnforcer maxRunningEnforcer;
 
@@ -223,6 +226,15 @@ public class FairScheduler extends
     allocsLoader = new AllocationFileLoaderService();
     queueMgr = new QueueManager(this);
     maxRunningEnforcer = new MaxRunningAppsEnforcer(this);
+    lock = new ReentrantLock();
+  }
+
+  public void lock() {
+    lock.lock();
+  }
+
+  public void unlock() {
+    lock.unlock();
   }
 
   public boolean isAtLeastReservationThreshold(
@@ -345,35 +357,40 @@ public class FairScheduler extends
    * fair shares, deficits, minimum slot allocations, and amount of used and
    * required resources per job.
    */
-  protected synchronized void update() {
+  protected void update() {
     long start = getClock().getTime();
-    updateStarvationStats(); // Determine if any queues merit preemption
+    lock();
+    try {
+      updateStarvationStats(); // Determine if any queues merit preemption
 
-    FSQueue rootQueue = queueMgr.getRootQueue();
+      FSQueue rootQueue = queueMgr.getRootQueue();
 
-    // Recursively update demands for all queues
-    rootQueue.updateDemand();
+      // Recursively update demands for all queues
+      rootQueue.updateDemand();
 
-    rootQueue.setFairShare(clusterResource);
-    // Recursively compute fair shares for all queues
-    // and update metrics
-    rootQueue.recomputeShares();
-    updateRootQueueMetrics();
+      rootQueue.setFairShare(clusterResource);
+      // Recursively compute fair shares for all queues
+      // and update metrics
+      rootQueue.recomputeShares();
+      updateRootQueueMetrics();
 
-    if (LOG.isDebugEnabled()) {
-      if (--updatesToSkipForDebug < 0) {
-        updatesToSkipForDebug = UPDATE_DEBUG_FREQUENCY;
-        LOG.debug("Cluster Capacity: " + clusterResource +
-            "  Allocations: " + rootMetrics.getAllocatedResources() +
-            "  Availability: " + Resource.newInstance(
-            rootMetrics.getAvailableMB(),
-            rootMetrics.getAvailableVirtualCores()) +
-            "  Demand: " + rootQueue.getDemand());
+      if (LOG.isDebugEnabled()) {
+        if (--updatesToSkipForDebug < 0) {
+          updatesToSkipForDebug = UPDATE_DEBUG_FREQUENCY;
+          LOG.debug("Cluster Capacity: " + clusterResource +
+                  "  Allocations: " + rootMetrics.getAllocatedResources() +
+                  "  Availability: " + Resource.newInstance(
+                  rootMetrics.getAvailableMB(),
+                  rootMetrics.getAvailableVirtualCores()) +
+                  "  Demand: " + rootQueue.getDemand());
+        }
       }
-    }
 
-    long duration = getClock().getTime() - start;
-    fsOpDurations.addUpdateCallDuration(duration);
+      long duration = getClock().getTime() - start;
+      fsOpDurations.addUpdateCallDuration(duration);
+    } finally {
+      unlock();
+    }
   }
 
   /**
@@ -395,23 +412,28 @@ public class FairScheduler extends
    * such queues exist, compute how many tasks of each type need to be preempted
    * and then select the right ones using preemptTasks.
    */
-  protected synchronized void preemptTasksIfNecessary() {
-    if (!shouldAttemptPreemption()) {
-      return;
-    }
+  protected void preemptTasksIfNecessary() {
+    lock();
+    try {
+      if (!shouldAttemptPreemption()) {
+        return;
+      }
 
-    long curTime = getClock().getTime();
-    if (curTime - lastPreemptCheckTime < preemptionInterval) {
-      return;
-    }
-    lastPreemptCheckTime = curTime;
+      long curTime = getClock().getTime();
+      if (curTime - lastPreemptCheckTime < preemptionInterval) {
+        return;
+      }
+      lastPreemptCheckTime = curTime;
 
-    Resource resToPreempt = Resources.clone(Resources.none());
-    for (FSLeafQueue sched : queueMgr.getLeafQueues()) {
-      Resources.addTo(resToPreempt, resourceDeficit(sched, curTime));
-    }
-    if (isResourceGreaterThanNone(resToPreempt)) {
-      preemptResources(resToPreempt);
+      Resource resToPreempt = Resources.clone(Resources.none());
+      for (FSLeafQueue sched : queueMgr.getLeafQueues()) {
+        Resources.addTo(resToPreempt, resourceDeficit(sched, curTime));
+      }
+      if (isResourceGreaterThanNone(resToPreempt)) {
+        preemptResources(resToPreempt);
+      }
+    } finally {
+      unlock();
     }
   }
 
@@ -552,13 +574,13 @@ public class FairScheduler extends
     return deficit;
   }
 
-  public synchronized RMContainerTokenSecretManager
+  public RMContainerTokenSecretManager
       getContainerTokenSecretManager() {
     return rmContext.getContainerTokenSecretManager();
   }
 
   // synchronized for sizeBasedWeight
-  public synchronized ResourceWeights getAppWeight(FSAppAttempt app) {
+  public ResourceWeights getAppWeight(FSAppAttempt app) {
     double weight = 1.0;
     if (sizeBasedWeight) {
       // Set weight based on current memory demand
@@ -602,7 +624,7 @@ public class FairScheduler extends
     return continuousSchedulingEnabled;
   }
 
-  public synchronized int getContinuousSchedulingSleepMs() {
+  public int getContinuousSchedulingSleepMs() {
     return continuousSchedulingSleepMs;
   }
 
@@ -624,7 +646,7 @@ public class FairScheduler extends
    * user. This will accept a new app even if the user or queue is above
    * configured limits, but the app will not be marked as runnable.
    */
-  protected synchronized void addApplication(ApplicationId applicationId,
+  protected void addApplication(ApplicationId applicationId,
       String queueName, String user, boolean isAppRecovering) {
     if (queueName == null || queueName.isEmpty()) {
       String message = "Reject application " + applicationId +
@@ -689,7 +711,7 @@ public class FairScheduler extends
   /**
    * Add a new application attempt to the scheduler.
    */
-  protected synchronized void addApplicationAttempt(
+  protected void addApplicationAttempt(
       ApplicationAttemptId applicationAttemptId,
       boolean transferStateFromPreviousAttempt,
       boolean isAttemptRecovering) {
@@ -775,7 +797,7 @@ public class FairScheduler extends
     return queue;
   }
 
-  private synchronized void removeApplication(ApplicationId applicationId,
+  private void removeApplication(ApplicationId applicationId,
       RMAppState finalState) {
     SchedulerApplication<FSAppAttempt> application =
         applications.get(applicationId);
@@ -787,7 +809,7 @@ public class FairScheduler extends
     applications.remove(applicationId);
   }
 
-  private synchronized void removeApplicationAttempt(
+  private void removeApplicationAttempt(
       ApplicationAttemptId applicationAttemptId,
       RMAppAttemptState rmAppAttemptFinalState, boolean keepContainers) {
     LOG.info("Application " + applicationAttemptId + " is done." +
@@ -846,41 +868,46 @@ public class FairScheduler extends
    * Clean up a completed container.
    */
   @Override
-  protected synchronized void completedContainerInternal(
+  protected void completedContainerInternal(
       RMContainer rmContainer, ContainerStatus containerStatus,
       RMContainerEventType event) {
 
-    Container container = rmContainer.getContainer();
+    lock();
+    try {
+      Container container = rmContainer.getContainer();
 
-    // Get the application for the finished container
-    FSAppAttempt application =
-        getCurrentAttemptForContainer(container.getId());
-    ApplicationId appId =
-        container.getId().getApplicationAttemptId().getApplicationId();
-    if (application == null) {
-      LOG.info("Container " + container + " of" +
-          " finished application " + appId +
-          " completed with event " + event);
-      return;
+      // Get the application for the finished container
+      FSAppAttempt application =
+              getCurrentAttemptForContainer(container.getId());
+      ApplicationId appId =
+              container.getId().getApplicationAttemptId().getApplicationId();
+      if (application == null) {
+        LOG.info("Container " + container + " of" +
+                " finished application " + appId +
+                " completed with event " + event);
+        return;
+      }
+
+      // Get the node on which the container was allocated
+      FSSchedulerNode node = getFSSchedulerNode(container.getNodeId());
+
+      if (rmContainer.getState() == RMContainerState.RESERVED) {
+        application.unreserve(rmContainer.getReservedPriority(), node);
+      } else {
+        application.containerCompleted(rmContainer, containerStatus, event);
+        node.releaseContainer(rmContainer.getContainerId(), false);
+        updateRootQueueMetrics();
+      }
+
+      LOG.info("Application attempt " + application.getApplicationAttemptId()
+              + " released container " + container.getId() + " on node: " + node
+              + " with event: " + event);
+    } finally {
+      unlock();
     }
-
-    // Get the node on which the container was allocated
-    FSSchedulerNode node = getFSSchedulerNode(container.getNodeId());
-
-    if (rmContainer.getState() == RMContainerState.RESERVED) {
-      application.unreserve(rmContainer.getReservedPriority(), node);
-    } else {
-      application.containerCompleted(rmContainer, containerStatus, event);
-      node.releaseContainer(rmContainer.getContainerId(), false);
-      updateRootQueueMetrics();
-    }
-
-    LOG.info("Application attempt " + application.getApplicationAttemptId()
-        + " released container " + container.getId() + " on node: " + node
-        + " with event: " + event);
   }
 
-  private synchronized void addNode(List<NMContainerStatus> containerReports,
+  private void addNode(List<NMContainerStatus> containerReports,
       RMNode node) {
     FSSchedulerNode schedulerNode = new FSSchedulerNode(node, usePortForNodeName);
     nodes.put(node.getNodeID(), schedulerNode);
@@ -904,7 +931,7 @@ public class FairScheduler extends
     updateRootQueueMetrics();
   }
 
-  private synchronized void removeNode(RMNode rmNode) {
+  private void removeNode(RMNode rmNode) {
     FSSchedulerNode node = getFSSchedulerNode(rmNode.getNodeID());
     // This can occur when an UNHEALTHY node reconnects
     if (node == null) {
@@ -936,6 +963,7 @@ public class FairScheduler extends
           RMContainerEventType.KILL);
     }
 
+    node.setRemoved(true);
     nodes.remove(rmNode.getNodeID());
     String rackName = node.getRackName() == null ? "NULL" : node.getRackName();
     if (nodesPerRack.containsKey(rackName)
@@ -1038,7 +1066,7 @@ public class FairScheduler extends
   /**
    * Process a heartbeat update from a node.
    */
-  private synchronized void nodeUpdate(RMNode nm) {
+  private void nodeUpdate(RMNode nm) {
     long start = getClock().getTime();
     if (LOG.isDebugEnabled()) {
       LOG.debug("nodeUpdate: " + nm + " cluster capacity: " + clusterResource);
@@ -1104,8 +1132,11 @@ public class FairScheduler extends
     // containers on emptier nodes first, facilitating an even spread. This
     // requires holding the scheduler lock, so that the space available on a
     // node doesn't change during the sort.
-    synchronized (this) {
+    lock();
+    try {
       Collections.sort(nodeIdList, nodeAvailableResourceComparator);
+    } finally {
+      unlock();
     }
 
     // iterate all nodes
@@ -1167,52 +1198,59 @@ public class FairScheduler extends
   }
 
   @VisibleForTesting
-  synchronized void attemptScheduling(FSSchedulerNode node) {
+  void attemptScheduling(FSSchedulerNode node) {
     if (rmContext.isWorkPreservingRecoveryEnabled()
         && !rmContext.isSchedulerReadyForAllocatingContainers()) {
       return;
     }
 
-    final NodeId nodeID = node.getNodeID();
-    if (!nodes.containsKey(nodeID)) {
-      // The node might have just been removed while this thread was waiting
-      // on the synchronized lock before it entered this synchronized method
-      LOG.info("Skipping scheduling as the node " + nodeID +
-          " has been removed");
-      return;
-    }
+    lock();
+    try {
+      final NodeId nodeID = node.getNodeID();
+      if (!nodes.containsKey(nodeID)) {
+        // The node might have just been removed while this thread was waiting
+        // on the synchronized lock before it entered this synchronized method
+        LOG.info("Skipping scheduling as the node " + nodeID +
+                " has been removed");
+        return;
+      }
 
-    // Assign new containers...
-    // 1. Check for reserved applications
-    // 2. Schedule if there are no reservations
+      // Assign new containers...
+      // 1. Check for reserved applications
+      // 2. Schedule if there are no reservations
 
-    boolean validReservation = false;
-    FSAppAttempt reservedAppSchedulable = node.getReservedAppSchedulable();
-    if (reservedAppSchedulable != null) {
-      validReservation = reservedAppSchedulable.assignReservedContainer(node);
-    }
-    if (!validReservation) {
-      // No reservation, schedule at queue which is farthest below fair share
-      int assignedContainers = 0;
-      Resource assignedResource = Resources.clone(Resources.none());
-      Resource maxResourcesToAssign =
-          Resources.multiply(node.getAvailableResource(), 0.5f);
-      while (node.getReservedContainer() == null) {
-        boolean assignedContainer = false;
-        Resource assignment = queueMgr.getRootQueue().assignContainer(node);
-        if (!assignment.equals(Resources.none())) {
-          assignedContainers++;
-          assignedContainer = true;
-          Resources.addTo(assignedResource, assignment);
-        }
-        if (!assignedContainer) { break; }
-        if (!shouldContinueAssigning(assignedContainers,
-            maxResourcesToAssign, assignedResource)) {
-          break;
+      boolean validReservation = false;
+      FSAppAttempt reservedAppSchedulable = node.getReservedAppSchedulable();
+      if (reservedAppSchedulable != null) {
+        validReservation = reservedAppSchedulable.assignReservedContainer(node);
+      }
+      if (!validReservation) {
+        // No reservation, schedule at queue which is farthest below fair share
+        int assignedContainers = 0;
+        Resource assignedResource = Resources.clone(Resources.none());
+        Resource maxResourcesToAssign =
+                Resources.multiply(node.getAvailableResource(), 0.5f);
+        while (node.getReservedContainer() == null) {
+          boolean assignedContainer = false;
+          Resource assignment = queueMgr.getRootQueue().assignContainer(node);
+          if (!assignment.equals(Resources.none())) {
+            assignedContainers++;
+            assignedContainer = true;
+            Resources.addTo(assignedResource, assignment);
+          }
+          if (!assignedContainer) {
+            break;
+          }
+          if (!shouldContinueAssigning(assignedContainers,
+                  maxResourcesToAssign, assignedResource)) {
+            break;
+          }
         }
       }
+      updateRootQueueMetrics();
+    } finally {
+      unlock();
     }
-    updateRootQueueMetrics();
   }
 
   public FSAppAttempt getSchedulerApp(ApplicationAttemptId appAttemptId) {
@@ -1265,22 +1303,37 @@ public class FairScheduler extends
         throw new RuntimeException("Unexpected event type: " + event);
       }
       NodeAddedSchedulerEvent nodeAddedEvent = (NodeAddedSchedulerEvent)event;
-      addNode(nodeAddedEvent.getContainerReports(),
-          nodeAddedEvent.getAddedRMNode());
+      lock();
+      try {
+        addNode(nodeAddedEvent.getContainerReports(),
+                nodeAddedEvent.getAddedRMNode());
+      } finally {
+        unlock();
+      }
       break;
     case NODE_REMOVED:
       if (!(event instanceof NodeRemovedSchedulerEvent)) {
         throw new RuntimeException("Unexpected event type: " + event);
       }
       NodeRemovedSchedulerEvent nodeRemovedEvent = (NodeRemovedSchedulerEvent)event;
-      removeNode(nodeRemovedEvent.getRemovedRMNode());
+      lock();
+      try {
+        removeNode(nodeRemovedEvent.getRemovedRMNode());
+      } finally {
+        unlock();
+      }
       break;
     case NODE_UPDATE:
       if (!(event instanceof NodeUpdateSchedulerEvent)) {
         throw new RuntimeException("Unexpected event type: " + event);
       }
       NodeUpdateSchedulerEvent nodeUpdatedEvent = (NodeUpdateSchedulerEvent)event;
-      nodeUpdate(nodeUpdatedEvent.getRMNode());
+      lock();
+      try {
+        nodeUpdate(nodeUpdatedEvent.getRMNode());
+      } finally {
+        unlock();
+      }
       break;
     case APP_ADDED:
       if (!(event instanceof AppAddedSchedulerEvent)) {
@@ -1293,9 +1346,14 @@ public class FairScheduler extends
               appAddedEvent.getReservationID(),
               appAddedEvent.getIsAppRecovering());
       if (queueName != null) {
-        addApplication(appAddedEvent.getApplicationId(),
-            queueName, appAddedEvent.getUser(),
-            appAddedEvent.getIsAppRecovering());
+        lock();
+        try {
+          addApplication(appAddedEvent.getApplicationId(),
+                  queueName, appAddedEvent.getUser(),
+                  appAddedEvent.getIsAppRecovering());
+        } finally {
+          unlock();
+        }
       }
       break;
     case APP_REMOVED:
@@ -1303,8 +1361,13 @@ public class FairScheduler extends
         throw new RuntimeException("Unexpected event type: " + event);
       }
       AppRemovedSchedulerEvent appRemovedEvent = (AppRemovedSchedulerEvent)event;
-      removeApplication(appRemovedEvent.getApplicationID(),
-        appRemovedEvent.getFinalState());
+      lock();
+      try {
+        removeApplication(appRemovedEvent.getApplicationID(),
+                appRemovedEvent.getFinalState());
+      } finally {
+        unlock();
+      }
       break;
     case NODE_RESOURCE_UPDATE:
       if (!(event instanceof NodeResourceUpdateSchedulerEvent)) {
@@ -1312,8 +1375,13 @@ public class FairScheduler extends
       }
       NodeResourceUpdateSchedulerEvent nodeResourceUpdatedEvent = 
           (NodeResourceUpdateSchedulerEvent)event;
-      updateNodeResource(nodeResourceUpdatedEvent.getRMNode(),
-            nodeResourceUpdatedEvent.getResourceOption());
+      lock();
+      try {
+        updateNodeResource(nodeResourceUpdatedEvent.getRMNode(),
+                nodeResourceUpdatedEvent.getResourceOption());
+      } finally {
+        unlock();
+      }
       break;
     case APP_ATTEMPT_ADDED:
       if (!(event instanceof AppAttemptAddedSchedulerEvent)) {
@@ -1321,9 +1389,14 @@ public class FairScheduler extends
       }
       AppAttemptAddedSchedulerEvent appAttemptAddedEvent =
           (AppAttemptAddedSchedulerEvent) event;
-      addApplicationAttempt(appAttemptAddedEvent.getApplicationAttemptId(),
-        appAttemptAddedEvent.getTransferStateFromPreviousAttempt(),
-        appAttemptAddedEvent.getIsAttemptRecovering());
+      lock();
+      try {
+        addApplicationAttempt(appAttemptAddedEvent.getApplicationAttemptId(),
+                appAttemptAddedEvent.getTransferStateFromPreviousAttempt(),
+                appAttemptAddedEvent.getIsAttemptRecovering());
+      } finally {
+        unlock();
+      }
       break;
     case APP_ATTEMPT_REMOVED:
       if (!(event instanceof AppAttemptRemovedSchedulerEvent)) {
@@ -1331,10 +1404,15 @@ public class FairScheduler extends
       }
       AppAttemptRemovedSchedulerEvent appAttemptRemovedEvent =
           (AppAttemptRemovedSchedulerEvent) event;
-      removeApplicationAttempt(
-          appAttemptRemovedEvent.getApplicationAttemptID(),
-          appAttemptRemovedEvent.getFinalAttemptState(),
-          appAttemptRemovedEvent.getKeepContainersAcrossAppAttempts());
+      lock();
+      try {
+        removeApplicationAttempt(
+                appAttemptRemovedEvent.getApplicationAttemptID(),
+                appAttemptRemovedEvent.getFinalAttemptState(),
+                appAttemptRemovedEvent.getKeepContainersAcrossAppAttempts());
+      } finally {
+        unlock();
+      }
       break;
     case CONTAINER_EXPIRED:
       if (!(event instanceof ContainerExpiredSchedulerEvent)) {
@@ -1343,18 +1421,23 @@ public class FairScheduler extends
       ContainerExpiredSchedulerEvent containerExpiredEvent =
           (ContainerExpiredSchedulerEvent)event;
       ContainerId containerId = containerExpiredEvent.getContainerId();
-      super.completedContainer(getRMContainer(containerId),
-          SchedulerUtils.createAbnormalContainerStatus(
-              containerId,
-              SchedulerUtils.EXPIRED_CONTAINER),
-          RMContainerEventType.EXPIRE);
+      lock();
+      try {
+        super.completedContainer(getRMContainer(containerId),
+                SchedulerUtils.createAbnormalContainerStatus(
+                        containerId,
+                        SchedulerUtils.EXPIRED_CONTAINER),
+                RMContainerEventType.EXPIRE);
+      } finally {
+        unlock();
+      }
       break;
     default:
       LOG.error("Unknown event arrived at FairScheduler: " + event.toString());
     }
   }
 
-  private synchronized String resolveReservationQueueName(String queueName,
+  private String resolveReservationQueueName(String queueName,
       ApplicationId applicationId, ReservationId reservationID,
       boolean isRecovering) {
     FSQueue queue = queueMgr.getQueue(queueName);
@@ -1412,12 +1495,13 @@ public class FairScheduler extends
     // NOT IMPLEMENTED
   }
 
-  public synchronized void setRMContext(RMContext rmContext) {
+  public void setRMContext(RMContext rmContext) {
     this.rmContext = rmContext;
   }
 
   private void initScheduler(Configuration conf) throws IOException {
-    synchronized (this) {
+    lock();
+    try {
       this.conf = new FairSchedulerConfiguration(conf);
       validateConf(this.conf);
       minimumAllocation = this.conf.getMinimumAllocation();
@@ -1478,6 +1562,8 @@ public class FairScheduler extends
         schedulingThread.setName("FairSchedulerContinuousScheduling");
         schedulingThread.setDaemon(true);
       }
+    } finally {
+      unlock();
     }
 
     allocsLoader.init(conf);
@@ -1500,7 +1586,7 @@ public class FairScheduler extends
     reservationThreshold = newThreshold;
   }
 
-  private synchronized void startSchedulerThreads() {
+  private void startSchedulerThreads() {
     Preconditions.checkNotNull(updateThread, "updateThread is null");
     Preconditions.checkNotNull(allocsLoader, "allocsLoader is null");
     updateThread.start();
@@ -1525,7 +1611,8 @@ public class FairScheduler extends
 
   @Override
   public void serviceStop() throws Exception {
-    synchronized (this) {
+    lock();
+    try {
       if (updateThread != null) {
         updateThread.interrupt();
         updateThread.join(THREAD_JOIN_TIMEOUT_MS);
@@ -1539,6 +1626,8 @@ public class FairScheduler extends
       if (allocsLoader != null) {
         allocsLoader.stop();
       }
+    } finally {
+      unlock();
     }
 
     super.serviceStop();
@@ -1582,7 +1671,7 @@ public class FairScheduler extends
   }
 
   @Override
-  public synchronized boolean checkAccess(UserGroupInformation callerUGI,
+  public boolean checkAccess(UserGroupInformation callerUGI,
       QueueACL acl, String queueName) {
     FSQueue queue = getQueueManager().getQueue(queueName);
     if (queue == null) {
@@ -1606,11 +1695,14 @@ public class FairScheduler extends
     public void onReload(AllocationConfiguration queueInfo) {
       // Commit the reload; also create any queue defined in the alloc file
       // if it does not already exist, so it can be displayed on the web UI.
-      synchronized (FairScheduler.this) {
+      lock();
+      try {
         allocConf = queueInfo;
         allocConf.getDefaultSchedulingPolicy().initialize(clusterResource);
         queueMgr.updateAllocationConfiguration(allocConf);
         maxRunningEnforcer.updateRunnabilityOnReload();
+      } finally {
+        unlock();
       }
     }
   }
@@ -1627,32 +1719,37 @@ public class FairScheduler extends
   }
 
   @Override
-  public synchronized String moveApplication(ApplicationId appId,
+  public String moveApplication(ApplicationId appId,
       String queueName) throws YarnException {
-    SchedulerApplication<FSAppAttempt> app = applications.get(appId);
-    if (app == null) {
-      throw new YarnException("App to be moved " + appId + " not found.");
-    }
-    FSAppAttempt attempt = (FSAppAttempt) app.getCurrentAppAttempt();
-    // To serialize with FairScheduler#allocate, synchronize on app attempt
-    synchronized (attempt) {
-      FSLeafQueue oldQueue = (FSLeafQueue) app.getQueue();
-      String destQueueName = handleMoveToPlanQueue(queueName);
-      FSLeafQueue targetQueue = queueMgr.getLeafQueue(destQueueName, false);
-      if (targetQueue == null) {
-        throw new YarnException("Target queue " + queueName
-            + " not found or is not a leaf queue.");
+    lock();
+    try {
+      SchedulerApplication<FSAppAttempt> app = applications.get(appId);
+      if (app == null) {
+        throw new YarnException("App to be moved " + appId + " not found.");
       }
-      if (targetQueue == oldQueue) {
-        return oldQueue.getQueueName();
+      FSAppAttempt attempt = (FSAppAttempt) app.getCurrentAppAttempt();
+      // To serialize with FairScheduler#allocate, synchronize on app attempt
+      synchronized (attempt) {
+        FSLeafQueue oldQueue = (FSLeafQueue) app.getQueue();
+        String destQueueName = handleMoveToPlanQueue(queueName);
+        FSLeafQueue targetQueue = queueMgr.getLeafQueue(destQueueName, false);
+        if (targetQueue == null) {
+          throw new YarnException("Target queue " + queueName
+                  + " not found or is not a leaf queue.");
+        }
+        if (targetQueue == oldQueue) {
+          return oldQueue.getQueueName();
+        }
+
+        if (oldQueue.isRunnableApp(attempt)) {
+          verifyMoveDoesNotViolateConstraints(attempt, oldQueue, targetQueue);
+        }
+
+        executeMove(app, attempt, oldQueue, targetQueue);
+        return targetQueue.getQueueName();
       }
-      
-      if (oldQueue.isRunnableApp(attempt)) {
-        verifyMoveDoesNotViolateConstraints(attempt, oldQueue, targetQueue);
-      }
-      
-      executeMove(app, attempt, oldQueue, targetQueue);
-      return targetQueue.getQueueName();
+    } finally {
+      unlock();
     }
   }
   
@@ -1748,7 +1845,7 @@ public class FairScheduler extends
    * Process resource update on a node and update Queue.
    */
   @Override
-  public synchronized void updateNodeResource(RMNode nm, 
+  public void updateNodeResource(RMNode nm,
       ResourceOption resourceOption) {
     super.updateNodeResource(nm, resourceOption);
     updateRootQueueMetrics();

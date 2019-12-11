@@ -242,7 +242,7 @@ public abstract class AbstractYarnScheduler
     }
   }
 
-  protected synchronized void containerLaunchedOnNode(
+  protected void containerLaunchedOnNode(
       ContainerId containerId, SchedulerNode node) {
     // Get the application for the finished container
     SchedulerApplicationAttempt application =
@@ -372,7 +372,7 @@ public abstract class AbstractYarnScheduler
     }
   }
 
-  public synchronized void recoverContainersOnNode(
+  public void recoverContainersOnNode(
       List<NMContainerStatus> containerReports, RMNode nm) {
     if (!rmContext.isWorkPreservingRecoveryEnabled()
         || containerReports == null
@@ -622,87 +622,102 @@ public abstract class AbstractYarnScheduler
   }
 
   @Override
-  public synchronized void moveAllApps(String sourceQueue, String destQueue)
+  public void moveAllApps(String sourceQueue, String destQueue)
       throws YarnException {
     // check if destination queue is a valid leaf queue
+    lock();
     try {
-      getQueueInfo(destQueue, false, false);
-    } catch (IOException e) {
-      LOG.warn(e);
-      throw new YarnException(e);
-    }
-    // check if source queue is a valid
-    List<ApplicationAttemptId> apps = getAppsInQueue(sourceQueue);
-    if (apps == null) {
-      String errMsg = "The specified Queue: " + sourceQueue + " doesn't exist";
-      LOG.warn(errMsg);
-      throw new YarnException(errMsg);
-    }
-    // generate move events for each pending/running app
-    for (ApplicationAttemptId app : apps) {
-      SettableFuture<Object> future = SettableFuture.create();
-      this.rmContext
-          .getDispatcher()
-          .getEventHandler()
-          .handle(new RMAppMoveEvent(app.getApplicationId(), destQueue, future));
+      try {
+        getQueueInfo(destQueue, false, false);
+      } catch (IOException e) {
+        LOG.warn(e);
+        throw new YarnException(e);
+      }
+      // check if source queue is a valid
+      List<ApplicationAttemptId> apps = getAppsInQueue(sourceQueue);
+      if (apps == null) {
+        String errMsg = "The specified Queue: " + sourceQueue + " doesn't exist";
+        LOG.warn(errMsg);
+        throw new YarnException(errMsg);
+      }
+      // generate move events for each pending/running app
+      for (ApplicationAttemptId app : apps) {
+        SettableFuture<Object> future = SettableFuture.create();
+        this.rmContext
+                .getDispatcher()
+                .getEventHandler()
+                .handle(new RMAppMoveEvent(app.getApplicationId(), destQueue, future));
+      }
+    }finally {
+      unlock();
     }
   }
 
   @Override
-  public synchronized void killAllAppsInQueue(String queueName)
+  public void killAllAppsInQueue(String queueName)
       throws YarnException {
     // check if queue is a valid
-    List<ApplicationAttemptId> apps = getAppsInQueue(queueName);
-    if (apps == null) {
-      String errMsg = "The specified Queue: " + queueName + " doesn't exist";
-      LOG.warn(errMsg);
-      throw new YarnException(errMsg);
-    }
-    // generate kill events for each pending/running app
-    for (ApplicationAttemptId app : apps) {
-      this.rmContext
-          .getDispatcher()
-          .getEventHandler()
-          .handle(new RMAppEvent(app.getApplicationId(), RMAppEventType.KILL,
-          "Application killed due to expiry of reservation queue " +
-          queueName + "."));
+    lock();
+    try {
+      List<ApplicationAttemptId> apps = getAppsInQueue(queueName);
+      if (apps == null) {
+        String errMsg = "The specified Queue: " + queueName + " doesn't exist";
+        LOG.warn(errMsg);
+        throw new YarnException(errMsg);
+      }
+      // generate kill events for each pending/running app
+      for (ApplicationAttemptId app : apps) {
+        this.rmContext
+                .getDispatcher()
+                .getEventHandler()
+                .handle(new RMAppEvent(app.getApplicationId(), RMAppEventType.KILL,
+                        "Application killed due to expiry of reservation queue " +
+                                queueName + "."));
+      }
+    } finally {
+      unlock();
     }
   }
   
   /**
    * Process resource update on a node.
    */
-  public synchronized void updateNodeResource(RMNode nm, 
+  public void updateNodeResource(RMNode nm,
       ResourceOption resourceOption) {
-    SchedulerNode node = getSchedulerNode(nm.getNodeID());
-    Resource newResource = resourceOption.getResource();
-    Resource oldResource = node.getTotalResource();
-    if(!oldResource.equals(newResource)) {
-      // Notify NodeLabelsManager about this change
-      rmContext.getNodeLabelManager().updateNodeResource(nm.getNodeID(),
-          newResource);
-      
-      // Log resource change
-      LOG.info("Update resource on node: " + node.getNodeName()
-          + " from: " + oldResource + ", to: "
-          + newResource);
+    lock();
+    try {
+      SchedulerNode node = getSchedulerNode(nm.getNodeID());
+      Resource newResource = resourceOption.getResource();
+      Resource oldResource = node.getTotalResource();
+      if (!oldResource.equals(newResource)) {
+        // Notify NodeLabelsManager about this change
+        rmContext.getNodeLabelManager().updateNodeResource(nm.getNodeID(),
+                newResource);
 
-      nodes.remove(nm.getNodeID());
-      updateMaximumAllocation(node, false);
+        // Log resource change
+        LOG.info("Update resource on node: " + node.getNodeName()
+                + " from: " + oldResource + ", to: "
+                + newResource);
 
-      // update resource to node
-      node.updateTotalResource(newResource);
+        nodes.remove(nm.getNodeID());
+        updateMaximumAllocation(node, false);
 
-      nodes.put(nm.getNodeID(), (N)node);
-      updateMaximumAllocation(node, true);
+        // update resource to node
+        node.updateTotalResource(newResource);
 
-      // update resource to clusterResource
-      Resources.subtractFrom(clusterResource, oldResource);
-      Resources.addTo(clusterResource, newResource);
-    } else {
-      // Log resource change
-      LOG.warn("Update resource on node: " + node.getNodeName() 
-          + " with the same resource: " + newResource);
+        nodes.put(nm.getNodeID(), (N) node);
+        updateMaximumAllocation(node, true);
+
+        // update resource to clusterResource
+        Resources.subtractFrom(clusterResource, oldResource);
+        Resources.addTo(clusterResource, newResource);
+      } else {
+        // Log resource change
+        LOG.warn("Update resource on node: " + node.getNodeName()
+                + " with the same resource: " + newResource);
+      }
+    } finally {
+      unlock();
     }
   }
 
@@ -889,5 +904,13 @@ public abstract class AbstractYarnScheduler
       schedulerChangeRequests.add(sr);
     }
     return schedulerChangeRequests;
+  }
+
+  public void lock() {
+    throw new RuntimeException("unsuported");
+  }
+
+  public void unlock() {
+    throw new RuntimeException("unsuported");
   }
 }
