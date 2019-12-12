@@ -37,7 +37,6 @@ http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <module>hadoop-hdfs-httpfs</module>
     <module>hadoop-hdfs-nfs</module>
     <module>hadoop-hdfs-raid</module>
-    <module>hadoop-mdfs-sever</module>
   </modules>
 
   <build>
@@ -56,5 +55,14 @@ http://maven.apache.org/xsd/maven-4.0.0.xsd">
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <profile>
+      <id>mdfs</id>
+      <modules>
+        <module>hadoop-mdfs-sever</module>
+      </modules>
+    </profile>
+  </profiles>
 
 </project>
