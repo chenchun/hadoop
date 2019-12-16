@@ -161,6 +161,9 @@ public class FSAppAttempt extends SchedulerApplicationAttempt
         getUser(), 1, containerResource);
     this.attemptResourceUsage.decUsed(containerResource);
 
+    FSQueue sQueue = (FSQueue)queue;
+    sQueue.releaseResource(container.getResource());
+
     // remove from preemption map if it is completed
     preemptionMap.remove(rmContainer);
 
@@ -391,6 +394,9 @@ public class FSAppAttempt extends SchedulerApplicationAttempt
     List<ResourceRequest> resourceRequestList = appSchedulingInfo.allocate(
         type, node, priority, request, container);
     this.attemptResourceUsage.incUsed(container.getResource());
+
+    FSQueue sQueue = (FSQueue)queue;
+    sQueue.allocateResource(container.getResource());
 
     // Update resource requests related to "request" and store in RMContainer
     ((RMContainerImpl) rmContainer).setResourceRequests(resourceRequestList);

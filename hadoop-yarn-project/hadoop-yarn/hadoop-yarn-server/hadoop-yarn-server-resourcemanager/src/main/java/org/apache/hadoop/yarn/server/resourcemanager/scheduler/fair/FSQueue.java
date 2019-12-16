@@ -62,6 +62,8 @@ public abstract class FSQueue implements Queue, Schedulable {
   private long minSharePreemptionTimeout = Long.MAX_VALUE;
   private float fairSharePreemptionThreshold = 0.5f;
 
+  private final Resource resourceUsage = Resources.createResource(0);
+
   private ResourceWeights dWeights;
 
   public FSQueue(String name, FairScheduler scheduler, FSParentQueue parent) {
@@ -407,5 +409,28 @@ public abstract class FSQueue implements Queue, Schedulable {
       schedulableList.add(child);
     }
     return schedulableList;
+  }
+
+  @Override
+  public Resource getResourceUsage() {
+    return resourceUsage;
+  }
+
+  /** Add resource 'res' to 'resourceUsage' */
+  public void allocateResource(Resource res) {
+    Resources.addTo(resourceUsage, res);
+
+    if (parent != null) {
+      parent.allocateResource(res);
+    }
+  }
+
+  /** Add resource 'res' to 'resourceUsage' */
+  public void releaseResource(Resource res) {
+    Resources.subtractFrom(resourceUsage, res);
+
+    if (parent != null) {
+      parent.releaseResource(res);
+    }
   }
 }
