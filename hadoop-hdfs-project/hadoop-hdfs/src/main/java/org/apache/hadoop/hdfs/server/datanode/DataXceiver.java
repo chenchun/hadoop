@@ -1193,9 +1193,10 @@ class DataXceiver extends Receiver implements Runnable {
         final Replica r = blockReceiver.getReplica();
         datanode.notifyNamenodeReceivedBlock(
             block, delHint, r.getStorageUuid(), r.isOnTransientStorage());
-        
-        LOG.info("Moved " + block + " from " + peer.getRemoteAddressString()
-            + ", delHint=" + delHint);
+
+        LOG.info("Moved {} complete, copied from {}, initiated by {}, "
+            + "delHint={}", block, proxySock.getRemoteSocketAddress(),
+            peer.getRemoteAddressString(), delHint);
       }
     } catch (IOException ioe) {
       opStatus = ERROR;
