@@ -60,6 +60,8 @@ public class QueueManager {
   private final Map<String, FSQueue> queues = new HashMap<String, FSQueue>();
   private FSParentQueue rootQueue;
 
+  private boolean shortQueueEnable;
+
   public QueueManager(FairScheduler scheduler) {
     this.scheduler = scheduler;
   }
@@ -75,6 +77,9 @@ public class QueueManager {
     
     // Create the default queue
     getLeafQueue(YarnConfiguration.DEFAULT_QUEUE_NAME, true);
+
+    shortQueueEnable = conf.getBoolean(YarnConfiguration.RM_SHORT_QUEUE_ENABLE,
+        YarnConfiguration.DEFAULT_RM_SHORT_QUEUE_ENABLE);
   }
   
   /**
@@ -238,7 +243,9 @@ public class QueueManager {
         parent.addChildQueue(leafQueue);
         queues.put(leafQueue.getName(), leafQueue);
         leafQueues.add(leafQueue);
-        leafQueuesByShortName.put(getShortName(leafQueue.getName()), leafQueue);
+        if (shortQueueEnable) {
+          leafQueuesByShortName.put(getShortName(leafQueue.getName()), leafQueue);
+        }
         leafQueue.updatePreemptionVariables();
         return leafQueue;
       } else {
