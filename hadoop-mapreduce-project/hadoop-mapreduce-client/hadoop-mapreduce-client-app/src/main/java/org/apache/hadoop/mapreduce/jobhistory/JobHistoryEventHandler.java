@@ -236,10 +236,23 @@ public class JobHistoryEventHandler extends AbstractService
 
     //Check/create user directory under intermediate done dir.
     try {
+      // create date formatted done dir
+      if (JobHistoryUtils.isIntermediateDoneDirDateFormattedEnable(conf)) {
+        Path formattedDoneDirPath = FileContext.getFileContext(conf).makeQualified(
+            new Path(JobHistoryUtils.getDateFormattedDir(doneDirStr)));
+        mkdir(
+            doneDirFS,
+            formattedDoneDirPath,
+            new FsPermission(
+                JobHistoryUtils.HISTORY_INTERMEDIATE_DONE_DIR_PERMISSIONS
+                    .toShort()));
+        LOG.info("Created done dir path : " + formattedDoneDirPath);
+      }
       doneDirPrefixPath =
           FileContext.getFileContext(conf).makeQualified(new Path(userDoneDirStr));
       mkdir(doneDirFS, doneDirPrefixPath, new FsPermission(
           JobHistoryUtils.HISTORY_INTERMEDIATE_USER_DIR_PERMISSIONS));
+      LOG.info("Created done dir prefix path : " + doneDirPrefixPath);
     } catch (IOException e) {
       LOG.error("Error creating user intermediate history done directory: [ "
           + doneDirPrefixPath + "]", e);
@@ -250,8 +263,8 @@ public class JobHistoryEventHandler extends AbstractService
     LOG.info("Write history local : " + writeLocalEnable);
 
     if (writeLocalEnable) {
-      localDoneDirPrefixPath =new Path(localUserDoneDirStr);
-      Path localDoneDirPath = new Path(localDoneDirStr);
+      localDoneDirPrefixPath = localFS.makeQualified(new Path(localUserDoneDirStr));
+      Path localDoneDirPath = localFS.makeQualified(new Path(localDoneDirStr));
 
       try {
         // This directory will be in a common location, or this may be a cluster
@@ -277,6 +290,19 @@ public class JobHistoryEventHandler extends AbstractService
             throw new YarnRuntimeException(message);
           }
         }
+
+        // create date formatted done dir
+        if (JobHistoryUtils.isIntermediateDoneDirDateFormattedEnable(conf)) {
+          Path formattedDoneDirPath = localFS.makeQualified(
+              new Path(JobHistoryUtils.getDateFormattedDir(localDoneDirStr)));
+          mkdir(
+              localFS,
+              formattedDoneDirPath,
+              new FsPermission(
+                  JobHistoryUtils.HISTORY_INTERMEDIATE_DONE_DIR_PERMISSIONS
+                      .toShort()));
+          LOG.info("Created local done dir path : " + formattedDoneDirPath);
+        }
       } catch (IOException e) {
         LOG.error("Failed checking for the existance of history intermediate " +
             "done directory: [" + localDoneDirPath + "]");
@@ -285,6 +311,7 @@ public class JobHistoryEventHandler extends AbstractService
       try {
         mkdir(localFS, localDoneDirPrefixPath, new FsPermission(
             JobHistoryUtils.HISTORY_INTERMEDIATE_USER_DIR_PERMISSIONS));
+        LOG.info("Created local done dir prefix path : " + localDoneDirPrefixPath);
       } catch (IOException e) {
         LOG.error("Error creating local user intermediate history done directory: [ "
             + localDoneDirPrefixPath + "]", e);

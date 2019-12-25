@@ -221,6 +221,14 @@ public class JobHistoryUtils {
     return conf.get(JHAdminConfig.MR_HISTORY_INTERMEDIATE_LOCAL_DONE_DIR,
         getConfiguredHistoryIntermediateDoneDirPrefix(conf));
   }
+
+  public static String getDateFormattedDir(String dirPrefix, Date date) {
+    return new Path(dirPrefix, DATE_FORMAT.format(date)).toString();
+  }
+
+  public static String getDateFormattedDir(String dirPrefix) {
+    return new Path(dirPrefix, DATE_FORMAT.format(new Date())).toString();
+  }
   
   /**
    * Gets the configured directory prefix for Done history files.
@@ -300,20 +308,23 @@ public class JobHistoryUtils {
     return fc.makeQualified(path).toString();
   }
 
+  // use date formatted done dir friendly for archive management
+  public static boolean isIntermediateDoneDirDateFormattedEnable(Configuration conf){
+    return conf.getBoolean(JHAdminConfig.MR_HISTORY_INTERMEDIATE_DONE_DIR_DATE_FORMAT,
+        JHAdminConfig.DEFAULT_MR_HISTORY_INTERMEDIATE_DONE_DIR_DATE_FORMAT);
+  }
+
   /**
    * Gets the user directory for intermediate done history files.
    * @param conf the configuration object
    * @return the intermediate done directory for jobhistory files.
    */
   public static String getHistoryIntermediateDoneDirForUser(Configuration conf) throws IOException {
-    String userName = UserGroupInformation.getCurrentUser().getShortUserName();
-    if(conf.getBoolean(JHAdminConfig.MR_HISTORY_INTERMEDIATE_DONE_DIR_DATE_FORMAT,
-        JHAdminConfig.DEFAULT_MR_HISTORY_INTERMEDIATE_DONE_DIR_DATE_FORMAT)){
-      return new Path(getConfiguredHistoryIntermediateDoneDirPrefix(conf),
-          new Path(DATE_FORMAT.format(new Date()), userName)).toString();
+    String doneDirPrefix = getConfiguredHistoryIntermediateDoneDirPrefix(conf);
+    if (isIntermediateDoneDirDateFormattedEnable(conf)) {
+      doneDirPrefix = getDateFormattedDir(doneDirPrefix);
     }
-    return new Path(getConfiguredHistoryIntermediateDoneDirPrefix(conf),
-        userName).toString();
+    return new Path(doneDirPrefix, UserGroupInformation.getCurrentUser().getShortUserName()).toString();
   }
 
   /**
@@ -322,8 +333,11 @@ public class JobHistoryUtils {
    * @return the intermediate done directory for jobhistory files.
    */
   public static String getLocalHistoryIntermediateDoneDirForUser(Configuration conf) throws IOException {
-    return new Path(getConfiguredLocalHistoryIntermediateDoneDirPrefix(conf),
-        new Path(DATE_FORMAT.format(new Date()), UserGroupInformation.getCurrentUser().getShortUserName())).toString();
+    String doneDirPrefix = getConfiguredLocalHistoryIntermediateDoneDirPrefix(conf);
+    if (isIntermediateDoneDirDateFormattedEnable(conf)) {
+      doneDirPrefix = getDateFormattedDir(doneDirPrefix);
+    }
+    return new Path(doneDirPrefix, UserGroupInformation.getCurrentUser().getShortUserName()).toString();
   }
 
   public static boolean shouldCreateNonUserDirectory(Configuration conf) {

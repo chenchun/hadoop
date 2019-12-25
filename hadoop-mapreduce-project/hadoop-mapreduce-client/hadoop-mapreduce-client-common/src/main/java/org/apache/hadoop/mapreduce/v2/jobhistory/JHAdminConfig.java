@@ -95,21 +95,18 @@ public class JHAdminConfig {
     MR_HISTORY_PREFIX + "intermediate-done-dir";
 
   /**
-   *  Path where history files should be stored after a job finished and before
-   *  they are pulled into the job history server.
+   * Whether to enable date format for intermediate done dir
    **/
   public static final String MR_HISTORY_INTERMEDIATE_DONE_DIR_DATE_FORMAT =
       MR_HISTORY_PREFIX + "intermediate-done-dir.date-format";
 
   /**
-   *  Path where history files should be stored after a job finished and before
-   *  they are pulled into the job history server.
-   **/
-  public static final boolean DEFAULT_MR_HISTORY_INTERMEDIATE_DONE_DIR_DATE_FORMAT = false;
+   * Default is true to enable data format for intermediate done dir
+   */
+  public static final boolean DEFAULT_MR_HISTORY_INTERMEDIATE_DONE_DIR_DATE_FORMAT = true;
 
   /**
-   *  Path where history files should be stored after a job finished and before
-   *  they are pulled into the job history server.
+   *  Path where history files should be stored local after a job finished
    **/
   public static final String MR_HISTORY_INTERMEDIATE_LOCAL_DONE_DIR =
       MR_HISTORY_PREFIX + "intermediate-done-local-dir";
