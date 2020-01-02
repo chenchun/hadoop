@@ -161,4 +161,6 @@ public class Constants{
     public static final String INVALID_DELETE_REPORT_DEFAULT="vnn_metric_invalid_delete";
 
 
+    public static final String PCG_OLD_VERSION = "pcg_old_version";
+
 }

@@ -9,4 +9,5 @@ import com.qq.cloud.taf.common.annotation.JceService;
 @JceService
 public interface NNConfigServant {
     public java.util.Map<String, java.util.List<String>> getAllNameNodes();
+    public java.util.List<java.util.Map<String,String>> getAllNameNodeVersion();
 }

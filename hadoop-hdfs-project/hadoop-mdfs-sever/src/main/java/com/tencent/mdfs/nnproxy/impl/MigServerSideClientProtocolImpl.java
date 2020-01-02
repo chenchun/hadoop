@@ -2,6 +2,7 @@ package com.tencent.mdfs.nnproxy.impl;
 
 import static com.tencent.mdfs.config.Constants.MIG_DFS_NEW_SCHEMA;
 import static com.tencent.mdfs.config.Constants.MIG_DFS_OLD_SCHEMA;
+import static com.tencent.mdfs.config.Constants.PCG_OLD_VERSION;
 import static com.tencent.mdfs.nnproxy.security.RouterSecurityManager.getRemoteUser;
 import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.FS_TRASH_INTERVAL_DEFAULT;
 import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.FS_TRASH_INTERVAL_KEY;
@@ -43,6 +44,8 @@ import com.tencent.mdfs.util.StringUtil;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -99,8 +102,6 @@ import org.apache.hadoop.hdfs.protocol.SnapshotDiffReport;
 import org.apache.hadoop.hdfs.protocol.SnapshottableDirectoryStatus;
 import org.apache.hadoop.hdfs.protocolPB.ClientNamenodeProtocolPB;
 import org.apache.hadoop.hdfs.protocolPB.ClientNamenodeProtocolTranslatorPB;
-import org.apache.hadoop.hdfs.protocolPB.NamenodeProtocolPB;
-import org.apache.hadoop.hdfs.protocolPB.NamenodeProtocolTranslatorPB;
 import org.apache.hadoop.hdfs.security.token.block.DataEncryptionKey;
 import org.apache.hadoop.hdfs.security.token.delegation.DelegationTokenIdentifier;
 import org.apache.hadoop.hdfs.server.protocol.DatanodeStorageReport;
@@ -128,17 +129,24 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
   private static final Logger LOGGER = LogManager.getLogger("server");
   private final ClientProtocol clientProtocol;
   private final Configuration conf;
+  private final ConcurrentHashMap<String, ClientProtocol> oldClientCache = new ConcurrentHashMap<>();
   private final ConcurrentHashMap<String, ClientProtocol> clientCache = new ConcurrentHashMap<>();
   public final RouterSecurityManager securityManager;
 
   //没有路径参数的方法通过clientname 缓存nn 地址
   private final Map<String,String> clientNNMap = Collections.synchronizedMap(new LRUMap(100000));
+  private final List<String> noProxyVersion = new ArrayList<>();
+
 
   public MigServerSideClientProtocolImpl(final Configuration conf, RouterSecurityManager securityManager) throws IOException {
     this.conf = conf;
     this.clientProtocol = NameNodeProxies.createProxy(conf, FileSystem.getDefaultUri(conf),
         ClientProtocol.class).getProxy();
     this.securityManager = securityManager;
+    String versionsStr = VnnConfigUtil.get(PCG_OLD_VERSION);
+    if(versionsStr != null){
+      noProxyVersion.addAll(Arrays.asList(versionsStr.split(",")));
+    }
     VnnLogUtil.log("MigServerSideClientProtocolImpl init ok");
 
   }
@@ -151,12 +159,42 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
       LOGGER.error("getClientProtocol  addr is null " + addr);
       throw new MigNotRetryableException("addr is null or empty ");
     }
+
+    ClientProtocol ret = null;
     ContextUtil.setRealNNIp(addr);
-    ClientProtocol ret = clientCache.get(addr);
-    if (ret != null) {
-      LOGGER.debug("get from cache :{} ", addr);
+    //这里需要动态，万一有升级的，不能继续用旧的链接
+    if(isPcgOldHadoop(addr)){
+      ret = oldClientCache.get(addr);
+      if(ret != null){
+        LOGGER.debug("get from old cache :{} ", addr);
+
+        return ret;
+      }
+    }else{
+      ret = clientCache.get(addr);
+      if(ret != null){
+        LOGGER.debug("get from new cache :{} ", addr);
+
+        return ret;
+      }
+    }
+    //这里不走代理，直接访问
+    if (isPcgOldHadoop(addr)) {
+      LOGGER.debug("is pcg old:{} ", addr);
+      URI nameNodeUri = URI.create(HdfsConstants.HDFS_URI_SCHEME + "://" + addr);
+      try {
+        ret = NameNodeProxies.createProxy(conf, nameNodeUri, ClientProtocol.class).getProxy();
+      } catch (IOException e) {
+        e.printStackTrace();
+        VnnLogUtil.err("NameNodeProxies.createProxy error" + e);
+      }
+      if (ret != null) {
+        oldClientCache.put(addr, ret);
+      }
       return ret;
     }
+    LOGGER.debug("is not pcg old:{} ", addr);
+
     try {
       final RetryPolicy defaultPolicy = RetryUtils.getDefaultRetryPolicy(conf,
           HdfsClientConfigKeys.Retry.POLICY_ENABLED_KEY,
@@ -196,6 +234,28 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
     return ret;
   }
 
+  boolean isPcgOldHadoop(String addr){
+    if(Strings.isNullOrEmpty(addr)){
+      return false;
+    }
+    String version = null;
+    if(addr.indexOf(":") > -1){
+      String ip = addr.split(":")[0];
+      //从配置读取哪些版本是不走代理的
+      version = LocalCache.nnVersion.get(ip);
+      LOGGER.debug("version:{},{}",version,ip);
+    }else {
+      version = LocalCache.nnVersion.get(addr);
+      LOGGER.debug("version:{},{}",version,addr);
+    }
+
+    if(LOGGER.isDebugEnabled()) {
+      for (Map.Entry<String, String> entry : LocalCache.nnVersion.entrySet()) {
+        LOGGER.debug("nnversion:{},{}", entry.getKey(), entry.getValue());
+      }
+    }
+    return noProxyVersion.contains(version);
+  }
 
   private RouteInfo checkPermissionAndGetRoute(final String src, OpType op,
       boolean... isAdminOperator) throws IOException {

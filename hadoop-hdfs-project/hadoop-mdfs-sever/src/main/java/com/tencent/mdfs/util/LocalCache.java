@@ -1,5 +1,6 @@
 package com.tencent.mdfs.util;
 
+import com.google.common.base.Strings;
 import com.qq.cloud.taf.client.Communicator;
 import com.qq.cloud.taf.client.CommunicatorConfig;
 import com.qq.cloud.taf.client.CommunicatorFactory;
@@ -27,6 +28,7 @@ public class LocalCache {
     public static Map<String,String> nnAddrCache = new ConcurrentHashMap<>();
     public static Map<String,String> nnAddrClusterCache = new ConcurrentHashMap<>();
     public static Map<String,SpecialPath> specialPathMap = new ConcurrentHashMap<>();
+    public static Map<String,String> nnVersion = new ConcurrentHashMap<>();
 
     public static String getNNAddr( String clusterId ){
         return nnAddrCache.get( clusterId );
@@ -110,6 +112,32 @@ public class LocalCache {
         }
         nnChoises = nnChoisesTmp;
         nnAddrClusterCache = nnAddrClusterCacheTmp;
+
+        List<Map<String,String>> nnVersions = nnConfigServant.getAllNameNodeVersion();
+        if(logger.isDebugEnabled()){
+            logger.debug("getAllNameNodeVersion:{}",nnVersions);
+        }
+        if(nnVersions == null){
+            logger.error("nnVersion is null");
+            return;
+        }
+        for(Map<String,String> oneNN : nnVersions){
+            if(isIp(oneNN.get("active_nn"))){
+                nnVersion.put(oneNN.get("active_nn").trim(),oneNN.get("version").trim());
+            }
+            if(isIp(oneNN.get("standby_nn"))){
+                nnVersion.put(oneNN.get("standby_nn").trim(),oneNN.get("version").trim());
+            }
+            if(isIp(oneNN.get("secondary_nn"))){
+                nnVersion.put(oneNN.get("secondary_nn").trim(),oneNN.get("version").trim());
+            }
+        }
+    }
+    private static boolean isIp(String ip){
+        if(Strings.isNullOrEmpty( ip )){
+            return false;
+        }
+        return ip.indexOf(".") > -1;
     }
 
     private static List<String> convert2IpPort(List<String> value) {
