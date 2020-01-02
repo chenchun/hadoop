@@ -483,7 +483,7 @@ public class CapacityScheduler extends
 
     // initialize groups if mappings are present
     if (newMappings.size() > 0) {
-      Groups groups = new Groups(conf);
+      Groups groups = Groups.getUserToGroupsMappingService(getConf());
       return new UserGroupMappingPlacementRule(overrideWithQueueMappings,
           newMappings, groups);
     }
