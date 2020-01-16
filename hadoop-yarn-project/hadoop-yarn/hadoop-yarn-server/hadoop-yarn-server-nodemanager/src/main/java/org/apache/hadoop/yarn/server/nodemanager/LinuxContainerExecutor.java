@@ -82,6 +82,7 @@ public class LinuxContainerExecutor extends ContainerExecutor {
   private boolean containerLimitUsers;
   private ResourceHandler resourceHandlerChain;
   private LinuxContainerRuntime linuxContainerRuntime;
+  private Context nmContext;
 
   public LinuxContainerExecutor() {
   }
@@ -178,8 +179,9 @@ public class LinuxContainerExecutor extends ContainerExecutor {
   }
 
   @Override
-  public void init() throws IOException {
+  public void init(Context context) throws IOException {
     Configuration conf = super.getConf();
+    this.nmContext = context;
 
     // Send command to executor which will just start up,
     // verify configuration/permissions and exit
@@ -202,7 +204,7 @@ public class LinuxContainerExecutor extends ContainerExecutor {
 
     try {
       resourceHandlerChain = ResourceHandlerModule
-          .getConfiguredResourceHandlerChain(conf);
+          .getConfiguredResourceHandlerChain(conf, nmContext);
       if (LOG.isDebugEnabled()) {
         LOG.debug("Resource handler chain enabled = " + (resourceHandlerChain
             == null));
@@ -335,6 +337,7 @@ public class LinuxContainerExecutor extends ContainerExecutor {
     String resourcesOptions = resourcesHandler.getResourcesOption(
             containerId);
     String tcCommandFile = null;
+    List<String> numaArgs = null;
 
     try {
       if (resourceHandlerChain != null) {
@@ -355,6 +358,9 @@ public class LinuxContainerExecutor extends ContainerExecutor {
               break;
             case TC_MODIFY_STATE:
               tcCommandFile = op.getArguments().get(0);
+              break;
+            case ADD_NUMA_PARAMS:
+              numaArgs = op.getArguments();
               break;
             default:
               LOG.warn("PrivilegedOperation type unsupported in launch: "
@@ -389,6 +395,7 @@ public class LinuxContainerExecutor extends ContainerExecutor {
             .Builder(container);
 
         addSchedPriorityCommand(prefixCommands);
+        addNumaArgsToCommand(prefixCommands, numaArgs);
         if (prefixCommands.size() > 0) {
           builder.setExecutionAttribute(CONTAINER_LAUNCH_PREFIX_COMMANDS,
               prefixCommands);
@@ -465,6 +472,13 @@ public class LinuxContainerExecutor extends ContainerExecutor {
     }
 
     return 0;
+  }
+
+  private void addNumaArgsToCommand(List<String> prefixCommands,
+      List<String> numaArgs) {
+    if (numaArgs != null) {
+      prefixCommands.addAll(numaArgs);
+    }
   }
 
   @Override

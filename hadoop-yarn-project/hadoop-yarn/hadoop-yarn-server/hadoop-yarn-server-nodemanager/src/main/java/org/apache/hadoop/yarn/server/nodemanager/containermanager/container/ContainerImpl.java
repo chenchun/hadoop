@@ -128,6 +128,7 @@ public class ContainerImpl implements Container {
   // whether container was marked as killed after recovery
   private boolean recoveredAsKilled = false;
   private Context context;
+  private ResourceMappings resourceMappings;
 
   public ContainerImpl(Configuration conf, Dispatcher dispatcher,
       ContainerLaunchContext launchContext, Credentials creds,
@@ -149,6 +150,7 @@ public class ContainerImpl implements Container {
     this.readLock = readWriteLock.readLock();
     this.writeLock = readWriteLock.writeLock();
     this.context = context;
+    this.resourceMappings = new ResourceMappings();
 
     stateMachine = stateMachineFactory.make(this);
   }
@@ -1195,5 +1197,15 @@ public class ContainerImpl implements Container {
         recoveredStatus != RecoveredContainerStatus.REQUESTED &&
         getContainerState() == ContainerState.NEW);
     return isRecovering;
+  }
+
+  /**
+   * Get assigned resource mappings to the container.
+   *
+   * @return Resource Mappings of the container
+   */
+  @Override
+  public ResourceMappings getResourceMappings() {
+    return resourceMappings;
   }
 }

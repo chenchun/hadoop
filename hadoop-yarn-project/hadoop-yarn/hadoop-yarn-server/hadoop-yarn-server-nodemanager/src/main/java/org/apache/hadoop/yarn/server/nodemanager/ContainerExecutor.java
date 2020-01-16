@@ -94,7 +94,7 @@ public abstract class ContainerExecutor implements Configurable {
    * Verify that the necessary configs, permissions are in place.
    * @throws IOException
    */
-  public abstract void init() throws IOException;
+  public abstract void init(Context context) throws IOException;
 
   /**
    * On Windows the ContainerLaunch creates a temporary special jar manifest of 
