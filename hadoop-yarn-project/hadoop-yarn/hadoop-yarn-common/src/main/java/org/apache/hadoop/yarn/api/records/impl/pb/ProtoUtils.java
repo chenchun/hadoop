@@ -78,12 +78,33 @@ public class ProtoUtils {
   /*
    * ContainerState
    */
-  private static String CONTAINER_STATE_PREFIX = "C_";
-  public static ContainerStateProto convertToProtoFormat(ContainerState e) {
-    return ContainerStateProto.valueOf(CONTAINER_STATE_PREFIX + e.name());
+  public static ContainerStateProto convertToProtoFormat(ContainerState state) {
+    switch(state) {
+      case NEW:
+        return ContainerStateProto.C_NEW;
+      case RUNNING:
+        return ContainerStateProto.C_RUNNING;
+      case COMPLETE:
+        return ContainerStateProto.C_COMPLETE;
+      default:
+        throw new IllegalArgumentException(
+           "ContainerState conversion unsupported");
+    }
   }
-  public static ContainerState convertFromProtoFormat(ContainerStateProto e) {
-    return ContainerState.valueOf(StringUtils.replace(e.name(), CONTAINER_STATE_PREFIX, ""));
+
+  public static ContainerState convertFromProtoFormat(
+      ContainerStateProto proto) {
+    switch (proto) {
+      case C_NEW:
+        return ContainerState.NEW;
+      case C_RUNNING:
+        return ContainerState.RUNNING;
+      case C_COMPLETE:
+        return ContainerState.COMPLETE;
+      default:
+        throw new IllegalArgumentException(
+            "ContainerStateProto conversion unsupported");
+    }
   }
 
   /*
@@ -93,8 +114,30 @@ public class ProtoUtils {
   public static NodeStateProto convertToProtoFormat(NodeState e) {
     return NodeStateProto.valueOf(NODE_STATE_PREFIX + e.name());
   }
-  public static NodeState convertFromProtoFormat(NodeStateProto e) {
-    return NodeState.valueOf(StringUtils.replace(e.name(), NODE_STATE_PREFIX, ""));
+
+  public static NodeState convertFromProtoFormat(
+      NodeStateProto e) {
+    switch (e) {
+      case NS_NEW:
+        return NodeState.NEW;
+      case NS_RUNNING:
+        return NodeState.RUNNING;
+      case NS_UNHEALTHY:
+        return NodeState.UNHEALTHY;
+      case NS_DECOMMISSIONED:
+        return NodeState.DECOMMISSIONED;
+      case NS_LOST:
+        return NodeState.LOST;
+      case NS_REBOOTED:
+        return NodeState.REBOOTED;
+      case NS_DECOMMISSIONING:
+        return NodeState.DECOMMISSIONING;
+      case NS_SHUTDOWN:
+        return NodeState.SHUTDOWN;
+      default:
+        throw new IllegalArgumentException(
+            "ContainerStateProto conversion unsupported");
+    }
   }
   
   /*
