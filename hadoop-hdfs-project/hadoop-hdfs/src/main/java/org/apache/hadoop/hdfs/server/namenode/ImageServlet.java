@@ -83,6 +83,7 @@ public class ImageServlet extends HttpServlet {
   private static final String LATEST_FSIMAGE_VALUE = "latest";
   private static final String IMAGE_FILE_TYPE = "imageFile";
   private static final String IS_BOOTSTRAP_STANDBY = "bootstrapstandby";
+  private static final String CHECK_SHOULD_PUT = "checkShouldPut";
 
   private SortedSet<ImageUploadRequest> currentlyDownloadingCheckpoints = Collections
       .<ImageUploadRequest> synchronizedSortedSet(new TreeSet<ImageUploadRequest>());
@@ -449,15 +450,16 @@ public class ImageServlet extends HttpServlet {
   /**
    * Set the required parameters for uploading image
    *
-   * @param httpMethod instance of method to set the parameters
    * @param storage colon separated storageInfo string
    * @param txid txid of the image
    * @param imageFileSize size of the imagefile to be uploaded
    * @param nnf NameNodeFile Type
+   * @param checkShouldPut indicate that this request is just used to
+   *        check if we really should put a FSImage.
    * @return Returns map of parameters to be used with PUT request.
    */
   static Map<String, String> getParamsForPutImage(Storage storage, long txid,
-      long imageFileSize, NameNodeFile nnf) {
+      long imageFileSize, NameNodeFile nnf, boolean checkShouldPut) {
     Map<String, String> params = new HashMap<String, String>();
     params.put(TXID_PARAM, Long.toString(txid));
     params.put(STORAGEINFO_PARAM, storage.toColonSeparatedString());
@@ -465,14 +467,76 @@ public class ImageServlet extends HttpServlet {
     // Content-Length only supports up to 2GB
     params.put(TransferFsImage.FILE_LENGTH, Long.toString(imageFileSize));
     params.put(IMAGE_FILE_TYPE, nnf.name());
+    params.put(CHECK_SHOULD_PUT, Boolean.toString(checkShouldPut));
     return params;
+  }
+
+  /**
+   * Check whether it's appropriate to receive this FsImage.
+   *
+   * @return Returns true if the we should receive this image,
+   *         or false if shouldn't.
+   */
+  private boolean checkPutImageAppropriacy(ServletContext context,
+      Configuration conf, HttpServletRequest request,
+      HttpServletResponse response, FSImage nnImage,
+      ImageUploadRequest imageRequest, PutImageParams parsedParams)
+          throws IOException {
+    // if its not the active NN, then we need to notify the caller it was was
+    // the wrong target (regardless of the fact that we got the image)
+    HAServiceProtocol.HAServiceState state = NameNodeHttpServer
+        .getNameNodeStateFromContext(context);
+    if (state != HAServiceProtocol.HAServiceState.ACTIVE) {
+      // we need a different response type here so the client can differentiate
+      // this from the failure to upload due to (1) security, or (2) other
+      // checkpoints already present
+      response.sendError(HttpServletResponse.SC_EXPECTATION_FAILED,
+          "Nameode " + request.getLocalAddr()+" is currently not in a state "
+              + "which can accept uploads of new fsimages. State: "+state);
+      return false;
+    }
+
+    long txid = parsedParams.getTxId();
+
+    // if we already have the same txid image file, we ignore it.
+    NameNodeFile nnf = parsedParams.getNameNodeFile();
+    if (nnImage.getStorage().findImageFile(nnf, txid) != null) {
+      response.sendError(HttpServletResponse.SC_CONFLICT,
+          "Either current namenode has checkpointed or "
+              + "another checkpointer already uploaded an "
+              + "checkpoint for txid " + txid);
+      return false;
+    }
+
+    // if the node is attempting to upload an older transaction, we ignore it.
+    SortedSet<ImageUploadRequest> larger = currentlyDownloadingCheckpoints.
+        tailSet(imageRequest);
+    if (larger.size() > 0) {
+      response.sendError(HttpServletResponse.SC_CONFLICT,
+          "Another checkpointer is already in the process of uploading a" +
+              " checkpoint made up to transaction ID " + larger.last());
+      return false;
+    }
+
+    // make sure no one else has started uploading same image.
+    if (!currentlyDownloadingCheckpoints.add(imageRequest)) {
+      response.sendError(HttpServletResponse.SC_CONFLICT,
+            "Either current namenode is checkpointing or another"
+                + " checkpointer is already in the process of "
+                + "uploading a checkpoint made at transaction ID "
+                + txid);
+      return false;
+    }
+
+    LOG.info("It is appropriate to receive image: " + imageRequest);
+    return true;
   }
 
   @Override
   protected void doPut(final HttpServletRequest request,
       final HttpServletResponse response) throws ServletException, IOException {
     try {
-      ServletContext context = getServletContext();
+      final ServletContext context = getServletContext();
       final FSImage nnImage = NameNodeHttpServer.getFsImageFromContext(context);
       final Configuration conf = (Configuration) getServletContext()
           .getAttribute(JspHelper.CURRENT_CONF);
@@ -485,86 +549,56 @@ public class ImageServlet extends HttpServlet {
 
       UserGroupInformation.getCurrentUser().doAs(
           new PrivilegedExceptionAction<Void>() {
-
             @Override
             public Void run() throws Exception {
-              // if its not the active NN, then we need to notify the caller it was was the wrong
-              // target (regardless of the fact that we got the image)
-              HAServiceProtocol.HAServiceState state = NameNodeHttpServer
-                  .getNameNodeStateFromContext(getServletContext());
-              if (state != HAServiceProtocol.HAServiceState.ACTIVE) {
-                // we need a different response type here so the client can differentiate this
-                // from the failure to upload due to (1) security, or (2) other checkpoints already
-                // present
-                response.sendError(HttpServletResponse.SC_EXPECTATION_FAILED,
-                    "Nameode "+request.getLocalAddr()+" is currently not in a state which can "
-                        + "accept uploads of new fsimages. State: "+state);
-                return null;
-              }
-
               final long txid = parsedParams.getTxId();
-              String remoteAddr = request.getRemoteAddr();
-              ImageUploadRequest imageRequest = new ImageUploadRequest(txid, remoteAddr);
+              ImageUploadRequest imageRequest =
+                  new ImageUploadRequest(txid, request.getRemoteAddr());
 
-              final NameNodeFile nnf = parsedParams.getNameNodeFile();
-
-              // if the node is attempting to upload an older transaction, we ignore it
-              SortedSet<ImageUploadRequest> larger = currentlyDownloadingCheckpoints.tailSet(imageRequest);
-              if (larger.size() > 0) {
-                response.sendError(HttpServletResponse.SC_CONFLICT,
-                    "Another checkpointer is already in the process of uploading a" +
-                        " checkpoint made up to transaction ID " + larger.last());
-                return null;
-              }
-
-              //make sure no one else has started uploading one
-              if (!currentlyDownloadingCheckpoints.add(imageRequest)) {
-                response.sendError(HttpServletResponse.SC_CONFLICT,
-                    "Either current namenode is checkpointing or another"
-                        + " checkpointer is already in the process of "
-                        + "uploading a checkpoint made at transaction ID "
-                        + txid);
-                return null;
-              }
-              try {
-                if (nnImage.getStorage().findImageFile(nnf, txid) != null) {
-                  response.sendError(HttpServletResponse.SC_CONFLICT,
-                      "Either current namenode has checkpointed or "
-                          + "another checkpointer already uploaded an "
-                          + "checkpoint for txid " + txid);
+              // Check whether this put is needed.
+              Optional<Boolean> isCheckRequest = parsedParams.
+                  isCheckPutRequest();
+              if (!isCheckRequest.isPresent() || isCheckRequest.get()) {
+                boolean shouldReceive = checkPutImageAppropriacy(context, conf,
+                    request, response, nnImage, imageRequest, parsedParams);
+                if (!shouldReceive) {
                   return null;
                 }
-
-                InputStream stream = request.getInputStream();
-                try {
-                  long start = monotonicNow();
-                  MD5Hash downloadImageDigest = TransferFsImage
-                      .handleUploadImageRequest(request, txid,
-                          nnImage.getStorage(), stream,
-                          parsedParams.getFileSize(), getThrottler(conf));
-                  nnImage.saveDigestAndRenameCheckpointImage(nnf, txid,
-                      downloadImageDigest);
-                  // Metrics non-null only when used inside name node
-                  if (metrics != null) {
-                    long elapsed = monotonicNow() - start;
-                    metrics.addPutImage(elapsed);
-                  }
-                  // Now that we have a new checkpoint, we might be able to
-                  // remove some old ones.
-                  nnImage.purgeOldStorage(nnf);
-                } finally {
-                  // remove the request once we've processed it, or it threw an error, so we
-                  // aren't using it either
-                  currentlyDownloadingCheckpoints.remove(imageRequest);
-
-                  stream.close();
+                // Just check, no transfer now.
+                if (isCheckRequest.isPresent() && isCheckRequest.get()) {
+                  return null;
                 }
+              }
+
+              // Transfer image file.
+              InputStream stream = request.getInputStream();
+              try {
+                long start = monotonicNow();
+                MD5Hash downloadImageDigest = TransferFsImage
+                    .handleUploadImageRequest(request, txid,
+                        nnImage.getStorage(), stream,
+                        parsedParams.getFileSize(), getThrottler(conf));
+                nnImage.saveDigestAndRenameCheckpointImage(
+                    parsedParams.getNameNodeFile(), txid,
+                    downloadImageDigest);
+
+                // Metrics non-null only when used inside name node.
+                if (metrics != null) {
+                  long elapsed = monotonicNow() - start;
+                  metrics.addPutImage(elapsed);
+                }
+
+                // Now that we have a new checkpoint, we might be able to
+                // remove some old ones.
+                nnImage.purgeOldStorage(parsedParams.getNameNodeFile());
               } finally {
-                nnImage.removeFromCheckpointing(txid);
+                // Remove the request once we've processed it, or it threw an
+                // error, so we aren't using it either.
+                currentlyDownloadingCheckpoints.remove(imageRequest);
+                stream.close();
               }
               return null;
             }
-
           });
     } catch (Throwable t) {
       String errMsg = "PutImage failed. " + StringUtils.stringifyException(t);
@@ -581,6 +615,7 @@ public class ImageServlet extends HttpServlet {
     private String storageInfoString = null;
     private long fileSize = 0L;
     private NameNodeFile nnf;
+    private Optional<Boolean> checkPutRequest;
 
     public PutImageParams(HttpServletRequest request,
         HttpServletResponse response, Configuration conf) throws IOException {
@@ -591,6 +626,11 @@ public class ImageServlet extends HttpServlet {
       String imageType = ServletUtil.getParameter(request, IMAGE_FILE_TYPE);
       nnf = imageType == null ? NameNodeFile.IMAGE : NameNodeFile
           .valueOf(imageType);
+      // a old NN may not have a CHECK_SHOULD_PUT field.
+      String checkPut = ServletUtil.getParameter(request, CHECK_SHOULD_PUT);
+      checkPutRequest = Optional.ofNullable(checkPut == null ? null :
+          Boolean.valueOf(checkPut));
+
       if (fileSize == 0 || txId == -1 || storageInfoString == null
           || storageInfoString.isEmpty()) {
         throw new IOException("Illegal parameters to TransferFsImage");
@@ -612,7 +652,12 @@ public class ImageServlet extends HttpServlet {
     public NameNodeFile getNameNodeFile() {
       return nnf;
     }
+
+    public Optional<Boolean> isCheckPutRequest() {
+      return checkPutRequest;
+    }
   }
+
   private static class ImageUploadRequest implements Comparable<ImageUploadRequest> {
 
     private final long txId;
