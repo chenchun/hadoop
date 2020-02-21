@@ -2991,8 +2991,8 @@ public abstract class FileSystem extends Configured implements Closeable {
         authority = uri.getAuthority()==null ?
             "" : StringUtils.toLowerCase(uri.getAuthority());
         this.unique = unique;
-        
-        this.ugi = UserGroupInformation.getCurrentUser();
+        // compatible with some ugi case
+        this.ugi = UserGroupInformation.getCurrentUser(conf);
       }
 
       @Override

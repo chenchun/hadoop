@@ -83,7 +83,7 @@ public class ConfiguredFailoverProxyProvider<T> extends
             maxRetriesOnSocketTimeouts);
 
     try {
-      ugi = UserGroupInformation.getCurrentUser();
+      ugi = UserGroupInformation.getCurrentUser(conf);
 
       Map<String, Map<String, InetSocketAddress>> map =
           DFSUtilClient.getHaNnRpcAddresses(conf);

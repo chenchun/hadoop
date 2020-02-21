@@ -319,7 +319,11 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
               MIN_REPLICATION + " to "
               + dtpReplaceDatanodeOnFailureReplication);
     }
-    this.ugi = UserGroupInformation.getCurrentUser();
+    // compatible with some ugi case
+    this.ugi = UserGroupInformation.getCurrentUser(conf);
+    if (LOG.isDebugEnabled()) {
+      LOG.debug("Using user[" + ugi.getShortUserName() + "] for " + nameNodeUri);
+    }
 
     this.namenodeUri = nameNodeUri;
     this.clientName = "DFSClient_" + dfsClientConf.getTaskId() + "_" +

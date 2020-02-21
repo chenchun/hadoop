@@ -108,6 +108,9 @@ public class UserGroupInformation {
   static final String HADOOP_USER_NAME = "HADOOP_USER_NAME";
   static final String HADOOP_PROXY_USER = "HADOOP_PROXY_USER";
 
+  private static final Map<String,UserGroupInformation> CACHED_SIMPLE_UGIS = new HashMap<String, UserGroupInformation>();
+  private static final Map<String,UserGroupInformation> CACHED_AUTH_UGIS = new HashMap<String, UserGroupInformation>();
+
   /**
    * For the purposes of unit tests, we want to test login
    * from keytab and don't want to wait until the renew
@@ -793,10 +796,45 @@ public class UserGroupInformation {
     }
   }
 
-  // compatible
-  // TODO need to remove while version is unified
+  // compatible with some ugi case
+  // need to abandon while permission is managed by ranger
   public synchronized
-  static UserGroupInformation getCurrentUser(Configuration conf) throws IOException{
+  static UserGroupInformation getCurrentUser(Configuration conf) throws IOException {
+    if (conf.getBoolean("tq.use.ugi", false)) {
+      String[] ugi = conf.getStrings("hadoop.job.ugi");
+      if (ugi != null && ugi.length > 0) {
+        try {
+          String specUserName = ugi[0].split(":")[0];
+          if (conf.getTrimmedStringCollection("tq.ugi.list").contains(specUserName)) {
+            UserGroupInformation result = null;
+            String base64Key = conf.get(String.format("tq.%s.key", specUserName));
+            if (base64Key != null) {
+              result = CACHED_AUTH_UGIS.get(specUserName);
+              if (result == null) {
+                result = createUserByTAuthKey(specUserName, new String(java.util.Base64.getDecoder().decode(base64Key)));
+                CACHED_AUTH_UGIS.put(specUserName, result);
+              }
+            }
+            if (result == null) {
+              result = CACHED_SIMPLE_UGIS.get(specUserName);
+              if (result == null) {
+                Subject subject = new Subject();
+                subject.getPrincipals().add(new User(specUserName));
+                result = new UserGroupInformation(subject);
+                result.setAuthenticationMethod(AuthenticationMethod.SIMPLE);
+                CACHED_SIMPLE_UGIS.put(specUserName, result);
+              }
+            }
+            if (LOG.isDebugEnabled()) {
+              LOG.debug("Using " + specUserName + " as user by ugi");
+            }
+            return result;
+          }
+        } catch (Exception e) {
+          LOG.warn("Failed to create user by ugi ", e);
+        }
+      }
+    }
     return getCurrentUser();
   }
 
@@ -1541,7 +1579,7 @@ public class UserGroupInformation {
   }
 
 
-  public static UserGroupInformation createUserFromMasterKey(String userName, String masterKey) {
+  public static UserGroupInformation createUserByTAuthKey(String userName, String masterKey) {
     Subject subject = new Subject();
     TAuthLoginModule.TAuthPrincipal principal = new TAuthLoginModule.TAuthPrincipal(userName);
     TAuthLoginModule.TAuthCredential credential = TAuthLoginModule.TAuthCredential.buildWithMasterKey(masterKey);
@@ -1550,7 +1588,7 @@ public class UserGroupInformation {
     subject.getPrincipals().add(user);
     subject.getPrivateCredentials().add(credential);
     UserGroupInformation realUser = new UserGroupInformation(subject);
-    realUser.setAuthenticationMethod(authenticationMethod);
+    realUser.setAuthenticationMethod(AuthenticationMethod.TAUTH);
     return realUser;
   }
 
