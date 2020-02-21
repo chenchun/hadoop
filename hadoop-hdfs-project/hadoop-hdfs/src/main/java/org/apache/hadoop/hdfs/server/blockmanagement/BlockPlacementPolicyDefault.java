@@ -844,6 +844,12 @@ public class BlockPlacementPolicyDefault extends BlockPlacementPolicy {
       }
     }
 
+    // check if the node is readonly.
+    if (node.getReadonly()) {
+      logNodeIsNotChosen(node, "the node is readonly ");
+      return false;
+    }
+
     // check the communication traffic of the target machine
     if (considerLoad) {
       final double maxLoad = considerLoadFactor *

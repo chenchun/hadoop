@@ -853,6 +853,18 @@ public class DatanodeManager {
   }
 
   /**
+   * Set the node readonly if it is in the host readonly list.
+   *
+   * @param nodeReg datanode
+   */
+  void setReadonlyIfInReadonlyList(DatanodeDescriptor nodeReg) {
+    // If the registered node is in readonly list, then set it readonly
+    if (getHostConfigManager().isReadonly(nodeReg)) {
+      nodeReg.setReadonly(true);
+    }
+  }
+
+  /**
    * Register the given datanode with the namenode. NB: the given
    * registration is mutated and given back to the datanode.
    *
@@ -960,6 +972,7 @@ public class DatanodeManager {
           // also treat the registration message as a heartbeat
           heartbeatManager.register(nodeS);
           incrementVersionCount(nodeS.getSoftwareVersion());
+          setReadonlyIfInReadonlyList(nodeS);
           startDecommissioningIfExcluded(nodeS);
           success = true;
         } finally {
@@ -998,6 +1011,7 @@ public class DatanodeManager {
         heartbeatManager.addDatanode(nodeDescr);
         heartbeatManager.updateDnStat(nodeDescr);
         incrementVersionCount(nodeReg.getSoftwareVersion());
+        setReadonlyIfInReadonlyList(nodeDescr);
         startDecommissioningIfExcluded(nodeDescr);
         success = true;
       } finally {
@@ -1053,6 +1067,8 @@ public class DatanodeManager {
    * 2. Removed from hosts --> mark AdminState as decommissioned. 
    * 3. Added to exclude --> start decommission.
    * 4. Removed from exclude --> stop decommission.
+   * 5. Add to readonly list --> set readonlyState to true.
+   * 6. Removed from readonly list --> set readonlyState to false.
    */
   private void refreshDatanodes() {
     for(DatanodeDescriptor node : datanodeMap.values()) {
@@ -1064,6 +1080,12 @@ public class DatanodeManager {
           decomManager.startDecommission(node); // case 3.
         } else {
           decomManager.stopDecommission(node); // case 4.
+        }
+
+        if (hostConfigManager.isReadonly(node)) {
+          node.setReadonly(true); // case 5.
+        } else {
+          node.setReadonly(false); // case 6.
         }
       }
       node.setUpgradeDomain(hostConfigManager.getUpgradeDomain(node));

@@ -190,6 +190,15 @@ class JsonUtilClient {
     return (String) value;
   }
 
+  private static Boolean getBoolean(Map<?, ?> m, String key,
+      final Boolean defaultValue) {
+    Object value = m.get(key);
+    if (value == null) {
+      return defaultValue;
+    }
+    return (Boolean)value;
+  }
+
   static List<?> getList(Map<?, ?> m, String key) {
     Object list = m.get(key);
     if (list instanceof List<?>) {
@@ -258,6 +267,7 @@ class JsonUtilClient {
         getInt(m, "xceiverCount", 0),
         getString(m, "networkLocation", ""),
         DatanodeInfo.AdminStates.valueOf(getString(m, "adminState", "NORMAL")),
+        getBoolean(m, "readonly", false),
         getString(m, "upgradeDomain", ""));
   }
 

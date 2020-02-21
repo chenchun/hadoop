@@ -328,6 +328,7 @@
               { 'orderDataType': 'ng-value', 'type': 'num' },
               { 'type': 'num' },
               { 'orderDataType': 'ng-value', 'type': 'num'},
+              { 'type': 'string' },
               { 'type': 'string' }
             ]});
           renderHistogram(data);

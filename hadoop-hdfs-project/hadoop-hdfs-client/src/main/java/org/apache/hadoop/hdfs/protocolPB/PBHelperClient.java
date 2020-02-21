@@ -292,6 +292,7 @@ public class PBHelperClient {
         .setLastUpdateMonotonic(info.getLastUpdateMonotonic())
         .setXceiverCount(info.getXceiverCount())
         .setAdminState(convert(info.getAdminState()))
+        .setReadonly(info.getReadonly())
         .build();
     return builder.build();
   }
@@ -556,6 +557,7 @@ public class PBHelperClient {
         di.getCacheCapacity(), di.getCacheUsed(), di.getLastUpdate(),
         di.getLastUpdateMonotonic(), di.getXceiverCount(),
         convert(di.getAdminState()),
+        di.getReadonly(),
         di.hasUpgradeDomain() ? di.getUpgradeDomain() : null);
     if (di.hasNonDfsUsed()) {
       dinfo.setNonDfsUsed(di.getNonDfsUsed());

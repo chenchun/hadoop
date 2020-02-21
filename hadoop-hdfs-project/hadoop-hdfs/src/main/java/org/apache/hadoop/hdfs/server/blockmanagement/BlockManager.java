@@ -47,6 +47,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import javax.management.ObjectName;
 
+import org.apache.commons.collections.CollectionUtils;
 import org.apache.hadoop.HadoopIllegalArgumentException;
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.conf.Configuration;
@@ -1744,6 +1745,9 @@ public class BlockManager implements BlockStatsMXBean {
           + minReplication + ").  There are "
           + getDatanodeManager().getNetworkTopology().getNumOfLeaves()
           + " datanode(s) running and "
+          + CollectionUtils.size(getDatanodeManager().getHostConfigManager()
+              .getReadonlys().iterator())
+          + " datanode(s) readonly and "
           + (excludedNodes == null? "no": excludedNodes.size())
           + " node(s) are excluded in this operation.");
     }
