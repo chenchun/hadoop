@@ -155,6 +155,7 @@ public interface HdfsClientConfigKeys {
   String  DFS_HDFS_BLOCKS_METADATA_ENABLED =
       "dfs.datanode.hdfs-blocks-metadata.enabled";
   boolean DFS_HDFS_BLOCKS_METADATA_ENABLED_DEFAULT = false;
+  String DFS_CLIENT_WRITABLE_NAMENODE_LIST_KEY = "dfs.writable.namenode.list";
 
   String  DFS_DATANODE_KERBEROS_PRINCIPAL_KEY =
       "dfs.datanode.kerberos.principal";
