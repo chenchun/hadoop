@@ -204,6 +204,9 @@ public class BlockManager implements BlockStatsMXBean {
   /** Replication thread. */
   final Daemon replicationThread = new Daemon(new ReplicationMonitor());
 
+  /** Invalidation thread. */
+  private final Daemon invalidationThread = new Daemon(new InvalidationMonitor());
+
   /** Block report thread for handling async reports. */
   private final BlockReportProcessingThread blockReportThread =
       new BlockReportProcessingThread();
@@ -315,6 +318,8 @@ public class BlockManager implements BlockStatsMXBean {
   /** Reports if Name node was started with Rollback option. */
   private boolean inRollBack = false;
 
+  private boolean blockInvalidationIndependent = false;
+
   public BlockManager(final Namesystem namesystem, final Configuration conf)
     throws IOException {
     this.namesystem = namesystem;
@@ -402,14 +407,18 @@ public class BlockManager implements BlockStatsMXBean {
     this.blockReportLeaseManager = new BlockReportLeaseManager(conf);
     this.numberOfBytesInFutureBlocks = new AtomicLong();
     this.inRollBack = isInRollBackMode(NameNode.getStartupOption(conf));
+    this.blockInvalidationIndependent =
+        conf.getBoolean(DFSConfigKeys.DFS_NAMENODE_BLOCK_INDEPENDENT_KEY,
+            DFSConfigKeys.DFS_NAMENODE_BLOCK_INDEPENDENT_DEFAULT);
 
-    LOG.info("defaultReplication         = " + defaultReplication);
-    LOG.info("maxReplication             = " + maxReplication);
-    LOG.info("minReplication             = " + minReplication);
-    LOG.info("maxReplicationStreams      = " + maxReplicationStreams);
-    LOG.info("replicationRecheckInterval = " + replicationRecheckInterval);
-    LOG.info("encryptDataTransfer        = " + encryptDataTransfer);
-    LOG.info("maxNumBlocksToLog          = " + maxNumBlocksToLog);
+    LOG.info("defaultReplication            = " + defaultReplication);
+    LOG.info("maxReplication                = " + maxReplication);
+    LOG.info("minReplication                = " + minReplication);
+    LOG.info("maxReplicationStreams         = " + maxReplicationStreams);
+    LOG.info("replicationRecheckInterval    = " + replicationRecheckInterval);
+    LOG.info("encryptDataTransfer           = " + encryptDataTransfer);
+    LOG.info("maxNumBlocksToLog             = " + maxNumBlocksToLog);
+    LOG.info("blockInvalidationIndependent  = " + blockInvalidationIndependent);
   }
 
   private static BlockTokenSecretManager createBlockTokenSecretManager(
@@ -524,14 +533,17 @@ public class BlockManager implements BlockStatsMXBean {
     this.replicationThread.setName("ReplicationMonitor");
     this.replicationThread.start();
     this.blockReportThread.start();
+    this.invalidationThread.start();
     mxBeanName = MBeans.register("NameNode", "BlockStats", this);
   }
 
   public void close() {
     try {
       replicationThread.interrupt();
+      invalidationThread.interrupt();
       blockReportThread.interrupt();
       replicationThread.join(3000);
+      invalidationThread.join(3000);
       blockReportThread.join(3000);
     } catch (InterruptedException ie) {
     }
@@ -3753,6 +3765,43 @@ public class BlockManager implements BlockStatsMXBean {
   }
 
   /**
+   * Periodically call invalidation blocks independent.
+   */
+  private class InvalidationMonitor implements Runnable {
+
+    @Override
+    public void run() {
+      while (namesystem.isRunning()) {
+        try {
+          // Process replication work only when active NN is out of safe mode.
+          if (isPopulatingReplQueues()) {
+            if (!blockInvalidationIndependent) {
+              break;
+            }
+            computeDatanodeInvalidationWork();
+          }
+          Thread.sleep(replicationRecheckInterval);
+        } catch (Throwable t) {
+          if (!namesystem.isRunning()) {
+            LOG.info("Stopping InvalidationiMonitor.");
+            if (!(t instanceof InterruptedException)) {
+              LOG.info("InvalidationiMonitor received an exception"
+                  + " while shutting down.", t);
+            }
+            break;
+          } else if (!checkNSRunning && t instanceof InterruptedException) {
+            LOG.info("Stopping InvalidationiMonitor for testing.");
+            break;
+          }
+          LOG.error("InvalidationiMonitor thread received Runtime exception. ",
+              t);
+          terminate(1, t);
+        }
+      }
+    }
+  }
+
+  /**
    * Periodically calls computeReplicationWork().
    */
   private class ReplicationMonitor implements Runnable {
@@ -3763,7 +3812,11 @@ public class BlockManager implements BlockStatsMXBean {
         try {
           // Process replication work only when active NN is out of safe mode.
           if (isPopulatingReplQueues()) {
-            computeDatanodeWork();
+            if (blockInvalidationIndependent) {
+              computeDatanodeReplicationWork();
+            } else {
+              computeDatanodeWork();
+            }
             processPendingReplications();
             rescanPostponedMisreplicatedBlocks();
           }
@@ -3796,7 +3849,11 @@ public class BlockManager implements BlockStatsMXBean {
    *
    * @return number of blocks scheduled for replication or removal.
    */
-  int computeDatanodeWork() {
+  int computeDatanodeWork(){
+    return computeDatanodeWork(true, true);
+  }
+
+  int computeDatanodeWork(boolean replication, boolean invalidation) {
     // Blocks should not be replicated or removed if in safe mode.
     // It's OK to check safe mode here w/o holding lock, in the worst
     // case extra replications will be scheduled, and these will get
@@ -3811,18 +3868,42 @@ public class BlockManager implements BlockStatsMXBean {
     final int nodesToProcess = (int) Math.ceil(numlive
         * this.blocksInvalidateWorkPct);
 
-    int workFound = this.computeReplicationWork(blocksToProcess);
+    int workFound = 0;
+    if (replication) {
+      workFound += this.computeReplicationWork(blocksToProcess);
 
-    // Update counters
-    namesystem.writeLock();
-    try {
-      this.updateState();
-      this.scheduledReplicationBlocksCount = workFound;
-    } finally {
-      namesystem.writeUnlock();
+      // Update counters
+      namesystem.writeLock();
+      try {
+        this.updateState();
+        this.scheduledReplicationBlocksCount = workFound;
+      } finally {
+        namesystem.writeUnlock();
+      }
     }
-    workFound += this.computeInvalidateWork(nodesToProcess);
+
+    if (invalidation) {
+      workFound += this.computeInvalidateWork(nodesToProcess);
+    }
     return workFound;
+  }
+
+  /**
+   * Compute block invalidation work.
+   *
+   * @return number of blocks scheduled for invalidation.
+   */
+  int computeDatanodeInvalidationWork() {
+    return computeDatanodeWork(false, true);
+  }
+
+  /**
+   * Compute block replication work.
+   *
+   * @return number of blocks scheduled for replication.
+   */
+  int computeDatanodeReplicationWork() {
+    return computeDatanodeWork(true, false);
   }
 
   /**
