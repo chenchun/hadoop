@@ -2117,6 +2117,75 @@ public class DFSTestUtil {
   }
 
   /**
+   * Creates the metadata of a file in striped layout. This method only
+   * manipulates the NameNode state without injecting data to DataNode.
+   * You should disable periodical heartbeat before use this.
+   * @param file Path of the file to create
+   * @param dir Parent path of the file
+   * @param numBlocks Number of striped block groups to add to the file
+   * @param numStripesPerBlk Number of striped cells in each block
+   * @param toMkdir
+   */
+  public static void createStripedFile(MiniDFSCluster cluster, Path file,
+          Path dir, int numBlocks, int numStripesPerBlk, boolean toMkdir)
+          throws Exception {
+    createStripedFile(cluster, file, dir, numBlocks, numStripesPerBlk,
+            toMkdir, SystemErasureCodingPolicies.getPolicies().get(0));
+  }
+
+  /**
+   * Creates the metadata of a file in striped layout. This method only
+   * manipulates the NameNode state without injecting data to DataNode.
+   * You should disable periodical heartbeat before use this.
+   * @param file Path of the file to create
+   * @param dir Parent path of the file
+   * @param numBlocks Number of striped block groups to add to the file
+   * @param numStripesPerBlk Number of striped cells in each block
+   * @param toMkdir
+   * @param ecPolicy erasure coding policy apply to created file. A null value
+   *                 means using default erasure coding policy.
+   */
+  public static void createStripedFile(MiniDFSCluster cluster, Path file,
+          Path dir, int numBlocks, int numStripesPerBlk, boolean toMkdir,
+          ErasureCodingPolicy ecPolicy) throws Exception {
+    DistributedFileSystem dfs = cluster.getFileSystem();
+    // If outer test already set EC policy, dir should be left as null
+    if (toMkdir) {
+      assert dir != null;
+      dfs.mkdirs(dir);
+      try {
+        dfs.getClient()
+                .setErasureCodingPolicy(dir.toString(), ecPolicy.getName());
+      } catch (IOException e) {
+        if (!e.getMessage().contains("non-empty directory")) {
+          throw e;
+        }
+      }
+    }
+
+    cluster.getNameNodeRpc()
+            .create(file.toString(), new FsPermission((short)0755),
+                    dfs.getClient().getClientName(),
+                    new EnumSetWritable<>(EnumSet.of(CreateFlag.CREATE)),
+                    false, (short) 1, 128 * 1024 * 1024L, null);
+
+    FSNamesystem ns = cluster.getNamesystem();
+    FSDirectory fsdir = ns.getFSDirectory();
+    INodeFile fileNode = fsdir.getINode4Write(file.toString()).asFile();
+
+    ExtendedBlock previous = null;
+    for (int i = 0; i < numBlocks; i++) {
+      Block newBlock = addBlockToFile(cluster.getDataNodes(), dfs, ns,
+              file.toString(), fileNode, dfs.getClient().getClientName(),
+              previous, 0);
+      previous = new ExtendedBlock(ns.getBlockPoolId(), newBlock);
+    }
+
+    dfs.getClient().namenode.complete(file.toString(),
+            dfs.getClient().getClientName(), previous, fileNode.getId());
+  }
+
+  /**
    * Creates a striped file.
    * @param file Path of the file to create
    * @param dir Parent path of the file
