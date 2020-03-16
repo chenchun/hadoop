@@ -96,6 +96,7 @@ public class ClientServiceDelegate {
   private final ApplicationId appId;
   private final ResourceMgrDelegate rm;
   private final MRClientProtocol historyServerProxy;
+  private DirectHistoryProxy directHistoryProxy = null;
   private MRClientProtocol realProxy = null;
   private RecordFactory recordFactory = RecordFactoryProvider.getRecordFactory(null);
   private static String UNKNOWN_USER = "Unknown User";
@@ -288,8 +289,10 @@ public class ClientServiceDelegate {
   private MRClientProtocol checkAndGetHSProxy(
       ApplicationReport applicationReport, JobState state) throws IOException {
     if (conf.getBoolean("tq.mapreduce.job.history.direct.mode", true)) {
-      DirectHistoryProxy directHistoryProxy =  ReflectionUtils.newInstance(DirectHistoryProxy.class, conf);
-      directHistoryProxy.init();
+      if (directHistoryProxy == null) {
+        directHistoryProxy = ReflectionUtils.newInstance(DirectHistoryProxy.class, conf);
+        directHistoryProxy.init();
+      }
       return directHistoryProxy;
     }
     if (null == historyServerProxy) {

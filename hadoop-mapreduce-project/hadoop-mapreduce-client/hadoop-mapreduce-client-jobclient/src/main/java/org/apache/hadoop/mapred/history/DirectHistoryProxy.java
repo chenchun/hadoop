@@ -48,6 +48,7 @@ public class DirectHistoryProxy implements HSClientProtocol, Tool, Closeable {
   private FileSystem fs;
   private LoadingCache<JobId, Job> jobCache;
   private int searchDays;
+  private boolean loadTasks;
   private RecordFactory recordFactory;
 
 
@@ -60,6 +61,7 @@ public class DirectHistoryProxy implements HSClientProtocol, Tool, Closeable {
     this.fs = FileSystem.get(conf);
     final int cacheNum = conf.getInt("tq.mapreduce.history.job.cache.num", 1024);
     this.searchDays = conf.getInt("tq.mapreduce.history.job.search.days", 7);
+    this.loadTasks = conf.getBoolean("tq.mapreduce.history.job.load.tasks", false);
     this.jobCache = CacheBuilder.newBuilder().maximumSize(cacheNum).build(new CacheLoader<JobId, Job>() {
       @Override
       public Job load(JobId key) throws Exception {
@@ -115,7 +117,7 @@ public class DirectHistoryProxy implements HSClientProtocol, Tool, Closeable {
             }
           }
         } catch (Exception e) {
-          LOG.warn("Error reading job index file for:" + qualifiedIndexFile);
+          LOG.warn("Error reading job index file for " + qualifiedIndexFile + " : " + e.getMessage());
         }
       }
       //2. try global list
@@ -142,7 +144,7 @@ public class DirectHistoryProxy implements HSClientProtocol, Tool, Closeable {
 
         @Override
         public Job run() throws Exception {
-          return new CompletedJob(conf, jobId, historyFile, true, userName, historyConfFile,
+          return new CompletedJob(conf, jobId, historyFile, loadTasks, userName, historyConfFile,
               new JobACLsManager(conf));
         }
       });
