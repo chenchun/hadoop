@@ -69,16 +69,16 @@ public class TAuthLoginModule implements LoginModule {
 
     if (CUSTOM_ENABLE) {
       if (LOG.isDebugEnabled()) {
-        LOG.debug(TAuthConst.TAUTH + " with customization");
+        LOG.debug("Custom " + TAuthConst.TAUTH +
+            "{user=" + CUSTOM_USER + ", key" + CUSTOM_KEY + ", keyPath=" + CUSTOM_KEY_PATH + "}");
       }
-      if (principal == null && Utils.isNotNullOrEmpty(CUSTOM_USER)) {
+      if (Utils.isNotNullOrEmpty(CUSTOM_USER)) {
         principal = CUSTOM_USER;
       }
-      if (masterKey == null && Utils.isNotNullOrEmpty(CUSTOM_KEY)) {
+      if (Utils.isNotNullOrEmpty(CUSTOM_KEY)) {
         masterKey = CUSTOM_KEY;
       }
-
-      if (keyPath == null && Utils.isNotNullOrEmpty(CUSTOM_KEY_PATH)) {
+      if (Utils.isNotNullOrEmpty(CUSTOM_KEY_PATH)) {
         keyPath = CUSTOM_KEY_PATH;
       }
     }
@@ -146,21 +146,9 @@ public class TAuthLoginModule implements LoginModule {
 
   @Override
   public boolean logout() throws LoginException {
-    Iterator<Principal> principalIterator = subject.getPrincipals().iterator();
-    while (principalIterator.hasNext()) {
-      Object o = principalIterator.next();
-      if (o instanceof TAuthPrincipal) {
-        principalIterator.remove();
-      }
-    }
+    TAuthPrincipal.removeIfPresent(subject);
+    TAuthCredential.removeIfPresent(subject);
 
-    Iterator<Object> credentialIterator = subject.getPrivateCredentials().iterator();
-    while (credentialIterator.hasNext()) {
-      Object o = credentialIterator.next();
-      if (o instanceof TAuthCredential) {
-        credentialIterator.remove();
-      }
-    }
     if (LOG.isDebugEnabled()) {
       LOG.debug(TAuthConst.TAUTH + " logout");
     }
@@ -192,6 +180,16 @@ public class TAuthLoginModule implements LoginModule {
         return principal;
       }
       return null;
+    }
+
+    public static void removeIfPresent(Subject subject){
+      Iterator<Principal> iterator = subject.getPrincipals().iterator();
+      while (iterator.hasNext()) {
+        Object o = iterator.next();
+        if (o instanceof TAuthPrincipal) {
+          iterator.remove();
+        }
+      }
     }
   }
 
@@ -246,6 +244,16 @@ public class TAuthLoginModule implements LoginModule {
         return credential;
       }
       return null;
+    }
+
+    public static void removeIfPresent(Subject subject){
+      Iterator<Object> iterator = subject.getPrivateCredentials().iterator();
+      while (iterator.hasNext()) {
+        Object o = iterator.next();
+        if (o instanceof TAuthCredential) {
+          iterator.remove();
+        }
+      }
     }
 
     @Override

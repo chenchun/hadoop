@@ -49,7 +49,9 @@ import javax.security.sasl.Sasl;
 import javax.security.sasl.SaslException;
 import javax.security.sasl.SaslClient;
 
+import com.google.common.base.Preconditions;
 import com.tencent.tdw.security.Tuple;
+import com.tencent.tdw.security.authentication.LocalKeyManager;
 import com.tencent.tdw.security.authentication.ServiceTarget;
 import com.tencent.tdw.security.authentication.tauth.AuthClient;
 import com.tencent.tdw.security.authentication.tauth.AuthClient2;
@@ -272,21 +274,34 @@ public class SaslRpcClient {
       case TAUTH: {
         AccessControlContext context = AccessController.getContext();
         Subject subject = Subject.getSubject(context);
+        TAuthLoginModule.TAuthCredential credential = TAuthLoginModule.TAuthCredential.getFromSubject(subject);
+        TAuthLoginModule.TAuthPrincipal principal = TAuthLoginModule.TAuthPrincipal.getFromSubject(subject);
         if (ugi.getRealAuthenticationMethod().getAuthMethod() != AuthMethod.TAUTH) {
           if (!conf.getBoolean(TAUTH_ALLOW_WITHOUT_LOGIN_KEY, TAUTH_ALLOW_WITHOUT_LOGIN_DEFAULT)) {
             return null;
           }
-          Tuple<TAuthLoginModule.TAuthPrincipal, TAuthLoginModule.TAuthCredential> tauthTuple =
-              TAuthLoginModule.buildCustomPrincipalAndCredentialTupleIfEnabled();
-          if (tauthTuple == null) {
-            tauthTuple = TAuthLoginModule.buildAuthPrincipalAndCredential(UserGroupInformation.getCurrentUser().getUserName());
+
+          if (principal == null || credential == null) {
+            // by custom
+            Tuple<TAuthLoginModule.TAuthPrincipal, TAuthLoginModule.TAuthCredential> tauthTuple =
+                TAuthLoginModule.buildCustomPrincipalAndCredentialTupleIfEnabled();
+            // by real user
+            if (tauthTuple == null) {
+              String userName = ugi.getUserName();
+              if (ugi.getRealUser() != null) {
+                userName = ugi.getRealUser().getUserName();
+              }
+              tauthTuple = TAuthLoginModule.buildAuthPrincipalAndCredential(userName);
+            }
+            TAuthLoginModule.TAuthPrincipal.removeIfPresent(subject);
+            TAuthLoginModule.TAuthCredential.removeIfPresent(subject);
+            subject.getPrincipals().add(tauthTuple._1());
+            subject.getPrivateCredentials().add(tauthTuple._2());
           }
-          subject.getPrincipals().add(tauthTuple._1());
-          subject.getPrivateCredentials().add(tauthTuple._2());
         }
 
-        TAuthLoginModule.TAuthCredential credential = TAuthLoginModule.TAuthCredential.getFromSubject(subject);
-        if (credential == null || !credential.getLocalKeyManager().hasAnyKey()
+        credential = TAuthLoginModule.TAuthCredential.getFromSubject(subject);
+        if ((credential == null || !credential.getLocalKeyManager().hasAnyKey())
             && conf.getBoolean(TAUTH_NOKEY_FALLBACK_ALLOWED, TAUTH_NOKEY_FALLBACK_ALLOWED_DEFAULT)) {
           LOG.warn("Not found any key : " + ugi + " for service " + serverAddr);
           return null;
@@ -303,12 +318,12 @@ public class SaslRpcClient {
           protocolName = protocol.getName();
         }
         protocolName = protocolName.replaceAll("PB", "");
-        final String userName = ugi.getUserName();
+        principal = TAuthLoginModule.TAuthPrincipal.getFromSubject(subject);
+        Preconditions.checkNotNull(principal, TAuthLoginModule.TAuthPrincipal.class.getName());
         if (version == TAuthConst.VERSION) {
-          // reset mechanism
-          saslCallback = new TAuthSaslClient.DefaultTAuthSaslCallbackHandler(userName, serverAddr, protocolName);
+          saslCallback = new TAuthSaslClient.DefaultTAuthSaslCallbackHandler(principal.getName(), serverAddr, protocolName);
         } else if (version == TqAuthConst.VERSION) {
-          saslCallback = new TqAuthClientCallbackHandler(userName, credential, protocolName);
+          saslCallback = new TqAuthClientCallbackHandler(principal.getName(), credential.getLocalKeyManager(), protocolName);
         }
         break;
       }
@@ -774,12 +789,12 @@ public class SaslRpcClient {
 
   private class TqAuthClientCallbackHandler extends TqClientCallbackHandler {
     private final String userName;
-    private final TAuthLoginModule.TAuthCredential credential;
+    private final LocalKeyManager localKeyManager;
     private final String protocolName;
 
-    public TqAuthClientCallbackHandler(String userName, TAuthLoginModule.TAuthCredential credential, String protocolName) {
+    public TqAuthClientCallbackHandler(String userName, LocalKeyManager localKeyManager, String protocolName) {
       this.userName = userName;
-      this.credential = credential;
+      this.localKeyManager = localKeyManager;
       this.protocolName = protocolName;
     }
 
@@ -788,14 +803,14 @@ public class SaslRpcClient {
       Ticket ticket = null;
       try {
         if (target != null && !TqSaslServer.DEFAULT_SERVER_NAME.equals(target)) {
-          AuthClient2 authClient = new AuthClient2(userName, credential.getLocalKeyManager());
+          AuthClient2 authClient = new AuthClient2(userName, localKeyManager);
           ticket = authClient.ask(ServiceTarget.valueOf(target));
         }
       } catch (Exception e) {
         LOG.error("Failed ask ticket for " + target + ", will try address and protocol index service", e);
       }
       if (ticket == null) {
-        AuthClient authClient = new AuthClient(userName, credential.getLocalKeyManager());
+        AuthClient authClient = new AuthClient(userName, localKeyManager);
         ticket = authClient.ask(new AppServerInfo(serverAddr.getAddress().getHostAddress(),
             serverAddr.getPort(), protocolName));
       }

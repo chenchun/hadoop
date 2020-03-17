@@ -766,7 +766,7 @@ public class UserGroupInformation {
 
     TAuthLoginModule.TAuthPrincipal tAuthPrincipal = TAuthLoginModule.TAuthPrincipal.getFromSubject(subject);
     TAuthLoginModule.TAuthCredential tAuthCredential = TAuthLoginModule.TAuthCredential.getFromSubject(subject);
-    this.isLoadLocalTAuthKey = tAuthCredential != null && tAuthCredential.getMasterKey() != null;
+    this.isLoadLocalTAuthKey = tAuthCredential != null && tAuthCredential.getMasterKey() == null;
     this.isSpecificTAuthKey = tAuthPrincipal != null && !isLoadLocalTAuthKey;
   }
   
@@ -1413,7 +1413,7 @@ public class UserGroupInformation {
         || (user.getAuthenticationMethod() != AuthenticationMethod.KERBEROS
         && user.getAuthenticationMethod() != AuthenticationMethod.TAUTH)
         || (user.getAuthenticationMethod() == AuthenticationMethod.KERBEROS && !isKeytab)
-        || (user.getAuthenticationMethod() == AuthenticationMethod.TAUTH && !isSpecificTAuthKey)) {
+        || (user.getAuthenticationMethod() == AuthenticationMethod.TAUTH && !isLoadLocalTAuthKey)) {
       return;
     }
 
