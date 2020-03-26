@@ -38,7 +38,9 @@ import org.apache.hadoop.classification.InterfaceAudience;
  * already full by using a semaphore. Task submissions require permits, task
  * completions release permits.
  * <p>
- * This is inspired by <a href="https://github.com/apache/incubator-s4/blob/master/subprojects/s4-comm/src/main/java/org/apache/s4/comm/staging/BlockingThreadPoolExecutorService.java">
+ * This is inspired by <a href="https://github.com/apache/incubator-s4/blob/
+ * master/subprojects/s4-comm/src/main/java/org/apache/s4/comm/staging/
+ * BlockingThreadPoolExecutorService.java">
  * this s4 threadpool</a>
  */
 @InterfaceAudience.Private
@@ -137,14 +139,14 @@ final class BlockingThreadPoolExecutorService
         new ThreadPoolExecutor(activeTasks, activeTasks, keepAliveTime, unit,
             workQueue, newDaemonThreadFactory(prefixName),
             new RejectedExecutionHandler() {
-              @Override
-              public void rejectedExecution(Runnable r,
-                  ThreadPoolExecutor executor) {
-                // This is not expected to happen.
-                LOG.error("Could not submit task to executor {}",
-                    executor.toString());
-              }
-            });
+          @Override
+          public void rejectedExecution(Runnable r,
+              ThreadPoolExecutor executor) {
+            // This is not expected to happen.
+            LOG.error("Could not submit task to executor {}",
+                executor.toString());
+          }
+        });
     eventProcessingExecutor.allowCoreThreadTimeOut(true);
     return new BlockingThreadPoolExecutorService(waitingTasks + activeTasks,
         eventProcessingExecutor);

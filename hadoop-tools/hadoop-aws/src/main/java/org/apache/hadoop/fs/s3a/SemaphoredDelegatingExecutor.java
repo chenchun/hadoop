@@ -47,7 +47,9 @@ import java.util.concurrent.TimeoutException;
  * load from the the FS, the others to limit the amount of load which
  * a single output stream can generate.</i>
  * <p>
- * This is inspired by <a href="https://github.com/apache/incubator-s4/blob/master/subprojects/s4-comm/src/main/java/org/apache/s4/comm/staging/BlockingThreadPoolExecutorService.java">
+ * This is inspired by <a href="https://github.com/apache/incubator-s4/blob/
+ * master/subprojects/s4-comm/src/main/java/org/apache/s4/comm/staging/
+ * BlockingThreadPoolExecutorService.java">
  * this s4 threadpool</a>
  */
 @SuppressWarnings("NullableProblems")
