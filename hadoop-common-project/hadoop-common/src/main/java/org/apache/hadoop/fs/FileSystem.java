@@ -550,6 +550,13 @@ public abstract class FileSystem extends Configured implements Closeable {
       return;
     }
 
+    if (conf.getBoolean("tq.fs.skip.collecting.tokens", false)) {
+      if (LOG.isDebugEnabled()) {
+        LOG.debug("The filesystem(" + uri.getHost() + ") skipped collecting tokens");
+      }
+      return;
+    }
+
     final String serviceName = getCanonicalServiceName();
     // Collect token of the this filesystem and then of its embedded children
     if (serviceName != null) { // fs has token, grab it

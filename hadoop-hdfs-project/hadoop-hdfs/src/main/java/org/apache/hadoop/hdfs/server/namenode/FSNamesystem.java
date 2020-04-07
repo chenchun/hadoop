@@ -557,6 +557,8 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
 
   private final boolean delegationTokenOpUnlimited;
 
+  private final boolean delegationTokenAllowEmptyReturn;
+
   /**
    * Notify that loading of this FSDirectory is complete, and
    * it is imageLoaded for use
@@ -893,7 +895,9 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
               " must be a positive integer."
       );
       this.delegationTokenOpUnlimited = conf.getBoolean("tq.delegation.token.op.unlimited", false);
+      this.delegationTokenAllowEmptyReturn = conf.getBoolean("tq.delegation.token.allow.empty.return", true);
       LOG.info("Delegation token operation unlimited: " + delegationTokenOpUnlimited);
+      LOG.info("Delegation token allow empty return: " + delegationTokenAllowEmptyReturn);
     } catch(IOException e) {
       LOG.error(getClass().getSimpleName() + " initialization failed.", e);
       close();
@@ -5914,6 +5918,10 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
       checkOperation(OperationCategory.WRITE);
       checkNameNodeSafeMode("Cannot issue delegation token");
       if (!isAllowedDelegationTokenOp()) {
+        // return empty token if allowed
+        if (delegationTokenAllowEmptyReturn) {
+          return null;
+        }
         throw new IOException(
           "Delegation Token can be issued only with tauth or kerberos or web authentication");
       }

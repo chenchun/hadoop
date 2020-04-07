@@ -70,7 +70,7 @@ public class TAuthLoginModule implements LoginModule {
     if (CUSTOM_ENABLE) {
       if (LOG.isDebugEnabled()) {
         LOG.debug("Custom " + TAuthConst.TAUTH +
-            "{user=" + CUSTOM_USER + ", key" + CUSTOM_KEY + ", keyPath=" + CUSTOM_KEY_PATH + "}");
+            "{user=" + CUSTOM_USER + ", key=" + CUSTOM_KEY + ", keyPath=" + CUSTOM_KEY_PATH + "}");
       }
       if (Utils.isNotNullOrEmpty(CUSTOM_USER)) {
         principal = CUSTOM_USER;
@@ -111,8 +111,15 @@ public class TAuthLoginModule implements LoginModule {
   }
 
   public static Tuple<TAuthPrincipal, TAuthCredential> buildCustomPrincipalAndCredentialTupleIfEnabled() {
-    if (CUSTOM_ENABLE && !Utils.isNotNullOrEmpty(CUSTOM_USER)) {
-      return buildTAuthPrincipalAndCredential(CUSTOM_USER, CUSTOM_KEY, CUSTOM_KEY_PATH);
+    return buildCustomPrincipalAndCredentialTupleIfEnabled(System.getProperty("user.name"));
+  }
+
+  public static Tuple<TAuthPrincipal, TAuthCredential> buildCustomPrincipalAndCredentialTupleIfEnabled(String currentUser) {
+    if (CUSTOM_ENABLE) {
+      if (CUSTOM_USER != null) {
+        currentUser = CUSTOM_USER;
+      }
+      return buildTAuthPrincipalAndCredential(currentUser, CUSTOM_KEY, CUSTOM_KEY_PATH);
     }
     return null;
   }

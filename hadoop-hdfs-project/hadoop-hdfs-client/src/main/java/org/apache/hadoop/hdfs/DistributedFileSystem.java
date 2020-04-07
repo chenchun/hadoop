@@ -2521,23 +2521,27 @@ public class DistributedFileSystem extends FileSystem
   public Token<?>[] addDelegationTokens(
       final String renewer, Credentials credentials) throws IOException {
     //try union token
-    if (credentials != null && credentials.numberOfTokens() > 0
-        && getConf().getBoolean("dfs.client.use.union.token", false)) {
-      Collection<Token<? extends TokenIdentifier>> tokens = credentials.getAllTokens();
-      for (Token<? extends TokenIdentifier> token : tokens) {
-        if (DelegationTokenIdentifier.HDFS_DELEGATION_KIND.equals(token.getKind())
-            && AbstractDelegationTokenIdentifier.getVersion(token.getIdentifier())
-            == AbstractDelegationTokenIdentifier.UNION_DELEGATION_TOKEN_IDENTIFIER_VERSION) {
-          DelegationTokenIdentifier delegationTokenIdent = (DelegationTokenIdentifier) token.decodeIdentifier();
-          if (delegationTokenIdent.isUnion()) {
-            if (DFSClient.LOG.isDebugEnabled()) {
-              DFSClient.LOG.debug("Found union token(" + token + ") for : " + getUri());
+    try {
+      if (credentials != null && credentials.numberOfTokens() > 0
+          && getConf().getBoolean("dfs.client.use.union.token", true)) {
+        Collection<Token<? extends TokenIdentifier>> tokens = credentials.getAllTokens();
+        for (Token<? extends TokenIdentifier> token : tokens) {
+          if (DelegationTokenIdentifier.HDFS_DELEGATION_KIND.equals(token.getKind())
+              && AbstractDelegationTokenIdentifier.getVersion(token.getIdentifier())
+              == AbstractDelegationTokenIdentifier.UNION_DELEGATION_TOKEN_IDENTIFIER_VERSION) {
+            DelegationTokenIdentifier delegationTokenIdent = (DelegationTokenIdentifier) token.decodeIdentifier();
+            if (delegationTokenIdent.isUnion()) {
+              if (DFSClient.LOG.isDebugEnabled()) {
+                DFSClient.LOG.debug("Found union token(" + token + ") for : " + getUri());
+              }
+              return HdfsKMSUtil.addDelegationTokensForKeyProvider(
+                  this, renewer, credentials, uri, null);
             }
-            return HdfsKMSUtil.addDelegationTokensForKeyProvider(
-                this, renewer, credentials, uri, null);
           }
         }
       }
+    } catch (Exception e) {
+      DFSClient.LOG.warn("Failed to try union token for " + renewer, e);
     }
     Token<?>[] tokens = super.addDelegationTokens(renewer, credentials);
     return HdfsKMSUtil.addDelegationTokensForKeyProvider(

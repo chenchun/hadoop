@@ -80,7 +80,6 @@ import org.apache.hadoop.security.sasl.TqClientCallbackHandler;
 import org.apache.hadoop.security.sasl.TqClientSecurityProvider;
 import org.apache.hadoop.security.sasl.TqTicketResponseToken;
 import org.apache.hadoop.security.sasl.TqAuthConst;
-import org.apache.hadoop.security.sasl.TqSaslClient;
 import org.apache.hadoop.security.sasl.TqSaslServer;
 import org.apache.hadoop.security.tauth.TAuthConst;
 import org.apache.hadoop.security.tauth.TAuthLoginModule;
@@ -98,6 +97,8 @@ import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_ALLOW_WITHOUT_LO
 import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_ALLOW_WITHOUT_LOGIN_KEY;
 import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_NOKEY_FALLBACK_ALLOWED;
 import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_NOKEY_FALLBACK_ALLOWED_DEFAULT;
+import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_REBUILD_WITHOUT_LOGIN_KEY;
+import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_REBUILD__WITHOUT_LOGIN_DEFAULT;
 
 /**
  * A utility class that encapsulates SASL logic for RPC client
@@ -281,26 +282,31 @@ public class SaslRpcClient {
             return null;
           }
 
-          if (principal == null || credential == null) {
-            // by custom
-            Tuple<TAuthLoginModule.TAuthPrincipal, TAuthLoginModule.TAuthCredential> tauthTuple =
-                TAuthLoginModule.buildCustomPrincipalAndCredentialTupleIfEnabled();
-            // by real user
-            if (tauthTuple == null) {
-              String userName = ugi.getUserName();
-              if (ugi.getRealUser() != null) {
-                userName = ugi.getRealUser().getUserName();
-              }
-              tauthTuple = TAuthLoginModule.buildAuthPrincipalAndCredential(userName);
+          // (re)build for tauth
+          if (conf.getBoolean(TAUTH_REBUILD_WITHOUT_LOGIN_KEY, TAUTH_REBUILD__WITHOUT_LOGIN_DEFAULT) ||
+              principal == null || credential == null) {
+            String userName = ugi.getUserName();
+            if (ugi.getRealUser() != null) {
+              userName = ugi.getRealUser().getUserName();
             }
+            // by custom
+            Tuple<TAuthLoginModule.TAuthPrincipal, TAuthLoginModule.TAuthCredential> tuple =
+                TAuthLoginModule.buildCustomPrincipalAndCredentialTupleIfEnabled(userName);
+            if (tuple == null) {
+              tuple = TAuthLoginModule.buildAuthPrincipalAndCredential(userName);
+            }
+            principal = tuple._1();
+            credential = tuple._2();
             TAuthLoginModule.TAuthPrincipal.removeIfPresent(subject);
             TAuthLoginModule.TAuthCredential.removeIfPresent(subject);
-            subject.getPrincipals().add(tauthTuple._1());
-            subject.getPrivateCredentials().add(tauthTuple._2());
+            subject.getPrincipals().add(principal);
+            subject.getPrivateCredentials().add(credential);
+            if (LOG.isDebugEnabled()) {
+              LOG.debug("Using TAUTH (" + principal + ") without login");
+            }
           }
         }
 
-        credential = TAuthLoginModule.TAuthCredential.getFromSubject(subject);
         if ((credential == null || !credential.getLocalKeyManager().hasAnyKey())
             && conf.getBoolean(TAUTH_NOKEY_FALLBACK_ALLOWED, TAUTH_NOKEY_FALLBACK_ALLOWED_DEFAULT)) {
           LOG.warn("Not found any key : " + ugi + " for service " + serverAddr);
@@ -318,7 +324,6 @@ public class SaslRpcClient {
           protocolName = protocol.getName();
         }
         protocolName = protocolName.replaceAll("PB", "");
-        principal = TAuthLoginModule.TAuthPrincipal.getFromSubject(subject);
         Preconditions.checkNotNull(principal, TAuthLoginModule.TAuthPrincipal.class.getName());
         if (version == TAuthConst.VERSION) {
           saslCallback = new TAuthSaslClient.DefaultTAuthSaslCallbackHandler(principal.getName(), serverAddr, protocolName);
