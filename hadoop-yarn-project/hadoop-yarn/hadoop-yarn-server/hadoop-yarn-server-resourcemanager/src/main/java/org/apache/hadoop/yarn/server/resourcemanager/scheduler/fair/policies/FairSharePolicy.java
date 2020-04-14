@@ -72,6 +72,10 @@ public class FairSharePolicy extends SchedulingPolicy {
 
     @Override
     public int compare(Schedulable s1, Schedulable s2) {
+      int res = FairCommonComparator.basicCompare(s1, s2);
+      if (res != 0)
+        return res;
+
       double minShareRatio1, minShareRatio2;
       double useToWeightRatio1, useToWeightRatio2;
       Resource minShare1 = Resources.min(RESOURCE_CALCULATOR, null,
@@ -86,29 +90,30 @@ public class FairSharePolicy extends SchedulingPolicy {
               * s1.getDemandWeights().getWeight(ResourceType.MEMORY);
       double weightedMin2 = Resources.max(RESOURCE_CALCULATOR, null, minShare2, ONE).getMemory()
               * s2.getDemandWeights().getWeight(ResourceType.MEMORY);
-      minShareRatio1 = (double) s1.getResourceUsage().getMemorySize()/weightedMin1;
-      minShareRatio2 = (double) s2.getResourceUsage().getMemorySize()/weightedMin2;
-      useToWeightRatio1 = s1.getResourceUsage().getMemorySize() /
-          s1.getWeights().getWeight(ResourceType.MEMORY);
-      useToWeightRatio2 = s2.getResourceUsage().getMemorySize() /
-          s2.getWeights().getWeight(ResourceType.MEMORY);
-      int res = 0;
+
       if (s1Needy && !s2Needy)
         res = -1;
       else if (s2Needy && !s1Needy)
         res = 1;
-      else if (s1Needy && s2Needy)
+      else if (s1Needy && s2Needy) {
+        minShareRatio1 = (double) s1.getResourceUsage().getMemorySize()/weightedMin1;
+        minShareRatio2 = (double) s2.getResourceUsage().getMemorySize()/weightedMin2;
         res = (int) Math.signum(minShareRatio1 - minShareRatio2);
-      else
+      } else {
+        useToWeightRatio1 = s1.getResourceUsage().getMemorySize() /
+                s1.getWeights().getWeight(ResourceType.MEMORY);
+        useToWeightRatio2 = s2.getResourceUsage().getMemorySize() /
+                s2.getWeights().getWeight(ResourceType.MEMORY);
         // Neither schedulable is needy
         res = (int) Math.signum(useToWeightRatio1 - useToWeightRatio2);
+      }
+
       if (res == 0) {
         // Apps are tied in fairness ratio. Break the tie by submit time and job
         // name to get a deterministic ordering, which is useful for unit tests.
-        res = (int) Math.signum(s1.getStartTime() - s2.getStartTime());
-        if (res == 0)
-          res = s1.getName().compareTo(s2.getName());
+        return FairCommonComparator.trivalCompare(s1, s2);
       }
+
       return res;
     }
   }

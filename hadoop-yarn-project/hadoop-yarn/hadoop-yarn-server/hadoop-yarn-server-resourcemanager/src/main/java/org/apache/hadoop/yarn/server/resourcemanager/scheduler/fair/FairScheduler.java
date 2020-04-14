@@ -365,6 +365,7 @@ public class FairScheduler extends
 
       FSQueue rootQueue = queueMgr.getRootQueue();
 
+      rootQueue.updateNeedResource();
       // Recursively update demands for all queues
       rootQueue.updateDemand();
 

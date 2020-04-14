@@ -301,19 +301,19 @@ public class FSLeafQueue extends FSQueue {
       return assigned;
     }
 
-    // Apps that have resource demands.
-    TreeSet<FSAppAttempt> pendingForResourceApps =
-        new TreeSet<FSAppAttempt>(policy.getComparator());
+    Comparator<Schedulable> comparator = policy.getComparator();
+    CuedFloydHeap<FSAppAttempt> heap =
+            new CuedFloydHeap<FSAppAttempt>(comparator);
+
     readLock.lock();
+    heap.initElementsFromCollection(runnableApps);
+    readLock.unlock();
+
+    scheduler.unlock();
     try {
-      for (FSAppAttempt app : runnableApps) {
-        Resource pending = app.getAppAttemptResourceUsage().getPending();
-        if (!pending.equals(Resources.none())) {
-          pendingForResourceApps.add(app);
-        }
-      }
+      heap.heapify();
     } finally {
-      readLock.unlock();
+      scheduler.lock();
     }
 
     if (node.isRemoved()) {
@@ -321,7 +321,9 @@ public class FSLeafQueue extends FSQueue {
       return assigned;
     }
 
-    for (FSAppAttempt sched : pendingForResourceApps) {
+    while (heap.size() > 0) {
+      FSAppAttempt sched = heap.poll();
+
       if (SchedulerAppUtils.isPlaceBlacklisted(sched, node, LOG)) {
         continue;
       }
@@ -329,6 +331,11 @@ public class FSLeafQueue extends FSQueue {
         LOG.debug(sched.getName() + " has been removed, skip assign container for it.");
         continue;
       }
+      if (!sched.isNeedResource()) {
+        LOG.debug(sched.getName() + " does not need resource, skip assign container for it.");
+        break;
+      }
+
       assigned = sched.assignContainer(node);
       if (!assigned.equals(Resources.none())) {
         if (LOG.isDebugEnabled()) {
@@ -567,5 +574,21 @@ public class FSLeafQueue extends FSQueue {
       readLock.unlock();
     }
     return simulateSchedule(apps);
+  }
+
+  @Override
+  public void updateNeedResource() {
+    for (FSAppAttempt sched : runnableApps) {
+      if (sched.isNeedResource()) {
+        needResource = true;
+        return;
+      }
+    }
+    needResource = false;
+  }
+
+  @Override
+  public boolean isNeedResource() {
+    return needResource;
   }
 }

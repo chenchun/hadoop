@@ -90,6 +90,8 @@ public class AppSchedulingInfo {
       SchedContainerChangeRequest>>> containerIncreaseRequestMap =
       new ConcurrentHashMap<>();
 
+  boolean needResource = true;
+
   public AppSchedulingInfo(ApplicationAttemptId appAttemptId,
       String user, Queue queue, ActiveUsersManager activeUsersManager,
       long epoch, ResourceUsage appResourceUsage) {
@@ -377,6 +379,10 @@ public class AppSchedulingInfo {
 
         // Update pendingResources
         updatePendingResources(lastRequest, request, queue.getMetrics());
+
+        if (request.getNumContainers() > 0) {
+          this.needResource = true;
+        }
       }
     }
     return anyResourcesUpdated;
@@ -742,6 +748,9 @@ public class AppSchedulingInfo {
   private synchronized void checkForDeactivation() {
     if (priorities.isEmpty()) {
       activeUsersManager.deactivateApplication(user, applicationId);
+      this.needResource = false;
+    } else {
+      this.needResource = true;
     }
   }
   
@@ -843,5 +852,9 @@ public class AppSchedulingInfo {
             request.getResourceName(), request.getCapability(), 1,
             request.getRelaxLocality(), request.getNodeLabelExpression());
     return newRequest;
+  }
+
+  public boolean isNeedResource() {
+    return needResource;
   }
 }

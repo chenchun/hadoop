@@ -205,11 +205,18 @@ public class FSParentQueue extends FSQueue {
       return assigned;
     }
 
-    TreeSet<FSQueue> pendingQueues =
-            new TreeSet<FSQueue>(policy.getComparator());
-    readLock.lock();
-    pendingQueues.addAll(childQueues);
-    readLock.unlock();
+    Comparator<Schedulable> comparator = policy.getComparator();
+    CuedFloydHeap<FSQueue> heap = new CuedFloydHeap<FSQueue>(comparator);
+    // If hasQueueInfo is true, even if nodeQueues.size() = 0,
+    // the node can be assigned.
+    heap.initElementsFromCollection(childQueues);
+
+    scheduler.unlock();
+    try {
+      heap.heapify();
+    } finally {
+      scheduler.lock();
+    }
 
     /*
      * We are releasing the lock between the sort and iteration of the
@@ -220,16 +227,19 @@ public class FSParentQueue extends FSQueue {
      * don't assign to a queue that is going to be removed shortly.
      */
     readLock.lock();
-    try {
-      for (FSQueue child : pendingQueues) {
-        assigned = child.assignContainer(node);
-        if (!Resources.equals(assigned, Resources.none())) {
-          break;
-        }
+
+    while (heap.size() > 0) {
+      FSQueue child = heap.poll();
+      if (!child.isNeedResource()) {
+        break;
       }
-    } finally {
-      readLock.unlock();
+      assigned = child.assignContainer(node);
+      if (!Resources.equals(assigned, Resources.none())) {
+        break;
+      }
     }
+    readLock.unlock();
+
     return assigned;
   }
 
@@ -350,5 +360,20 @@ public class FSParentQueue extends FSQueue {
   @Override
   public List<Schedulable> simulateSchedule() {
     return simulateSchedule(childQueues);
+  }
+
+  @Override
+  public void updateNeedResource() {
+    boolean hasRequest = false;
+    for (FSQueue childQueue : childQueues) {
+      childQueue.updateNeedResource();
+      hasRequest = hasRequest || childQueue.isNeedResource();
+    }
+    needResource = hasRequest;
+  }
+
+  @Override
+  public boolean isNeedResource() {
+    return needResource;
   }
 }

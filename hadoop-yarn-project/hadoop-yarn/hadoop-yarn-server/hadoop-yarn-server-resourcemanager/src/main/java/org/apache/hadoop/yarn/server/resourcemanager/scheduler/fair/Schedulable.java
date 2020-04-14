@@ -103,4 +103,8 @@ public interface Schedulable {
 
   /** Assign a fair share to this Schedulable. */
   public void setFairShare(Resource fairShare);
+
+  /** update need resource for Scheduable **/
+  public void updateNeedResource();
+  public boolean isNeedResource();
 }

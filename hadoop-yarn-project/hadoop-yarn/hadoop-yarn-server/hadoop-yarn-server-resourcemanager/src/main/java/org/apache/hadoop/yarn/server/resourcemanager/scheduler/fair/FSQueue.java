@@ -66,6 +66,8 @@ public abstract class FSQueue implements Queue, Schedulable {
 
   private ResourceWeights dWeights;
 
+  protected boolean needResource = true;
+
   public FSQueue(String name, FairScheduler scheduler, FSParentQueue parent) {
     this.name = name;
     this.scheduler = scheduler;
@@ -432,5 +434,15 @@ public abstract class FSQueue implements Queue, Schedulable {
     if (parent != null) {
       parent.releaseResource(res);
     }
+  }
+
+  @Override
+  public void updateNeedResource() {
+    throw new RuntimeException("FSQueue not support updateNeedResource");
+  }
+
+  @Override
+  public boolean isNeedResource() {
+    return needResource;
   }
 }

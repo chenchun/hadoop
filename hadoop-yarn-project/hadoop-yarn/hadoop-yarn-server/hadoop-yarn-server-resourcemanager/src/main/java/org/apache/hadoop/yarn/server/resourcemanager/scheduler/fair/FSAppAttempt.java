@@ -992,4 +992,15 @@ public class FSAppAttempt extends SchedulerApplicationAttempt
   public boolean isRemoved() {
     return isRemoved;
   }
+
+  @Override
+  public void updateNeedResource() {
+    throw new RuntimeException(
+            "FSAppAttempt not surport updateNeedResource");
+  }
+
+  @Override
+  public boolean isNeedResource() {
+    return appSchedulingInfo.isNeedResource();
+  }
 }
