@@ -22,11 +22,11 @@
 
 # KMS logs directory
 #
-# export KMS_LOG=${KMS_HOME}/logs
+export KMS_LOG=${KMS_HOME}/logs/kms
 
 # KMS temporary directory
 #
-# export KMS_TEMP=${KMS_HOME}/temp
+export KMS_TEMP=${KMS_HOME}/temp
 
 # The HTTP port used by KMS
 #
