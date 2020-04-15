@@ -20,15 +20,13 @@ package org.apache.hadoop.hdfs.server.balancer;
 import static org.apache.hadoop.fs.CommonConfigurationKeys.IPC_CLIENT_CONNECT_MAX_RETRIES_ON_SASL_KEY;
 import static org.apache.hadoop.fs.StorageType.DEFAULT;
 import static org.apache.hadoop.fs.StorageType.RAM_DISK;
-import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_CLIENT_HTTPS_KEYSTORE_RESOURCE_KEY;
-import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_SERVER_HTTPS_KEYSTORE_RESOURCE_KEY;
-import static org.apache.hadoop.hdfs.client.HdfsClientConfigKeys.DFS_DATA_TRANSFER_PROTECTION_KEY;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_BALANCER_ADDRESS_KEY;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_BALANCER_KERBEROS_PRINCIPAL_KEY;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_BALANCER_KEYTAB_ENABLED_KEY;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_BALANCER_KEYTAB_FILE_KEY;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_BLOCK_ACCESS_TOKEN_ENABLE_KEY;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_BLOCK_SIZE_KEY;
+import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_CLIENT_HTTPS_KEYSTORE_RESOURCE_KEY;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_DATANODE_BLOCK_PINNING_ENABLED;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_DATANODE_HTTPS_ADDRESS_KEY;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_DATANODE_KERBEROS_PRINCIPAL_KEY;
@@ -42,12 +40,14 @@ import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_NAMENODE_HTTPS_ADDRESS_KE
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_NAMENODE_KERBEROS_PRINCIPAL_KEY;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_NAMENODE_KEYTAB_FILE_KEY;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_NAMENODE_LAZY_PERSIST_FILE_SCRUB_INTERVAL_SEC;
+import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_SERVER_HTTPS_KEYSTORE_RESOURCE_KEY;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_WEB_AUTHENTICATION_KERBEROS_PRINCIPAL_KEY;
-import org.junit.AfterClass;
+import static org.apache.hadoop.hdfs.client.HdfsClientConfigKeys.DFS_DATA_TRANSFER_PROTECTION_KEY;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
+
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -82,6 +82,7 @@ import org.apache.hadoop.hdfs.DFSClient;
 import org.apache.hadoop.hdfs.DFSConfigKeys;
 import org.apache.hadoop.hdfs.DFSTestUtil;
 import org.apache.hadoop.hdfs.DFSUtil;
+import org.apache.hadoop.hdfs.DFSUtilClient;
 import org.apache.hadoop.hdfs.DistributedFileSystem;
 import org.apache.hadoop.hdfs.HdfsConfiguration;
 import org.apache.hadoop.hdfs.MiniDFSCluster;
@@ -107,15 +108,16 @@ import org.apache.hadoop.hdfs.server.datanode.fsdataset.impl.LazyPersistTestCase
 import org.apache.hadoop.http.HttpConfig;
 import org.apache.hadoop.io.IOUtils;
 import org.apache.hadoop.minikdc.MiniKdc;
-import org.apache.hadoop.security.authentication.util.KerberosName;
 import org.apache.hadoop.security.SecurityUtil;
 import org.apache.hadoop.security.UserGroupInformation;
+import org.apache.hadoop.security.authentication.util.KerberosName;
 import org.apache.hadoop.security.ssl.KeyStoreTestUtil;
 import org.apache.hadoop.test.GenericTestUtils;
 import org.apache.hadoop.util.Time;
 import org.apache.hadoop.util.Tool;
 import org.apache.log4j.Level;
 import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Test;
 
 /**
@@ -491,7 +493,8 @@ public class TestBalancer {
 
     // start rebalancing
     Collection<URI> namenodes = DFSUtil.getInternalNsRpcUris(conf);
-    int r = Balancer.run(namenodes, BalancerParameters.DEFAULT, conf);
+    Collection<String> nsIds = DFSUtilClient.getNameServiceIds(conf);
+    int r = Balancer.run(namenodes, nsIds, BalancerParameters.DEFAULT, conf);
     assertEquals(ExitStatus.NO_MOVE_PROGRESS.getExitCode(), r);
   }
 
@@ -575,7 +578,8 @@ public class TestBalancer {
 
       // start rebalancing
       Collection<URI> namenodes = DFSUtil.getInternalNsRpcUris(conf);
-      Balancer.run(namenodes, BalancerParameters.DEFAULT, conf);
+      Collection<String> nsIds = DFSUtilClient.getNameServiceIds(conf);
+      Balancer.run(namenodes, nsIds, BalancerParameters.DEFAULT, conf);
       BlockPlacementPolicy placementPolicy =
           cluster.getNamesystem().getBlockManager().getBlockPlacementPolicy();
       List<LocatedBlock> locatedBlocks = client.
@@ -1100,7 +1104,8 @@ public class TestBalancer {
         new BalancerParameters.Builder();
     pBuilder.setExcludedNodes(datanodes);
     pBuilder.setRunDuringUpgrade(false);
-    final int r = Balancer.run(namenodes, pBuilder.build(), conf);
+    Collection<String> nsIds = DFSUtilClient.getNameServiceIds(conf);
+    int r = Balancer.run(namenodes, nsIds, BalancerParameters.DEFAULT, conf);
     assertEquals(ExitStatus.SUCCESS.getExitCode(), r);
   }
 
@@ -1571,8 +1576,8 @@ public class TestBalancer {
     Collection<URI> namenodes = DFSUtil.getInternalNsRpcUris(conf);
 
     // Run Balancer
-    final BalancerParameters p = BalancerParameters.DEFAULT;
-    final int r = Balancer.run(namenodes, p, conf);
+    Collection<String> nsIds = DFSUtilClient.getNameServiceIds(conf);
+    int r = Balancer.run(namenodes, nsIds, BalancerParameters.DEFAULT, conf);
 
     // Validate no RAM_DISK block should be moved
     assertEquals(ExitStatus.NO_MOVE_PROGRESS.getExitCode(), r);
@@ -1625,8 +1630,9 @@ public class TestBalancer {
     fs.setSafeMode(HdfsConstants.SafeModeAction.SAFEMODE_LEAVE);
 
     // Rolling upgrade should abort the balancer
+    Collection<String> nsIds = DFSUtilClient.getNameServiceIds(conf);
     assertEquals(ExitStatus.UNFINALIZED_UPGRADE.getExitCode(),
-        Balancer.run(namenodes, p, conf));
+        Balancer.run(namenodes, nsIds, p, conf));
 
     // Should work with the -runDuringUpgrade flag.
     BalancerParameters.Builder b =
@@ -1634,14 +1640,14 @@ public class TestBalancer {
     b.setRunDuringUpgrade(true);
     final BalancerParameters runDuringUpgrade = b.build();
     assertEquals(ExitStatus.SUCCESS.getExitCode(),
-        Balancer.run(namenodes, runDuringUpgrade, conf));
+        Balancer.run(namenodes, nsIds, runDuringUpgrade, conf));
 
     // Finalize the rolling upgrade
     fs.rollingUpgrade(HdfsConstants.RollingUpgradeAction.FINALIZE);
 
     // Should also work after finalization.
     assertEquals(ExitStatus.SUCCESS.getExitCode(),
-        Balancer.run(namenodes, p, conf));
+        Balancer.run(namenodes, nsIds, p, conf));
   }
 
   /**
@@ -1695,7 +1701,8 @@ public class TestBalancer {
 
     BalancerParameters p = BalancerParameters.DEFAULT;
     Collection<URI> namenodes = DFSUtil.getInternalNsRpcUris(conf);
-    final int r = Balancer.run(namenodes, p, conf);
+    Collection<String> nsIds = DFSUtilClient.getNameServiceIds(conf);
+    final int r = Balancer.run(namenodes, nsIds, p, conf);
 
     // Replica in (DN0,SSD) was not moved to (DN1,SSD), because (DN1,DISK)
     // already has one. Otherwise DN1 will have 2 replicas.
@@ -1823,7 +1830,8 @@ public class TestBalancer {
       assertEquals(p.getThreshold(), 1.0, 0.001);
 
       conf.setLong(DFSConfigKeys.DFS_BALANCER_GETBLOCKS_MIN_BLOCK_SIZE_KEY, 50);
-      final int r = Balancer.run(namenodes, p, conf);
+      Collection<String> nsIds = DFSUtilClient.getNameServiceIds(conf);
+      final int r = Balancer.run(namenodes, nsIds, p, conf);
       assertEquals(ExitStatus.NO_MOVE_PROGRESS.getExitCode(), r);
     }
 
@@ -1845,7 +1853,8 @@ public class TestBalancer {
       assertEquals(p.getSourceNodes(), sourceNodes);
 
       conf.setLong(DFSConfigKeys.DFS_BALANCER_GETBLOCKS_MIN_BLOCK_SIZE_KEY, 50);
-      final int r = Balancer.run(namenodes, p, conf);
+      Collection<String> nsIds = DFSUtilClient.getNameServiceIds(conf);
+      final int r = Balancer.run(namenodes, nsIds, p, conf);
       assertEquals(ExitStatus.NO_MOVE_BLOCK.getExitCode(), r);
     }
 
@@ -1863,7 +1872,8 @@ public class TestBalancer {
       assertEquals(p.getSourceNodes(), sourceNodes);
 
       conf.setLong(DFSConfigKeys.DFS_BALANCER_GETBLOCKS_MIN_BLOCK_SIZE_KEY, 1);
-      final int r = Balancer.run(namenodes, p, conf);
+      Collection<String> nsIds = DFSUtilClient.getNameServiceIds(conf);
+      final int r = Balancer.run(namenodes, nsIds, p, conf);
       assertEquals(ExitStatus.NO_MOVE_BLOCK.getExitCode(), r);
     }
 
@@ -1883,7 +1893,8 @@ public class TestBalancer {
       assertEquals(p.getSourceNodes(), sourceNodes);
 
       conf.setLong(DFSConfigKeys.DFS_BALANCER_GETBLOCKS_MIN_BLOCK_SIZE_KEY, 1);
-      final int r = Balancer.run(namenodes, p, conf);
+      Collection<String> nsIds = DFSUtilClient.getNameServiceIds(conf);
+      final int r = Balancer.run(namenodes, nsIds, p, conf);
       assertEquals(ExitStatus.SUCCESS.getExitCode(), r);
     }
   }

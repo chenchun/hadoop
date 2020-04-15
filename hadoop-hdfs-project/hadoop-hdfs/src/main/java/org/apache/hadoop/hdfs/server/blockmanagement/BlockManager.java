@@ -1187,10 +1187,10 @@ public class BlockManager implements BlockStatsMXBean {
    */
   public BlocksWithLocations getBlocks(DatanodeID datanode, long size
       ) throws IOException {
-    namesystem.checkOperation(OperationCategory.READ);
+    namesystem.checkOperation(OperationCategory.UNCHECKED);
     namesystem.readLock();
     try {
-      namesystem.checkOperation(OperationCategory.READ);
+      namesystem.checkOperation(OperationCategory.UNCHECKED);
       return getBlocksWithLocations(datanode, size);
     } finally {
       namesystem.readUnlock();

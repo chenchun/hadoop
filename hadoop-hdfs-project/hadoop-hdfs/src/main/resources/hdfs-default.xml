@@ -910,6 +910,14 @@
 </property>
 
 <property>
+  <name>dfs.ha.balancer.request.standby</name>
+  <value>false</value>
+  <description>
+    Specifies if Balancer request Standby NameNode to get blocks for HA cluster.
+  </description>
+</property>
+
+<property>
   <name>dfs.hosts</name>
   <value></value>
   <description>Names a file that contains a list of hosts that are
