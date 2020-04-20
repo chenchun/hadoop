@@ -103,6 +103,7 @@ public class NodesListManager extends CompositeService implements
       this.hostsReader =
           createHostsFileReader(this.includesFile, this.excludesFile);
       setDecomissionedNMs();
+      setDisableSchedulingNMs();
       printConfiguredHosts();
     } catch (YarnException ex) {
       disableHostsFileReader(ex);
@@ -207,6 +208,7 @@ public class NodesListManager extends CompositeService implements
       }
     }
     updateInactiveNodes();
+    setDisableSchedulingNMs();
   }
 
   private void refreshHostsReader(Configuration yarnConf) throws IOException,
@@ -234,6 +236,19 @@ public class NodesListManager extends CompositeService implements
       rmContext.getInactiveRMNodes().put(nodeId, rmNode);
       rmNode.handle(new RMNodeEvent(nodeId, RMNodeEventType.DECOMMISSION));
     }
+  }
+
+  private void setDisableSchedulingNMs() throws IOException {
+    String disableSchedulingFile = conf.get(YarnConfiguration.RM_NODES_DISABLE_SCHEDULING_FILE_PATH,
+            YarnConfiguration.DEFAULT_RM_NODES_DISABLE_SCHEDULING_FILE_PATH);
+    Set<String> set = new HashSet<>();
+    HostsFileReader.readFileToSet("disableSchedulingFile", disableSchedulingFile, set);
+    if (LOG.isDebugEnabled()) {
+      for (String host : set) {
+        LOG.info("Add " + host + " to disable scheduling list");
+      }
+    }
+    rmContext.setDisabledSchedulingRMNodes(set);
   }
 
   @VisibleForTesting

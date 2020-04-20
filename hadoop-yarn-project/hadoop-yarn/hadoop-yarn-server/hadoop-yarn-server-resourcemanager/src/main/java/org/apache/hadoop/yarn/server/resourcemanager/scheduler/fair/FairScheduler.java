@@ -1216,6 +1216,12 @@ public class FairScheduler extends
         return;
       }
 
+      Set<String> set = rmContext.getDisabledSchedulingRMNodes();
+      if (set.contains(nodeID.getHost())) {
+        LOG.info("Skipping scheduling as the node " + nodeID + " has been disabled scheduling");
+        return;
+      }
+
       // Assign new containers...
       // 1. Check for reserved applications
       // 2. Schedule if there are no reservations
