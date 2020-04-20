@@ -52,6 +52,12 @@
       <artifactId>hadoop-yarn-api</artifactId>
       <scope>provided</scope>
     </dependency>
+    <dependency>
+      <groupId>org.apache.hadoop</groupId>
+      <artifactId>hadoop-cos</artifactId>
+      <scope>provided</scope>
+    </dependency>
+
   </dependencies>
 
   <build>
@@ -146,7 +152,6 @@
                       run cp -r $ROOT/hadoop-yarn-project/target/hadoop-yarn-project-${project.version}/* .
                       run cp -r $ROOT/hadoop-mapreduce-project/target/hadoop-mapreduce-${project.version}/* .
                       run cp -r $ROOT/hadoop-tools/hadoop-tools-dist/target/hadoop-tools-dist-${project.version}/* .
-                      run cp -r $ROOT/hadoop-cloud-storage-project/hadoop-cloud-storage/target/hadoop-cloud-storage-${project.version}.jar share/hadoop/tools/lib
                       run cp -r $ROOT/hadoop-cloud-storage-project/hadoop-cos/target/hadoop-cos-${project.version}.jar share/hadoop/tools/lib
                       run cp -r $ROOT/hadoop-cloud-storage-project/hadoop-cos/target/lib/* share/hadoop/tools/lib
                       run cp -r $ROOT/hadoop-hdfs-project/hadoop-hdfs-raid/target/hadoop-hdfs-raid-${project.version}/* .
