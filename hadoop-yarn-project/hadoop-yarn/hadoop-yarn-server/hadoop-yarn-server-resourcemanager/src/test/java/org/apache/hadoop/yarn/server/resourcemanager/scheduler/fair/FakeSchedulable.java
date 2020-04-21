@@ -160,4 +160,12 @@ public class FakeSchedulable implements Schedulable {
 
   @Override
   public void updateDemand() {}
+
+  @Override
+  public void updateNeedResource() {}
+
+  @Override
+  public boolean isNeedResource() {
+    return true;
+  }
 }
