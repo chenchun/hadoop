@@ -36,7 +36,9 @@ import org.apache.hadoop.classification.InterfaceAudience.Private;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.conf.Configured;
 import org.apache.hadoop.ipc.RemoteException;
+import org.apache.hadoop.mapred.JobClient;
 import org.apache.hadoop.mapred.JobConf;
+import org.apache.hadoop.mapred.RunningJob;
 import org.apache.hadoop.mapred.TIPStatus;
 import org.apache.hadoop.mapreduce.Cluster;
 import org.apache.hadoop.mapreduce.Counters;
@@ -115,8 +117,16 @@ public class CLI extends Configured implements Tool {
     boolean failTask = false;
     boolean setJobPriority = false;
     boolean logs = false;
+    boolean submitJob = false;
 
     if ("-submit".equals(cmd)) {
+      if (argv.length != 2) {
+        displayUsage(cmd);
+        return exitCode;
+      }
+      submitJobFile = argv[1];
+      submitJob = true;
+    } else if ("-run".equals(cmd)) {
       if (argv.length != 2) {
         displayUsage(cmd);
         return exitCode;
@@ -265,9 +275,14 @@ public class CLI extends Configured implements Tool {
     // Submit the request
     try {
       if (submitJobFile != null) {
-        Job job = Job.getInstance(new JobConf(submitJobFile));
-        job.submit();
-        System.out.println("Created job " + job.getJobID());
+        if (submitJob) {
+          Job job = Job.getInstance(new JobConf(submitJobFile));
+          job.submit();
+          System.out.println("Created job " + job.getJobID());
+        } else {
+          RunningJob job = JobClient.runJob(new JobConf(submitJobFile));
+          System.out.println("Created job " + job.getID());
+        }
         exitCode = 0;
       } else if (getStatus) {
         Job job = getJob(JobID.forName(jobid));
