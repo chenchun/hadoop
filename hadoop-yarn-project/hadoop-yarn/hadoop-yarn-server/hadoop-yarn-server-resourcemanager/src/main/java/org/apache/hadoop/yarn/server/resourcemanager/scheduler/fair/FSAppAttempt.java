@@ -553,6 +553,10 @@ public class FSAppAttempt extends SchedulerApplicationAttempt
    */
   public void unreserve(Priority priority, FSSchedulerNode node) {
     RMContainer rmContainer = node.getReservedContainer();
+    if (rmContainer == null || rmContainer.getContainer() == null) {
+      LOG.error("Failed to get reserved container on node " + node.getNodeName());
+      return;
+    }
     unreserveInternal(priority, node);
     node.unreserveResource(this);
     clearReservation(node);
