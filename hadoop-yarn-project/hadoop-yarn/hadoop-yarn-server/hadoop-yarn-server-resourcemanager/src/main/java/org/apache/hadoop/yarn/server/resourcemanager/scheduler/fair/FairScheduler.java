@@ -893,6 +893,14 @@ public class FairScheduler extends
       FSSchedulerNode node = getFSSchedulerNode(container.getNodeId());
 
       if (rmContainer.getState() == RMContainerState.RESERVED) {
+        // Similar to YARN-6678.
+        // Check if node currently reserved by other application
+        if (rmContainer != node.getReservedContainer()) {
+          LOG.error("Try to re-reserve a container, but node " + node
+                  + " is already reserved by another container"
+                  + node.getReservedContainer());
+          return;
+        }
         application.unreserve(rmContainer.getReservedPriority(), node);
       } else {
         application.containerCompleted(rmContainer, containerStatus, event);
