@@ -125,7 +125,8 @@ public class ZKRMStateStore extends RMStateStore {
   public static final Log LOG = LogFactory.getLog(ZKRMStateStore.class);
   private final SecureRandom random = new SecureRandom();
 
-  protected static final String ROOT_ZNODE_NAME = "ZKRMStateRoot";
+  @VisibleForTesting
+  public static final String ROOT_ZNODE_NAME = "ZKRMStateRoot";
   protected static final Version CURRENT_VERSION_INFO = Version
       .newInstance(1, 3);
   private static final String RM_DELEGATION_TOKENS_ROOT_ZNODE_NAME =
