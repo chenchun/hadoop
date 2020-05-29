@@ -32,12 +32,14 @@ import java.net.URI;
  */
 public class SimpleCredentialsProvider
     extends AbstractCOSCredentialsProvider implements COSCredentialsProvider {
+  private String appId;
   private String secretId;
   private String secretKey;
 
   public SimpleCredentialsProvider(@Nullable URI uri, Configuration conf) {
     super(uri, conf);
     if (null != conf) {
+      this.appId = conf.get(CosNConfigKeys.COSN_APPID_KEY);
       this.secretId = conf.get(
           CosNConfigKeys.COSN_SECRET_ID_KEY);
       this.secretKey = conf.get(
@@ -49,7 +51,11 @@ public class SimpleCredentialsProvider
   public COSCredentials getCredentials() {
     if (!StringUtils.isNullOrEmpty(this.secretId)
         && !StringUtils.isNullOrEmpty(this.secretKey)) {
-      return new BasicCOSCredentials(this.secretId, this.secretKey);
+      if (null != this.appId) {
+        return new BasicCOSCredentials(this.appId, this.secretId, this.secretKey);
+      } else{
+        return new BasicCOSCredentials(this.secretId, this.secretKey);
+      }
     }
     return null;
   }

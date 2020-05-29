@@ -34,6 +34,7 @@ public class CosNConfigKeys extends CommonConfigurationKeys {
       "fs.cosn.credentials.provider";
   public static final String COSN_SECRET_ID_KEY = "fs.cosn.userinfo.secretId";
   public static final String COSN_SECRET_KEY_KEY = "fs.cosn.userinfo.secretKey";
+  public static final String COSN_APPID_KEY = "fs.cosn.userinfo.appid";
   public static final String COSN_REGION_KEY = "fs.cosn.bucket.region";
   public static final String COSN_ENDPOINT_SUFFIX_KEY =
       "fs.cosn.bucket.endpoint_suffix";

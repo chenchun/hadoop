@@ -23,6 +23,7 @@ import com.qcloud.cos.auth.COSCredentialsProvider;
 import com.qcloud.cos.utils.StringUtils;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.cosn.Constants;
+import org.apache.hadoop.fs.cosn.CosNConfigKeys;
 
 import javax.annotation.Nullable;
 import java.net.URI;
@@ -32,10 +33,14 @@ import java.net.URI;
  */
 public class EnvironmentVariableCredentialsProvider
     extends AbstractCOSCredentialsProvider implements COSCredentialsProvider {
+  private String appId;
 
   public EnvironmentVariableCredentialsProvider(@Nullable URI uri,
                                                 Configuration conf) {
     super(uri, conf);
+    if (null != conf) {
+      this.appId = conf.get(CosNConfigKeys.COSN_APPID_KEY);
+    }
   }
 
   @Override
@@ -48,7 +53,11 @@ public class EnvironmentVariableCredentialsProvider
 
     if (!StringUtils.isNullOrEmpty(secretId)
         && !StringUtils.isNullOrEmpty(secretKey)) {
-      return new BasicCOSCredentials(secretId, secretKey);
+      if (null != this.appId) {
+        return new BasicCOSCredentials(this.appId, secretId, secretKey);
+      } else {
+        return new BasicCOSCredentials(secretId, secretKey);
+      }
     }
 
     return null;
