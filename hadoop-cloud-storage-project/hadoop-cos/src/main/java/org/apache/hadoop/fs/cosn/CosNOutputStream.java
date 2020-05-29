@@ -58,7 +58,6 @@ public class CosNOutputStream extends OutputStream {
   private long blockSize;
   private String key;
   private int currentBlockId = 0;
-  private Set<ByteBufferWrapper> blockCacheBuffers = new HashSet<>();
   private ByteBufferWrapper currentBlockBuffer;
   private OutputStream currentBlockOutputStream;
   private String uploadId = null;
@@ -123,45 +122,45 @@ public class CosNOutputStream extends OutputStream {
     if (this.closed) {
       return;
     }
-    this.currentBlockOutputStream.flush();
-    this.currentBlockOutputStream.close();
-    LOG.info("The output stream has been close, and "
-        + "begin to upload the last block: [{}].", this.currentBlockId);
-    this.blockCacheBuffers.add(this.currentBlockBuffer);
-    if (this.blockCacheBuffers.size() == 1) {
-      byte[] md5Hash = this.digest == null ? null : this.digest.digest();
-      store.storeFile(this.key,
-          new ByteBufferInputStream(this.currentBlockBuffer.getByteBuffer()),
-          md5Hash, this.currentBlockBuffer.getByteBuffer().remaining());
-    } else {
-      PartETag partETag = null;
-      if (this.blockWritten > 0) {
-        LOG.info("Upload the last part..., blockId: [{}], written bytes: [{}]",
-            this.currentBlockId, this.blockWritten);
-        partETag = store.uploadPart(
-            new ByteBufferInputStream(currentBlockBuffer.getByteBuffer()),
-            key, uploadId, currentBlockId + 1,
-            currentBlockBuffer.getByteBuffer().remaining());
-      }
-      final List<PartETag> futurePartETagList = this.waitForFinishPartUploads();
-      if (null == futurePartETagList) {
-        throw new IOException("Failed to multipart upload to cos, abort it.");
-      }
-      List<PartETag> tmpPartEtagList = new LinkedList<>(futurePartETagList);
-      if (null != partETag) {
-        tmpPartEtagList.add(partETag);
-      }
-      store.completeMultipartUpload(this.key, this.uploadId, tmpPartEtagList);
-    }
     try {
+      this.currentBlockOutputStream.flush();
+      this.currentBlockOutputStream.close();
+      LOG.info("The output stream has been close, and "
+              + "begin to upload the last block: [{}].", this.currentBlockId);
+      if (this.currentBlockId == 0) {
+        LOG.info("Single file upload...  key: {}, blockId: {}, blockWritten: {}.", this.key,
+                this.currentBlockId, this.blockWritten);
+        byte[] md5Hash = this.digest == null ? null : this.digest.digest();
+        store.storeFile(this.key,
+                new ByteBufferInputStream(this.currentBlockBuffer.getByteBuffer()),
+                md5Hash, this.currentBlockBuffer.getByteBuffer().remaining());
+      } else {
+        PartETag partETag = null;
+        if (this.blockWritten > 0) {
+          this.currentBlockId++;
+          LOG.info("Upload the last part..., blockId: [{}], written bytes: [{}]",
+                  this.currentBlockId, this.blockWritten);
+          partETag = store.uploadPart(
+                  new ByteBufferInputStream(currentBlockBuffer.getByteBuffer()),
+                  key, uploadId, currentBlockId,
+                  currentBlockBuffer.getByteBuffer().remaining());
+        }
+        final List<PartETag> futurePartETagList = this.waitForFinishPartUploads();
+        if (null == futurePartETagList) {
+          throw new IOException("Failed to multipart upload to cos, abort it.");
+        }
+        List<PartETag> tmpPartEtagList = new LinkedList<>(futurePartETagList);
+        if (null != partETag) {
+          tmpPartEtagList.add(partETag);
+        }
+        store.completeMultipartUpload(this.key, this.uploadId, tmpPartEtagList);
+        LOG.info("The outputStream for key: [{}] has been uploaded.", key);
+      }
+    } finally {
       BufferPool.getInstance().returnBuffer(this.currentBlockBuffer);
-    } catch (InterruptedException e) {
-      LOG.error("An exception occurred "
-          + "while returning the buffer to the buffer pool.", e);
+      this.blockWritten = 0;
+      this.closed = true;
     }
-    LOG.info("The outputStream for key: [{}] has been uploaded.", key);
-    this.blockWritten = 0;
-    this.closed = true;
   }
 
   private List<PartETag> waitForFinishPartUploads() throws IOException {
@@ -187,11 +186,11 @@ public class CosNOutputStream extends OutputStream {
   private void uploadPart() throws IOException {
     this.currentBlockOutputStream.flush();
     this.currentBlockOutputStream.close();
-    this.blockCacheBuffers.add(this.currentBlockBuffer);
 
     if (this.currentBlockId == 0) {
       uploadId = (store).getUploadId(key);
     }
+    this.currentBlockId++;
 
     ListenableFuture<PartETag> partETagListenableFuture =
         this.executorService.submit(
@@ -203,16 +202,19 @@ public class CosNOutputStream extends OutputStream {
 
               @Override
               public PartETag call() throws Exception {
-                if (LOG.isDebugEnabled()) {
-                  LOG.debug("{} is uploading a part.",
-                      Thread.currentThread().getName());
+                try {
+                  if (LOG.isDebugEnabled()) {
+                    LOG.debug("{} is uploading a part.",
+                            Thread.currentThread().getName());
+                  }
+                  PartETag partETag = (store).uploadPart(
+                          new ByteBufferInputStream(this.buf.getByteBuffer()),
+                          this.localKey, this.localUploadId,
+                          this.blockId, this.buf.getByteBuffer().remaining());
+                  return partETag;
+                } finally {
+                  BufferPool.getInstance().returnBuffer(this.buf);
                 }
-                PartETag partETag = (store).uploadPart(
-                    new ByteBufferInputStream(this.buf.getByteBuffer()),
-                    this.localKey, this.localUploadId,
-                    this.blockId + 1, this.buf.getByteBuffer().remaining());
-                BufferPool.getInstance().returnBuffer(this.buf);
-                return partETag;
               }
             });
     this.etagList.add(partETagListenableFuture);
@@ -224,7 +226,7 @@ public class CosNOutputStream extends OutputStream {
           + "the buffer pool failed.", this.blockSize);
       throw new IOException(errMsg, e);
     }
-    this.currentBlockId++;
+
     if (null != this.digest) {
       this.digest.reset();
       this.currentBlockOutputStream = new DigestOutputStream(

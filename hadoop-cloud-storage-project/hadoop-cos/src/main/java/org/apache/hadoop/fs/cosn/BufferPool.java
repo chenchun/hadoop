@@ -215,11 +215,10 @@ public final class BufferPool {
    * return the byte buffer wrapper to the buffer pool.
    *
    * @param byteBufferWrapper the byte buffer wrapper getting from the pool
-   * @throws InterruptedException if interrupted while waiting
    * @throws IOException          some io error occurs
    */
   public void returnBuffer(ByteBufferWrapper byteBufferWrapper)
-      throws InterruptedException, IOException {
+      throws IOException {
     if (null == this.bufferPool || null == byteBufferWrapper) {
       return;
     }
