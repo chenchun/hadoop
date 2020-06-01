@@ -82,6 +82,8 @@ class CosNativeFileSystemStore implements NativeFileSystemStore {
   private L5EndpointResolver l5EndpointResolver;
   private boolean useL5Id = false;
   private int l5UpdateMaxRetryTimes;
+  private PolarisEndpointResolver polarisEndpointResolver;
+  private boolean usePolaris = false;
 
   public static final Logger LOG =
       LoggerFactory.getLogger(CosNativeFileSystemStore.class);
@@ -121,6 +123,9 @@ class CosNativeFileSystemStore implements NativeFileSystemStore {
       CosNConfigKeys.DEFAULT_COSN_USE_L5_ENABLE);
     this.l5UpdateMaxRetryTimes = conf.getInt(CosNConfigKeys.COSN_L5_UPDATE_MAX_RETRIES_KEY,
       CosNConfigKeys.DEFAULT_COSN_L5_UPDATE_MAX_RETRIES);
+    this.usePolaris = conf.getBoolean(
+      CosNConfigKeys.COSN_USE_POLARIS_ENABLE,
+      CosNConfigKeys.DEFAULT_COSN_USE_POLARIS_ENABLE);
     if (useL5Id) {
       String l5Id = conf.get(CosNConfigKeys.COSN_L5_KEY);
       if (null != l5Id) {
@@ -129,6 +134,16 @@ class CosNativeFileSystemStore implements NativeFileSystemStore {
         l5EndpointResolver = new L5EndpointResolver(l5modId, l5cmdId);
         config.setEndpointResolver(l5EndpointResolver);
       }
+    } else if (usePolaris) {
+        String address = conf.get(CosNConfigKeys.COSN_POLARIS_KEY);
+        String dir = conf.get(CosNConfigKeys.COSN_POLARIS_PERSIST_DIR_KEY);
+        if (null == dir) {
+            dir = System.getProperty("java.io.tmpdir");
+        }
+        if (null != address) {
+            polarisEndpointResolver = new PolarisEndpointResolver(address, dir);
+            config.setEndpointResolver(polarisEndpointResolver);
+        }
     }
     if (useHttps) {
       config.setHttpProtocol(HttpProtocol.https);

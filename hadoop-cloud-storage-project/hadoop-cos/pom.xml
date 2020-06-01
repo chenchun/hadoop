@@ -173,5 +173,11 @@
       <type>test-jar</type>
     </dependency>
 
+	<dependency>
+      <groupId>com.tencent.nameservice</groupId>
+      <artifactId>polaris-factory</artifactId>
+      <version>0.2.0-dev-SNAPSHOT</version>
+    </dependency>
+
   </dependencies>
 </project>

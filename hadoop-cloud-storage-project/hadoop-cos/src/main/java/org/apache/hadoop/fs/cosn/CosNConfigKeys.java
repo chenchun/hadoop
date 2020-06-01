@@ -48,6 +48,11 @@ public class CosNConfigKeys extends CommonConfigurationKeys {
   public static final String COSN_L5_UPDATE_MAX_RETRIES_KEY = "fs.cosn.l5.update.maxRetries";
   public static final int DEFAULT_COSN_L5_UPDATE_MAX_RETRIES = 5;
 
+  public static final String COSN_POLARIS_KEY = "fs.cosn.bucket.polaris";
+  public static final boolean DEFAULT_COSN_USE_POLARIS_ENABLE = false;
+  public static final String COSN_USE_POLARIS_ENABLE = "fs.cosn.use.polaris.enable";
+  public static final String COSN_POLARIS_PERSIST_DIR_KEY = "fs.cosn.use.polaris.persistDir";
+
   public static final String COSN_BUFFER_DIR_KEY = "fs.cosn.tmp.dir";
   public static final String DEFAULT_BUFFER_DIR = "/tmp/hadoop_cos";
 
