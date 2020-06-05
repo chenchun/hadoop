@@ -2754,4 +2754,11 @@ public class DistributedFileSystem extends FileSystem
   public RemoteIterator<OpenFileEntry> listOpenFiles() throws IOException {
     return dfs.listOpenFiles();
   }
+  
+  /**
+   * Refresh the client socket connection timeout to DataNode.
+   */
+  public void refreshClientDNConnectionTimeout() {
+    dfs.refreshClientSocketConnectionTimeout();
+  }
 }

@@ -212,7 +212,7 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
 
   private final Configuration conf;
   private final Tracer tracer;
-  private final DfsClientConf dfsClientConf;
+  private DfsClientConf dfsClientConf;
   final ClientProtocol namenode;
   /* The service used for delegation tokens */
   private Text dtService;
@@ -249,10 +249,35 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
   public DfsClientConf getConf() {
     return dfsClientConf;
   }
+  
+  public void setConf(DfsClientConf dfsClientConf) {
+    this.dfsClientConf = dfsClientConf;
+  }
 
   Configuration getConfiguration() {
     return conf;
   }
+  
+
+  public void refreshClientSocketConnectionTimeout() {
+    Configuration newConf = new HdfsConfiguration();
+    refreshClientSocketConnectionTimeout(newConf);
+  }
+
+  @InterfaceAudience.Private
+  @VisibleForTesting
+  void refreshClientSocketConnectionTimeout(Configuration newConf) {
+    int newTimeout = newConf.getInt(
+        HdfsClientConfigKeys.DFS_CLIENT_SOCKET_CONNECTION_TIMEOUT_KEY,
+        dfsClientConf.getClientSocketConnectionTimeout());
+
+    conf.setInt(HdfsClientConfigKeys.DFS_CLIENT_SOCKET_CONNECTION_TIMEOUT_KEY,
+        newTimeout);
+
+    DfsClientConf newDfsClientConf = new DfsClientConf(conf);
+    setConf(newDfsClientConf);
+  }
+
 
   /**
    * A map from file names to {@link DFSOutputStream} objects
@@ -3053,7 +3078,7 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
     try {
       sock = socketFactory.createSocket();
       NetUtils.connect(sock, addr, getRandomLocalInterfaceAddr(),
-          socketTimeout);
+          dfsClientConf.getClientSocketConnectionTimeout());
       peer = DFSUtilClient.peerFromSocketAndKey(saslClient, sock, this,
           blockToken, datanodeId, socketTimeout);
       success = true;

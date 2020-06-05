@@ -259,7 +259,7 @@ class DataStreamer extends Daemon {
     final Socket sock = client.socketFactory.createSocket();
     final int timeout = client.getDatanodeReadTimeout(length);
     NetUtils.connect(sock, isa, client.getRandomLocalInterfaceAddr(),
-        conf.getSocketTimeout());
+        conf.getClientSocketConnectionTimeout());
     sock.setTcpNoDelay(conf.getDataTransferTcpNoDelay());
     sock.setSoTimeout(timeout);
     sock.setKeepAlive(true);
