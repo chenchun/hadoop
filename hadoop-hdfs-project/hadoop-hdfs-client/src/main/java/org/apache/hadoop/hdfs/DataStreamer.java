@@ -33,17 +33,21 @@ import java.net.Socket;
 import java.nio.channels.ClosedChannelException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.Collection;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-import com.google.common.annotations.VisibleForTesting;
+import javax.annotation.Nonnull;
+
+import org.apache.commons.collections.CollectionUtils;
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.fs.StorageType;
 import org.apache.hadoop.hdfs.client.HdfsClientConfigKeys.BlockWrite;
@@ -87,17 +91,15 @@ import org.apache.htrace.core.Span;
 import org.apache.htrace.core.SpanId;
 import org.apache.htrace.core.TraceScope;
 import org.apache.htrace.core.Tracer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
 import com.google.common.cache.RemovalListener;
 import com.google.common.cache.RemovalNotification;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import javax.annotation.Nonnull;
 
 /*********************************************************************
  *
@@ -523,8 +525,9 @@ class DataStreamer extends Daemon {
       CONGESTION_BACKOFF_MEAN_TIME_IN_MS * 10;
   private int lastCongestionBackoffTime;
 
-  private final LoadingCache<DatanodeInfo, DatanodeInfo> excludedNodes;
+  private final LoadingCache<DatanodeInfo, DatanodeInfo> cacheExcludedNodes;
   private final String[] favoredNodes;
+  private DatanodeInfo[] userExcludedNodes;
   private final EnumSet<AddBlockFlag> addBlockFlags;
 
   private DataStreamer(HdfsFileStatus stat, ExtendedBlock block,
@@ -533,6 +536,7 @@ class DataStreamer extends Daemon {
                        AtomicReference<CachingStrategy> cachingStrategy,
                        ByteArrayManager byteArrayManage,
                        boolean isAppend, String[] favoredNodes,
+                       DatanodeInfo[] excludedNodes,
                        EnumSet<AddBlockFlag> flags) {
     this.block = new BlockToWrite(block);
     this.dfsClient = dfsClient;
@@ -547,7 +551,10 @@ class DataStreamer extends Daemon {
     this.favoredNodes = favoredNodes;
     final DfsClientConf conf = dfsClient.getConf();
     this.dfsclientSlowLogThresholdMs = conf.getSlowIoWarningThresholdMs();
-    this.excludedNodes = initExcludedNodes(conf.getExcludedNodesCacheExpiry());
+    this.cacheExcludedNodes =
+        initExcludedNodes(conf.getExcludedNodesCacheExpiry());
+    this.userExcludedNodes = (excludedNodes != null ?
+        excludedNodes : new DatanodeInfo[0]);
     this.errorState = new ErrorState(conf.getDatanodeRestartTimeout());
     this.addBlockFlags = flags;
   }
@@ -559,9 +566,9 @@ class DataStreamer extends Daemon {
                String src, Progressable progress, DataChecksum checksum,
                AtomicReference<CachingStrategy> cachingStrategy,
                ByteArrayManager byteArrayManage, String[] favoredNodes,
-               EnumSet<AddBlockFlag> flags) {
+               DatanodeInfo[] excludedNodes, EnumSet<AddBlockFlag> flags) {
     this(stat, block, dfsClient, src, progress, checksum, cachingStrategy,
-        byteArrayManage, false, favoredNodes, flags);
+        byteArrayManage, false, favoredNodes, excludedNodes, flags);
     stage = BlockConstructionStage.PIPELINE_SETUP_CREATE;
   }
 
@@ -575,7 +582,7 @@ class DataStreamer extends Daemon {
                AtomicReference<CachingStrategy> cachingStrategy,
                ByteArrayManager byteArrayManage) throws IOException {
     this(stat, lastBlock.getBlock(), dfsClient, src, progress, checksum,
-        cachingStrategy, byteArrayManage, true, null, null);
+        cachingStrategy, byteArrayManage, true, null, null, null);
     stage = BlockConstructionStage.PIPELINE_SETUP_APPEND;
     bytesSent = block.getNumBytes();
     accessToken = lastBlock.getBlockToken();
@@ -1612,8 +1619,17 @@ class DataStreamer extends Daemon {
   }
 
   DatanodeInfo[] getExcludedNodes() {
-    return excludedNodes.getAllPresent(excludedNodes.asMap().keySet())
-        .keySet().toArray(new DatanodeInfo[0]);
+    Set<DatanodeInfo> cacheExcluded =
+        cacheExcludedNodes.getAllPresent(cacheExcludedNodes.asMap().keySet())
+        .keySet();
+
+    @SuppressWarnings("unchecked")
+    Collection<DatanodeInfo> nodes = CollectionUtils.union(cacheExcluded,
+        Arrays.asList(userExcludedNodes));
+
+    DatanodeInfo[] ret = new DatanodeInfo[nodes.size()];
+    nodes.toArray(ret);
+    return ret;
   }
 
   /**
@@ -1654,7 +1670,7 @@ class DataStreamer extends Daemon {
         block.setCurrentBlock(null);
         final DatanodeInfo badNode = nodes[errorState.getBadNodeIndex()];
         LOG.warn("Excluding datanode " + badNode);
-        excludedNodes.put(badNode, badNode);
+        cacheExcludedNodes.put(badNode, badNode);
       }
     } while (!success && --count >= 0);
 

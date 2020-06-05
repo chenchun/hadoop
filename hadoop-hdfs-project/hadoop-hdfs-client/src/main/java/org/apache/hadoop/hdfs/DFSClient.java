@@ -1257,7 +1257,7 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
       Progressable progress, int buffersize, ChecksumOpt checksumOpt)
       throws IOException {
     return create(src, permission, flag, true,
-        replication, blockSize, progress, buffersize, checksumOpt, null);
+        replication, blockSize, progress, buffersize, checksumOpt, null, null);
   }
 
   /**
@@ -1287,7 +1287,7 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
       long blockSize, Progressable progress, int buffersize,
       ChecksumOpt checksumOpt) throws IOException {
     return create(src, permission, flag, createParent, replication, blockSize,
-        progress, buffersize, checksumOpt, null);
+        progress, buffersize, checksumOpt, null, null);
   }
 
   private FsPermission applyUMask(FsPermission permission) {
@@ -1300,17 +1300,19 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
   /**
    * Same as {@link #create(String, FsPermission, EnumSet, boolean, short, long,
    * Progressable, int, ChecksumOpt)} with the addition of favoredNodes that is
-   * a hint to where the namenode should place the file blocks.
-   * The favored nodes hint is not persisted in HDFS. Hence it may be honored
-   * at the creation time only. HDFS could move the blocks during balancing or
-   * replication, to move the blocks from favored nodes. A value of null means
-   * no favored nodes for this create
+   * a hint to where the namenode should place the file blocks. and the addition
+   * of excludedNodes that is a restraint where the namenode should not place
+   * the file blocks. Both favoredNodes and excludedNodes are not persisted in
+   * HDFS. Hence they may be honored at the creation time only. HDFS could move
+   * the blocks during balancing or replication, to move the blocks from favored
+   * nodes, or move to excluded nodes. A value of null means no favored nodes or
+   * excluded nodes for this create
    */
   public DFSOutputStream create(String src, FsPermission permission,
       EnumSet<CreateFlag> flag, boolean createParent, short replication,
       long blockSize, Progressable progress, int buffersize,
-      ChecksumOpt checksumOpt, InetSocketAddress[] favoredNodes)
-      throws IOException {
+      ChecksumOpt checksumOpt, InetSocketAddress[] favoredNodes,
+      InetSocketAddress[] excludedNodes) throws IOException {
     checkOpen();
     checkReadOnly();
     final FsPermission masked = applyUMask(permission);
@@ -1318,7 +1320,7 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
     final DFSOutputStream result = DFSOutputStream.newStreamForCreate(this,
         src, masked, flag, createParent, replication, blockSize, progress,
         dfsClientConf.createChecksum(checksumOpt),
-        getFavoredNodesStr(favoredNodes));
+        getFavoredNodesStr(favoredNodes), getExcludedNodesInfo(excludedNodes));
     beginFileLease(result.getFileId(), result);
     return result;
   }
@@ -1333,6 +1335,28 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
       }
     }
     return favoredNodeStrs;
+  }
+
+  // Convert InetSocketAddress array to DatanodeInfo array.
+  private DatanodeInfo[] getExcludedNodesInfo(InetSocketAddress[] excludedNodes)
+    throws IOException {
+    DatanodeInfo[] ret = null;
+    if (excludedNodes != null) {
+      List<DatanodeInfo> excludedList = new ArrayList<>();
+      DatanodeInfo[] allDns = datanodeReport(DatanodeReportType.ALL);
+      for (InetSocketAddress exDn : excludedNodes) {
+        for (DatanodeInfo dn : allDns) {
+          if (exDn.equals(
+              new InetSocketAddress(dn.getHostName(), dn.getXferPort()))) {
+            excludedList.add(dn);
+          }
+        }
+      }
+
+      ret = new DatanodeInfo[excludedList.size()];
+      excludedList.toArray(ret);
+    }
+    return ret;
   }
 
   /**
@@ -1351,7 +1375,7 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
         }
         return null;
       }
-      return callAppend(src, flag, progress, null);
+      return callAppend(src, flag, progress, null, null);
     }
     return null;
   }
@@ -1371,7 +1395,8 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
     if (result == null) {
       DataChecksum checksum = dfsClientConf.createChecksum(checksumOpt);
       result = DFSOutputStream.newStreamForCreate(this, src, absPermission,
-          flag, createParent, replication, blockSize, progress, checksum, null);
+          flag, createParent, replication, blockSize, progress, checksum,
+          null, null);
     }
     beginFileLease(result.getFileId(), result);
     return result;
@@ -1444,7 +1469,8 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
 
   /** Method to get stream returned by append call */
   private DFSOutputStream callAppend(String src, EnumSet<CreateFlag> flag,
-      Progressable progress, String[] favoredNodes) throws IOException {
+      Progressable progress, String[] favoredNodes,
+      DatanodeInfo[] excludedNodes) throws IOException {
     CreateFlag.validateForAppend(flag);
     checkReadOnly();
     try {
@@ -1458,7 +1484,7 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
       }
       return DFSOutputStream.newStreamForAppend(this, src, flag, progress,
           blkWithStatus.getLastBlock(), status,
-          dfsClientConf.createChecksum(null), favoredNodes);
+          dfsClientConf.createChecksum(null), favoredNodes, excludedNodes);
     } catch(RemoteException re) {
       throw re.unwrapRemoteException(AccessControlException.class,
           FileNotFoundException.class,
@@ -1487,7 +1513,8 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
   public HdfsDataOutputStream append(final String src, final int buffersize,
       EnumSet<CreateFlag> flag, final Progressable progress,
       final FileSystem.Statistics statistics) throws IOException {
-    final DFSOutputStream out = append(src, buffersize, flag, null, progress);
+    final DFSOutputStream out = append(src, buffersize, flag, null,
+        null, progress);
     return createWrappedOutputStream(out, statistics, out.getInitialLen());
   }
 
@@ -1501,24 +1528,28 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
    * @param progress for reporting write-progress; null is acceptable.
    * @param statistics file system statistics; null is acceptable.
    * @param favoredNodes FavoredNodes for new blocks
+   * @param excludedNodes ExcludedNodes for new blocks
    * @return an output stream for writing into the file
    * @see ClientProtocol#append(String, String, EnumSetWritable)
    */
   public HdfsDataOutputStream append(final String src, final int buffersize,
       EnumSet<CreateFlag> flag, final Progressable progress,
       final FileSystem.Statistics statistics,
-      final InetSocketAddress[] favoredNodes) throws IOException {
+      final InetSocketAddress[] favoredNodes, InetSocketAddress[] excludedNodes)
+          throws IOException {
     final DFSOutputStream out = append(src, buffersize, flag,
-        getFavoredNodesStr(favoredNodes), progress);
+        getFavoredNodesStr(favoredNodes), getExcludedNodesInfo(excludedNodes),
+        progress);
     return createWrappedOutputStream(out, statistics, out.getInitialLen());
   }
 
   private DFSOutputStream append(String src, int buffersize,
-      EnumSet<CreateFlag> flag, String[] favoredNodes, Progressable progress)
+      EnumSet<CreateFlag> flag, String[] favoredNodes,
+      DatanodeInfo[] excludedNodes, Progressable progress)
       throws IOException {
     checkOpen();
     final DFSOutputStream result = callAppend(src, flag, progress,
-        favoredNodes);
+        favoredNodes, excludedNodes);
     beginFileLease(result.getFileId(), result);
     return result;
   }

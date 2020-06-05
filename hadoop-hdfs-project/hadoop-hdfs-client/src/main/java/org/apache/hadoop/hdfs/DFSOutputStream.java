@@ -236,7 +236,8 @@ public class DFSOutputStream extends FSOutputSummer
   /** Construct a new output stream for creating a file. */
   protected DFSOutputStream(DFSClient dfsClient, String src, HdfsFileStatus stat,
       EnumSet<CreateFlag> flag, Progressable progress,
-      DataChecksum checksum, String[] favoredNodes) throws IOException {
+      DataChecksum checksum, String[] favoredNodes,
+      DatanodeInfo[] excludedNodes) throws IOException {
     this(dfsClient, src, flag, progress, stat, checksum);
     this.shouldSyncBlock = flag.contains(CreateFlag.SYNC_BLOCK);
 
@@ -244,13 +245,15 @@ public class DFSOutputStream extends FSOutputSummer
         bytesPerChecksum);
 
     streamer = new DataStreamer(stat, null, dfsClient, src, progress, checksum,
-        cachingStrategy, byteArrayManager, favoredNodes, addBlockFlags);
+        cachingStrategy, byteArrayManager, favoredNodes,
+        excludedNodes, addBlockFlags);
   }
 
   static DFSOutputStream newStreamForCreate(DFSClient dfsClient, String src,
       FsPermission masked, EnumSet<CreateFlag> flag, boolean createParent,
       short replication, long blockSize, Progressable progress,
-      DataChecksum checksum, String[] favoredNodes) throws IOException {
+      DataChecksum checksum, String[] favoredNodes,
+      DatanodeInfo[] excludedNodes) throws IOException {
     dfsClient.checkReadOnly();
     try (TraceScope ignored =
              dfsClient.newPathTraceScope("newStreamForCreate", src)) {
@@ -296,7 +299,7 @@ public class DFSOutputStream extends FSOutputSummer
       }
       Preconditions.checkNotNull(stat, "HdfsFileStatus should not be null!");
       final DFSOutputStream out = new DFSOutputStream(dfsClient, src, stat,
-          flag, progress, checksum, favoredNodes);
+          flag, progress, checksum, favoredNodes, excludedNodes);
       out.start();
       return out;
     }
@@ -305,8 +308,8 @@ public class DFSOutputStream extends FSOutputSummer
   /** Construct a new output stream for append. */
   private DFSOutputStream(DFSClient dfsClient, String src,
       EnumSet<CreateFlag> flags, Progressable progress, LocatedBlock lastBlock,
-      HdfsFileStatus stat, DataChecksum checksum, String[] favoredNodes)
-          throws IOException {
+      HdfsFileStatus stat, DataChecksum checksum, String[] favoredNodes,
+      DatanodeInfo[] excludedNodes) throws IOException {
     this(dfsClient, src, flags, progress, stat, checksum);
     initialFileSize = stat.getLen(); // length of file when opened
     this.shouldSyncBlock = flags.contains(CreateFlag.SYNC_BLOCK);
@@ -329,7 +332,7 @@ public class DFSOutputStream extends FSOutputSummer
       streamer = new DataStreamer(stat,
           lastBlock != null ? lastBlock.getBlock() : null, dfsClient, src,
           progress, checksum, cachingStrategy, byteArrayManager, favoredNodes,
-          addBlockFlags);
+          excludedNodes, addBlockFlags);
     }
   }
 
@@ -371,12 +374,12 @@ public class DFSOutputStream extends FSOutputSummer
 
   static DFSOutputStream newStreamForAppend(DFSClient dfsClient, String src,
       EnumSet<CreateFlag> flags, Progressable progress, LocatedBlock lastBlock,
-      HdfsFileStatus stat, DataChecksum checksum, String[] favoredNodes)
-      throws IOException {
+      HdfsFileStatus stat, DataChecksum checksum, String[] favoredNodes,
+      DatanodeInfo[] excludedNodes) throws IOException {
     try (TraceScope ignored =
              dfsClient.newPathTraceScope("newStreamForAppend", src)) {
       final DFSOutputStream out = new DFSOutputStream(dfsClient, src, flags,
-          progress, lastBlock, stat, checksum, favoredNodes);
+          progress, lastBlock, stat, checksum, favoredNodes, excludedNodes);
       out.start();
       return out;
     }

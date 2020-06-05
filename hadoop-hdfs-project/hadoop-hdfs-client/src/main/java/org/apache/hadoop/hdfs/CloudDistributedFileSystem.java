@@ -415,7 +415,7 @@ public class CloudDistributedFileSystem extends FileSystem
       public FSDataOutputStream doCall(final Path p)
           throws IOException {
         return dfs.append(getPathName(p), bufferSize, flag, progress,
-            statistics, favoredNodes);
+            statistics, favoredNodes, null);
       }
       @Override
       public FSDataOutputStream next(final FileSystem fs, final Path p)
@@ -461,7 +461,7 @@ public class CloudDistributedFileSystem extends FileSystem
             overwrite ? EnumSet.of(CreateFlag.CREATE, CreateFlag.OVERWRITE)
                 : EnumSet.of(CreateFlag.CREATE),
             true, replication, blockSize, progress, bufferSize, null,
-            favoredNodes);
+            favoredNodes, null);
         return dfs.createWrappedOutputStream(out, statistics);
       }
       @Override

@@ -4200,7 +4200,8 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
 
   DatanodeInfo[] datanodeReport(final DatanodeReportType type
       ) throws AccessControlException, StandbyException {
-    checkSuperuserPrivilege();
+    // DistributedFilesystem excludedNodes API need to invoke this RPC.
+    // checkSuperuserPrivilege();
     checkOperation(OperationCategory.UNCHECKED);
     readLock();
     try {

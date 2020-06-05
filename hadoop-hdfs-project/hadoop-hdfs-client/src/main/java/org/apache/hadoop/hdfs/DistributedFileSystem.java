@@ -405,7 +405,7 @@ public class DistributedFileSystem extends FileSystem
       public FSDataOutputStream doCall(final Path p)
           throws IOException {
         return dfs.append(getPathName(p), bufferSize, flag, progress,
-            statistics, favoredNodes);
+            statistics, favoredNodes, null);
       }
       @Override
       public FSDataOutputStream next(final FileSystem fs, final Path p)
@@ -414,6 +414,41 @@ public class DistributedFileSystem extends FileSystem
       }
     }.resolve(this, absF);
   }
+
+  /**
+   * Append to an existing file (optional operation).
+   *
+   * @param f the existing file to be appended.
+   * @param flag Flags for the Append operation. CreateFlag.APPEND is mandatory
+   *          to be present.
+   * @param bufferSize the size of the buffer to be used.
+   * @param progress for reporting progress if it is not null.
+   * @param favoredNodes Favored nodes for new blocks
+   * @param excludedNodes Excluded nodes for new blocks
+   * @return Returns instance of {@link FSDataOutputStream}
+   * @throws IOException
+   */
+  public FSDataOutputStream append(Path f, final EnumSet<CreateFlag> flag,
+      final int bufferSize, final Progressable progress,
+      final InetSocketAddress[] favoredNodes,
+      final InetSocketAddress[] excludedNodes) throws IOException {
+    statistics.incrementWriteOps(1);
+    Path absF = fixRelativePart(f);
+    return new FileSystemLinkResolver<FSDataOutputStream>() {
+      @Override
+      public FSDataOutputStream doCall(final Path p)
+          throws IOException {
+        return dfs.append(getPathName(p), bufferSize, flag, progress,
+            statistics, favoredNodes, excludedNodes);
+      }
+      @Override
+      public FSDataOutputStream next(final FileSystem fs, final Path p)
+          throws IOException {
+        return fs.append(p, bufferSize);
+      }
+    }.resolve(this, absF);
+  }
+
 
   @Override
   public FSDataOutputStream create(Path f, FsPermission permission,
@@ -451,7 +486,7 @@ public class DistributedFileSystem extends FileSystem
             overwrite ? EnumSet.of(CreateFlag.CREATE, CreateFlag.OVERWRITE)
                 : EnumSet.of(CreateFlag.CREATE),
             true, replication, blockSize, progress, bufferSize, null,
-            favoredNodes);
+            favoredNodes, null);
         return dfs.createWrappedOutputStream(out, statistics);
       }
       @Override
@@ -461,6 +496,50 @@ public class DistributedFileSystem extends FileSystem
           DistributedFileSystem myDfs = (DistributedFileSystem)fs;
           return myDfs.create(p, permission, overwrite, bufferSize, replication,
               blockSize, progress, favoredNodes);
+        }
+        throw new UnsupportedOperationException("Cannot create with" +
+            " favoredNodes through a symlink to a non-DistributedFileSystem: "
+            + f + " -> " + p);
+      }
+    }.resolve(this, absF);
+  }
+
+  /**
+   * Same as
+   * {@link #create(Path, FsPermission, boolean, int, short, long, Progressable,
+   * favoredNodes)} with the addition of excludedNodes that is a restraint in
+   * where the namenode should not place the file blocks.The excluded nodes
+   * restraint is not persisted in HDFS. Hence it may be honored at the creation
+   * time only. HDFS could move the blocks during replication, to move the
+   * blocks to excluded nodes. A value of null means no excluded nodes for this
+   * create
+   */
+  public HdfsDataOutputStream create(final Path f,
+      final FsPermission permission, final boolean overwrite,
+      final int bufferSize, final short replication, final long blockSize,
+      final Progressable progress, final InetSocketAddress[] favoredNodes,
+      final InetSocketAddress[] excludedNodes)
+          throws IOException {
+    statistics.incrementWriteOps(1);
+    Path absF = fixRelativePart(f);
+    return new FileSystemLinkResolver<HdfsDataOutputStream>() {
+      @Override
+      public HdfsDataOutputStream doCall(final Path p)
+          throws IOException, UnresolvedLinkException {
+        final DFSOutputStream out = dfs.create(getPathName(f), permission,
+            overwrite ? EnumSet.of(CreateFlag.CREATE, CreateFlag.OVERWRITE)
+                : EnumSet.of(CreateFlag.CREATE),
+            true, replication, blockSize, progress, bufferSize, null,
+            favoredNodes, excludedNodes);
+        return dfs.createWrappedOutputStream(out, statistics);
+      }
+      @Override
+      public HdfsDataOutputStream next(final FileSystem fs, final Path p)
+          throws IOException {
+        if (fs instanceof DistributedFileSystem) {
+          DistributedFileSystem myDfs = (DistributedFileSystem)fs;
+          return myDfs.create(p, permission, overwrite, bufferSize, replication,
+              blockSize, progress, favoredNodes, excludedNodes);
         }
         throw new UnsupportedOperationException("Cannot create with" +
             " favoredNodes through a symlink to a non-DistributedFileSystem: "
