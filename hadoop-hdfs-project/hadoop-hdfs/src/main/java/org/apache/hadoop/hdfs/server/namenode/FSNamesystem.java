@@ -559,6 +559,8 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
 
   private final boolean delegationTokenAllowEmptyReturn;
 
+  private final boolean updateFirstAccessTime;
+
   /**
    * Notify that loading of this FSDirectory is complete, and
    * it is imageLoaded for use
@@ -896,8 +898,10 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
       );
       this.delegationTokenOpUnlimited = conf.getBoolean("tq.delegation.token.op.unlimited", false);
       this.delegationTokenAllowEmptyReturn = conf.getBoolean("tq.delegation.token.allow.empty.return", true);
+      this.updateFirstAccessTime = conf.getBoolean("tq.update.first.access.time", true);
       LOG.info("Delegation token operation unlimited: " + delegationTokenOpUnlimited);
       LOG.info("Delegation token allow empty return: " + delegationTokenAllowEmptyReturn);
+      LOG.info("Update first access time: " + updateFirstAccessTime);
     } catch(IOException e) {
       LOG.error(getClass().getSimpleName() + " initialization failed.", e);
       close();
@@ -1879,8 +1883,12 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
         INode inode = iip.getLastINode();
         boolean updateAccessTime = inode != null &&
             now > inode.getAccessTime() + dir.getAccessTimePrecision();
+        // access time less or equals modification time mean first time access
+        // need force update access time for marking the file is accessed after modify
+        boolean forceUpdateAccessTime = updateFirstAccessTime
+            && inode != null && inode.getAccessTime() <= inode.getModificationTime();
         if (!isInSafeMode() && updateAccessTime) {
-          boolean changed = FSDirAttrOp.setTimes(dir, iip, -1, now, false);
+          boolean changed = FSDirAttrOp.setTimes(dir, iip, -1, now, forceUpdateAccessTime);
           if (changed) {
             getEditLog().logTimes(src, -1, now);
           }

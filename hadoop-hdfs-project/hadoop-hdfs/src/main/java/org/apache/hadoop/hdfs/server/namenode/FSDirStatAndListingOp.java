@@ -175,9 +175,13 @@ class FSDirStatAndListingOp {
           length, needBlockToken, iip.isSnapshot(), feInfo);
 
       final long now = now();
-      boolean updateAccessTime = fsd.isAccessTimeSupported()
+      // access time less or equals modification time mean first time access
+      // need force update access time for marking the file is accessed after modify
+      boolean forceUpdateAccessTime = inode.getAccessTime() <= inode.getModificationTime();
+      boolean updateAccessTime = forceUpdateAccessTime
+          || (fsd.isAccessTimeSupported()
           && !iip.isSnapshot()
-          && now > inode.getAccessTime() + fsd.getAccessTimePrecision();
+          && now > inode.getAccessTime() + fsd.getAccessTimePrecision());
       return new GetBlockLocationsResult(updateAccessTime, blocks);
     } finally {
       fsd.readUnlock();
