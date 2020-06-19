@@ -130,6 +130,8 @@ public class CloudDistributedFileSystem extends FileSystem
 
   private DFSOpsCountStatistics storageStatistics;
 
+  private static String PCG_CLOUD_MDFS = "PCG_CLOUD_MDFS";
+
   static{
     HdfsConfiguration.init();
   }
@@ -170,6 +172,7 @@ public class CloudDistributedFileSystem extends FileSystem
 
     try {
       URI uriHolder = URI.create("hdfs://"+ conf.get(HdfsClientConfigKeys.MDFS_VNN_ADDRESS));
+      conf.setBoolean(PCG_CLOUD_MDFS, true);
       this.dfs = new DFSClient(uriHolder,null, conf, statistics);
     } catch (Exception e) {
       LOG.error(" initialize error "+e);

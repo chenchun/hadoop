@@ -35,9 +35,11 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import javax.net.SocketFactory;
 
@@ -102,6 +104,21 @@ public class DFSUtilClient {
     return bytes2String(bytes, 0, bytes.length);
   }
 
+  /**
+   * Converts a string to a set.
+   * @param str
+   * @return
+   */
+  public static Set stringToSet(String str) {
+    HashSet<String> result = new HashSet<>();
+    if (str != null) {
+      String [] array = str.split(",");
+      for (String s : array) {
+        result.add(s.trim());
+      }
+    }
+    return result;
+  }
   /** Return used as percentage of capacity */
   public static float getPercentUsed(long used, long capacity) {
     return capacity <= 0 ? 100 : (used * 100.0f)/capacity;
@@ -674,4 +691,27 @@ public class DFSUtilClient {
     iioe.initCause(e);
     return iioe;
   }
+
+
+  /**
+   * When ips is empty, return default value.
+   * When ips contains the ip of HDFS uri, return true else return false.
+   * @param hosts host list, separated by commas
+   * @param uri HDFS URI
+   * @param defaultValue
+   * @return
+   */
+  public static boolean needProxy(String hosts, URI uri, boolean defaultValue) {
+    String host = uri.getHost();
+    if (hosts == null) {
+      return defaultValue;
+    } else {
+      return stringToSet(hosts).contains(host);
+    }
+  }
+
+  public static boolean needProxy(String hosts, URI uri) {
+    return needProxy(hosts, uri, false);
+  }
+
 }
