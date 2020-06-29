@@ -61,7 +61,6 @@ public class TqTokenIdentifier extends AbstractDelegationTokenIdentifier {
     AuthType authType = authentication.type();
     switch (authType) {
       case TOKEN:
-      case AUTHORIZED:
         TokenAuthentication tokenAuthentication = (TokenAuthentication) authentication;
         com.tencent.tdw.security.authentication.Token authToken =
             com.tencent.tdw.security.authentication.Token.valueOf(tokenAuthentication.getToken());

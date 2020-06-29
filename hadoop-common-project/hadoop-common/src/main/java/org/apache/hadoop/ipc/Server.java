@@ -316,9 +316,6 @@ public abstract class Server {
   private static final boolean IGNORE_DELEGATION_FAILURE = Utils.getSystemPropertyOrEnvVar(
       "tq.ignore.delegation.failure", true);
 
-  private static final AuthorizationDelegationProvider AUTHORIZATION_DELEGATION_PROVIDER =
-      SecureServiceFactory.getAuthorizationDelegationProvider(SecureServiceFactory.getDefault());
-
   static Class<?> getProtocolClass(String protocolName, Configuration conf)
   throws ClassNotFoundException {
     Class<?> protocol = PROTOCOL_CACHE.get(protocolName);
@@ -2413,13 +2410,6 @@ public abstract class Server {
             && (authMethod != AuthMethod.TOKEN)) {
           ProxyUsers.authorize(user, this.getHostAddress());
         }
-        // Get tq authorized token's delegation groups
-        if(user != null && authMethod == AuthMethod.TOKEN) {
-          List<String> authzGroups = getAuthorizedGroupIfNeeded(user.getTokenIdentifiers());
-          if (authzGroups != null) {
-            user.setSpecGroups(authzGroups);
-          }
-        }
         authorize(user, protocolName, getHostInetAddress());
         if (LOG.isDebugEnabled()) {
           LOG.debug("Successfully authorized " + connectionContext);
@@ -2433,29 +2423,6 @@ public abstract class Server {
         throw new FatalRpcServerException(
             RpcErrorCodeProto.FATAL_UNAUTHORIZED, ae);
       }
-    }
-    
-    private List<String> getAuthorizedGroupIfNeeded(Collection<TokenIdentifier> identifiers)
-        throws AuthorizationException {
-      if (identifiers != null) {
-        for (TokenIdentifier identifier : identifiers) {
-          if (identifier instanceof TqTokenIdentifier
-              && TqTokenIdentifier.AUTHORIZED_KIND.equals(((TqTokenIdentifier) identifier).getRealKind())) {
-            TqTokenIdentifier tqTokenIdentifier = (TqTokenIdentifier) identifier;
-            try {
-              List<String> authzGroups = AUTHORIZATION_DELEGATION_PROVIDER.validateAndReturnDelegationGroups(
-                  tqTokenIdentifier.getRealUser().toString(),
-                  tqTokenIdentifier.getOwner().toString());
-              return !authzGroups.isEmpty() && authzGroups.contains("*") ? null : authzGroups;
-            } catch (com.tencent.tdw.security.authentication.AuthorizationException e) {
-              if (!IGNORE_DELEGATION_FAILURE) {
-                throw new AuthorizationException(e);
-              }
-            }
-          }
-        }
-      }
-      return null;
     }
     
     /**
