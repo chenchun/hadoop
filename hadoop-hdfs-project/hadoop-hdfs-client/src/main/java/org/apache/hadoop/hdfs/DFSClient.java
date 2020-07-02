@@ -247,6 +247,8 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
 
   private String HADOOP_OLD_PCG_CLUSTER_IP = "hadoop.old.pcg.cluster.ip";
 
+  private String HADOOP_OLD_PCG_CLUSTER_ENABLE = "hadoop.old.pcg.cluster.enable";
+
   private String PCG_CLOUD_MDFS = "PCG_CLOUD_MDFS";
 
   private String TQ_USE_UGI = "tq.use.ugi";
@@ -363,13 +365,13 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
     String pcgOldClusterHosts = conf.get(HADOOP_OLD_PCG_CLUSTER_IP);
     boolean proxyClusterEnable = DFSUtilClient.needProxy(pcgOldClusterHosts, nameNodeUri);
     boolean isMDFS = conf.getBoolean(PCG_CLOUD_MDFS, false);
-    if (proxyClusterEnable && !isMDFS) {
+    boolean userProxyClusterEnable = conf.getBoolean(HADOOP_OLD_PCG_CLUSTER_ENABLE, false);
+    if (userProxyClusterEnable && proxyClusterEnable && !isMDFS) {
       conf.setBoolean(TQ_USE_UGI, true);
       String hadoopTqClusterUser = conf.get("hadoop.cluster.user");
       Preconditions.checkNotNull(hadoopTqClusterUser);
       conf.set(HADOOP_JOB_UGI, hadoopTqClusterUser);
-    } else {
-      conf.setBoolean(TQ_USE_UGI, false);
+      LOG.debug("tq.use.ugi set true by DFSClient.");
     }
     this.ugi = UserGroupInformation.getCurrentUser(conf);
     if (LOG.isDebugEnabled()) {
