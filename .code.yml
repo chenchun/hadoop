@@ -1,0 +1,49 @@
+#可选项，需要定义区分不同类别代码时才需要配置source
+source:
+  # 文件或目录可使用绝对或相对路径，绝对路径按代码库根目录计算，以/开头。相对路径按.code.yml所在目录来判断，以 ./开头。
+  # 提供产品代码库中编写的测试代码存放目录或文件名格式,以便后续代码统计环节进行排除等特殊处理
+  test_source:
+    #用于匹配文件; 匹配方式为正则表达式
+    filepath_regex:
+  # 提供产品代码库中工具或框架自动生成的且在代码库中的代码，没有可为空。以便后续代码统计环节进行排除等特殊处理。
+  auto_generate_source:
+    # 自动生成代码文件的正则表达式，若无统一标识格式，可以指定具体目录，样例可参考test_source举例
+    filepath_regex: [".*/TestMachineList.java",
+                     ".*/TestNetworkTopology.java",
+                     ".*/TestNfsExports.java",
+                     ".*/TestNodeId.java",
+                     ".*/TestPeerCache.java",
+                     ".*/TestProxyUsers.java",
+                     ".*/TestRMHA.java",
+                     ".*/TestReplicationPolicyWithNodeGroup.java",
+                     ".*/TestServiceAuthorization.java",
+                     ".*/TestStringUtils.java",
+                     ".*/TestTaskAttempt.java",
+                     ".*/TestTopCLI.java",
+                     ".*/TestWhitelistBasedResolver.java",
+                     ".*/TestWritableCluster.java",
+                     ".*/TestYarnConfiguration.java",
+                     ".*/ClientNnCacheUtil.java",
+                     ".*/TestAMWebApp.java",
+                     ".*/TestAmFilterInitializer.java",
+                     ".*/TestBlockUnderConstructionFeature.java",
+                     ".*/TestCacheableIPList.java",
+                     ".*/TestDelegationTokenAuthenticationHandlerWithMocks.java",
+                     ".*/TestFileBasedIPList.java",
+                     ".*/TestKerberosName.java",
+                     ".*/TestMachineList.java",
+                     ".*/RandomTextWriterJob.java",
+                     ".*/RandomTextWriter",
+                     ".*/GenericMRLoadGenerator.java",
+                     ".*/FileBench.java",
+                     ".*/hadoop-hdfs/src/main/webapps/static/rest-csrf.js",
+                     ".*/hadoop-hdfs/src/main/webapps/hdfs/dfshealth.js",
+                     ".*/hadoop-hdfs/src/main/webapps/secondary/snn.js",
+                     ".*/hadoop-hdfs/src/main/webapps/static/dataTables.bootstrap.js",
+                     ".*/hadoop-hdfs/src/main/webapps/static/dfs-dust.js",
+                     ".*/hadoop-hdfs-project/hadoop-hdfs/src/main/webapps/hdfs/dfshealth.js"]
+  # 提供产品代码库中直接以源码形式存在的第三方代码目录或代码文件名的正则表达。
+  # 此处备注的第三方代码在后续统计代码量环节会被排除，若代码库中不存在需要排除的第三方代码，该项配置标识可为空
+  third_party_source:
+    #第三方代码文件的正则表达式，若无统一标识格式，可以指定具体目录，样例可参考test_source举例
+    filepath_regex:
