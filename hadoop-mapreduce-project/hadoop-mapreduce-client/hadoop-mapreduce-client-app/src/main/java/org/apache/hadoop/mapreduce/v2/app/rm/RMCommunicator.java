@@ -62,8 +62,6 @@ import org.apache.hadoop.yarn.factory.providers.RecordFactoryProvider;
 import com.google.common.annotations.VisibleForTesting;
 import org.apache.hadoop.yarn.proto.YarnServiceProtos.SchedulerResourceTypes;
 
-import static org.apache.hadoop.net.NetUtils.PREFER_HOST;
-
 /**
  * Registers/unregisters to RM and sends heartbeats to RM.
  */
