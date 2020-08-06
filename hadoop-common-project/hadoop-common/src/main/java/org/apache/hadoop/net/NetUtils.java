@@ -77,11 +77,6 @@ public class NetUtils {
   public static final String HADOOP_WIKI = "http://wiki.apache.org/hadoop/";
 
   /**
-   * Use host
-   */
-  public static final boolean PREFER_HOST = StringUtils.getPropOrEnvVar("tq.prefer.host") != null;
-
-  /**
    * Resolve host
    */
   public static final boolean RESOLVE_HOST = StringUtils.getPropOrEnvVar("tq.resolve.host") != null;

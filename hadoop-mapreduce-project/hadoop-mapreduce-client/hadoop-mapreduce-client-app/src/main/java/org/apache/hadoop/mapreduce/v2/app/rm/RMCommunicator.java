@@ -153,7 +153,7 @@ public abstract class RMCommunicator extends AbstractService
       RegisterApplicationMasterRequest request =
         recordFactory.newRecordInstance(RegisterApplicationMasterRequest.class);
       if (serviceAddr != null) {
-        String host = !PREFER_HOST ? serviceAddr.getAddress().getHostAddress() : serviceAddr.getHostName();
+        String host = serviceAddr.getAddress().getHostAddress();
         request.setHost(host);
         request.setRpcPort(serviceAddr.getPort());
         request.setTrackingUrl(MRWebAppUtil
