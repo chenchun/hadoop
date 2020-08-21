@@ -642,11 +642,6 @@ class BlockReaderLocal implements BlockReader {
   }
 
   @Override
-  public boolean isLocal() {
-    return true;
-  }
-
-  @Override
   public boolean isShortCircuit() {
     return true;
   }
@@ -716,5 +711,15 @@ class BlockReaderLocal implements BlockReader {
   @VisibleForTesting
   void forceUnanchorable() {
     replica.getSlot().makeUnanchorable();
+  }
+
+  @Override
+  public DataChecksum getDataChecksum() {
+    return checksum;
+  }
+
+  @Override
+  public int getNetworkDistance() {
+    return 0;
   }
 }

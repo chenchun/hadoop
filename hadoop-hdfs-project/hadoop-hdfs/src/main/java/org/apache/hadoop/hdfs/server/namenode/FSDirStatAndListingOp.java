@@ -466,11 +466,11 @@ class FSDirStatAndListingOp {
     if (locations == null) {
       return new HdfsFileStatus(length, isdir, replication, blocksize,
           mtime, atime, permission, owner, group, symlink, path, fileId,
-          childrenNum, feInfo, storagePolicy);
+          childrenNum, feInfo, storagePolicy, null);
     } else {
       return new HdfsLocatedFileStatus(length, isdir, replication, blocksize,
           mtime, atime, permission, owner, group, symlink, path, fileId,
-          locations, childrenNum, feInfo, storagePolicy);
+          locations, childrenNum, feInfo, storagePolicy, null);
     }
   }
 

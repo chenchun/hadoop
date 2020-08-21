@@ -92,6 +92,8 @@ public class FileSystemStorageStatistics extends StorageStatistics {
       return Long.valueOf(data.getLargeReadOps());
     case "writeOps":
       return Long.valueOf(data.getWriteOps());
+    case "bytesReadErasureCoded":
+      return data.getBytesReadErasureCoded();
     default:
       return null;
     }
