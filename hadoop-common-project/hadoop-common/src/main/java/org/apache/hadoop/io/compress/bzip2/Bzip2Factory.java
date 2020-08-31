@@ -71,7 +71,7 @@ public class Bzip2Factory {
                    libname);
         } catch (Throwable t) {
           LOG.warn("Failed to load/initialize native-bzip2 library " + 
-                   libname + ", will use pure-Java version");
+                   libname + ", will use pure-Java version", t);
         }
       }
     }
