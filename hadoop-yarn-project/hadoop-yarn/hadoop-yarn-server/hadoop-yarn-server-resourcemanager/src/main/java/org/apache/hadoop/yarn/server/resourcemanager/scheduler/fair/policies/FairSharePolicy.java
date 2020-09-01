@@ -72,9 +72,7 @@ public class FairSharePolicy extends SchedulingPolicy {
 
     @Override
     public int compare(Schedulable s1, Schedulable s2) {
-      int res = FairCommonComparator.basicCompare(s1, s2);
-      if (res != 0)
-        return res;
+      int res;
 
       double minShareRatio1, minShareRatio2;
       double useToWeightRatio1, useToWeightRatio2;

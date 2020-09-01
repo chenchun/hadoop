@@ -37,6 +37,7 @@ import org.apache.hadoop.yarn.api.records.ApplicationAttemptId;
 import org.apache.hadoop.yarn.api.records.QueueACL;
 import org.apache.hadoop.yarn.api.records.QueueUserACLInfo;
 import org.apache.hadoop.yarn.api.records.Resource;
+import org.apache.hadoop.yarn.conf.YarnConfiguration;
 import org.apache.hadoop.yarn.server.resourcemanager.rmcontainer.RMContainer;
 import org.apache.hadoop.yarn.util.resource.Resources;
 import org.apache.hadoop.yarn.server.resourcemanager.scheduler.ActiveUsersManager;
@@ -52,6 +53,8 @@ public class FSParentQueue extends FSQueue {
   private Resource demand = Resources.createResource(0);
   private int runnableApps;
 
+  private Resource minResource;
+
   private ReadWriteLock rwLock = new ReentrantReadWriteLock();
   private Lock readLock = rwLock.readLock();
   // TODO: fix me, change it to a readlock to resolve deadlock problem temporarily.
@@ -60,6 +63,13 @@ public class FSParentQueue extends FSQueue {
   public FSParentQueue(String name, FairScheduler scheduler,
       FSParentQueue parent) {
     super(name, scheduler, parent);
+    int minAllocMb = scheduler.getConf().getInt(
+            YarnConfiguration.RM_SCHEDULER_MINIMUM_ALLOCATION_MB,
+            YarnConfiguration.DEFAULT_RM_SCHEDULER_MINIMUM_ALLOCATION_MB);
+    int minAllocVcores = scheduler.getConf().getInt(
+            YarnConfiguration.RM_SCHEDULER_MINIMUM_ALLOCATION_VCORES,
+            YarnConfiguration.DEFAULT_RM_SCHEDULER_MINIMUM_ALLOCATION_VCORES);
+    this.minResource = Resource.newInstance(minAllocMb, minAllocVcores);
   }
   
   public void addChildQueue(FSQueue child) {
@@ -210,7 +220,20 @@ public class FSParentQueue extends FSQueue {
     CuedFloydHeap<FSQueue> heap = new CuedFloydHeap<FSQueue>(comparator);
     // If hasQueueInfo is true, even if nodeQueues.size() = 0,
     // the node can be assigned.
-    heap.initElementsFromCollection(childQueues);
+    List<FSQueue> queues = new ArrayList<>();
+    for (FSQueue queue : childQueues) {
+      if (!queue.fitsInMaxShare(minResource)) {
+        if (LOG.isDebugEnabled()) {
+          LOG.info("Queue " + getName() + " could not get more resource, skip it, current usage: "
+              + queue.getResourceUsage() + ", max share: " + queue.getMaxShare());
+        }
+        continue;
+      }
+      if (queue.isNeedResource()) {
+        queues.add(queue);
+      }
+    }
+    heap.initElementsFromCollection(queues);
 
     scheduler.unlock();
     try {

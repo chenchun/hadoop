@@ -306,7 +306,13 @@ public class FSLeafQueue extends FSQueue {
             new CuedFloydHeap<FSAppAttempt>(comparator);
 
     readLock.lock();
-    heap.initElementsFromCollection(runnableApps);
+    List<FSAppAttempt> apps = new ArrayList<>();
+    for (FSAppAttempt attempt : runnableApps) {
+      if (attempt.isNeedResource()) {
+        apps.add(attempt);
+      }
+    }
+    heap.initElementsFromCollection(apps);
     readLock.unlock();
 
     scheduler.unlock();
