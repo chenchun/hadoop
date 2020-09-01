@@ -248,36 +248,26 @@ public class FSLeafQueue extends FSQueue {
   @Override
   public void updateDemand() {
     // Compute demand by iterating through apps in the queue
-    // Limit demand to maxResources
-    Resource maxRes = scheduler.getAllocationConfiguration()
-        .getMaxResources(getName());
     demand = Resources.createResource(0);
     readLock.lock();
     try {
       for (FSAppAttempt sched : runnableApps) {
-        if (Resources.equals(demand, maxRes)) {
-          break;
-        }
-        updateDemandForApp(sched, maxRes);
+        updateDemandForApp(sched);
       }
       for (FSAppAttempt sched : nonRunnableApps) {
-        if (Resources.equals(demand, maxRes)) {
-          break;
-        }
-        updateDemandForApp(sched, maxRes);
+        updateDemandForApp(sched);
       }
     } finally {
       readLock.unlock();
     }
     if (LOG.isDebugEnabled()) {
-      LOG.debug("The updated demand for " + getName() + " is " + demand
-          + "; the max is " + maxRes);
+      LOG.debug("The updated demand for " + getName() + " is " + demand);
       LOG.debug("The updated fairshare for " + getName() + " is "
           + getFairShare());
     }
   }
   
-  private void updateDemandForApp(FSAppAttempt sched, Resource maxRes) {
+  private void updateDemandForApp(FSAppAttempt sched) {
     sched.updateDemand();
     Resource toAdd = sched.getDemand();
     if (LOG.isDebugEnabled()) {
@@ -286,7 +276,6 @@ public class FSLeafQueue extends FSQueue {
           + demand);
     }
     demand = Resources.add(demand, toAdd);
-    demand = Resources.componentwiseMin(demand, maxRes);
   }
 
   @Override
