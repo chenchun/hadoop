@@ -3199,22 +3199,22 @@
     </description>
   </property>
 
-<property>
-  <name>dfs.balancer.max-no-move-interval</name>
-  <value>60000</value>
-  <description>
-    If this specified amount of time has elapsed and no block has been moved
-    out of a source DataNode, on more effort will be made to move blocks out of
-    this DataNode in the current Balancer iteration.
-  </description>
-</property>
+  <property>
+    <name>dfs.balancer.max-no-move-interval</name>
+    <value>60000</value>
+    <description>
+      If this specified amount of time has elapsed and no block has been moved
+      out of a source DataNode, on more effort will be made to move blocks out of
+      this DataNode in the current Balancer iteration.
+    </description>
+  </property>
 
-<property>
-  <name>dfs.lock.suppress.warning.interval</name>
-  <value>10s</value>
-  <description>Instrumentation reporting long critical sections will suppress
-    consecutive warnings within this interval.</description>
-</property>
+  <property>
+    <name>dfs.lock.suppress.warning.interval</name>
+    <value>10s</value>
+    <description>Instrumentation reporting long critical sections will suppress
+      consecutive warnings within this interval.</description>
+  </property>
 
   <property>
     <name>dfs.webhdfs.use.ipc.callq</name>
@@ -3231,19 +3231,19 @@
     </description>
   </property>
 
-<property>
-  <name>dfs.namenode.hosts.provider.classname</name>
-  <value>org.apache.hadoop.hdfs.server.blockmanagement.HostFileManager</value>
-  <description>
-    The class that provides access for host files.
-    org.apache.hadoop.hdfs.server.blockmanagement.HostFileManager is used
-    by default which loads files specified by dfs.hosts and dfs.hosts.exclude.
-    If org.apache.hadoop.hdfs.server.blockmanagement.CombinedHostFileManager is
-    used, it will load the JSON file defined in dfs.hosts.
-    To change class name, nn restart is required. "dfsadmin -refreshNodes" only
-    refreshes the configuration files used by the class.
-  </description>
-</property>
+  <property>
+    <name>dfs.namenode.hosts.provider.classname</name>
+    <value>org.apache.hadoop.hdfs.server.blockmanagement.HostFileManager</value>
+    <description>
+      The class that provides access for host files.
+      org.apache.hadoop.hdfs.server.blockmanagement.HostFileManager is used
+      by default which loads files specified by dfs.hosts and dfs.hosts.exclude.
+      If org.apache.hadoop.hdfs.server.blockmanagement.CombinedHostFileManager is
+      used, it will load the JSON file defined in dfs.hosts.
+      To change class name, nn restart is required. "dfsadmin -refreshNodes" only
+      refreshes the configuration files used by the class.
+    </description>
+  </property>
 
   <property>
     <name>dfs.reformat.disabled</name>
@@ -3255,4 +3255,23 @@
     </description>
   </property>
 
+  <property>
+    <name>dfs.checksum.combine.mode</name>
+    <value>MD5MD5CRC</value>
+    <description>
+      Defines how lower-level chunk/block checksums are combined into file-level
+      checksums; the original MD5MD5CRC mode is not comparable between files
+      with different block layouts, while modes like COMPOSITE_CRC are
+      comparable independently of block layout.
+    </description>
+  </property>
+
+  <property>
+    <name>dfs.client.read.striped.threadpool.size</name>
+    <value>18</value>
+    <description>
+      The maximum number of threads used for parallel reading
+      in striped layout.
+    </description>
+  </property>
 </configuration>
