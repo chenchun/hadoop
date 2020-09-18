@@ -775,6 +775,19 @@ message GetProtectionResponseProto {
   required string value = 1;
 }
 
+message ReloadPathReflectionPoliciesRequestProto { // no parameters
+}
+
+message ReloadPathReflectionPoliciesResponseProto { // void response
+}
+
+message DumpPathReflectionPoliciesRequestProto {
+  required string filename = 1;
+}
+
+message DumpPathReflectionPoliciesResponseProto { // void response
+}
+
 service ClientNamenodeProtocol {
   rpc getBlockLocations(GetBlockLocationsRequestProto)
       returns(GetBlockLocationsResponseProto);
@@ -941,4 +954,8 @@ service ClientNamenodeProtocol {
       returns(RefreshProtectionResponseProto);
   rpc getProtection(GetProtectionRequestProto)
       returns(GetProtectionResponseProto);
+  rpc reloadPathReflectionPolicies(ReloadPathReflectionPoliciesRequestProto)
+      returns(ReloadPathReflectionPoliciesResponseProto);
+  rpc dumpPathReflectionPolicies(DumpPathReflectionPoliciesRequestProto)
+      returns(DumpPathReflectionPoliciesResponseProto);
 }

@@ -169,6 +169,8 @@ import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.SetTim
 import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.TruncateRequestProto;
 import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.UpdateBlockForPipelineRequestProto;
 import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.UpdatePipelineRequestProto;
+import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.ReloadPathReflectionPoliciesRequestProto;
+import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.DumpPathReflectionPoliciesRequestProto;
 import org.apache.hadoop.hdfs.protocol.proto.*;
 import org.apache.hadoop.hdfs.protocol.proto.EncryptionZonesProtos.CreateEncryptionZoneRequestProto;
 import org.apache.hadoop.hdfs.protocol.proto.EncryptionZonesProtos.EncryptionZoneProto;
@@ -257,6 +259,10 @@ public class ClientNamenodeProtocolTranslatorPB implements
   private final static GetProtectionRequestProto
       VOID_GET_PROTECTION_REQUEST =
       GetProtectionRequestProto.newBuilder().build();
+
+  private final static ReloadPathReflectionPoliciesRequestProto
+      VOID_RELOAD_PATH_REFLECTION_POLICIES_REQUEST =
+      ReloadPathReflectionPoliciesRequestProto.newBuilder().build();
 
   public ClientNamenodeProtocolTranslatorPB(ClientNamenodeProtocolPB proxy) {
     rpcProxy = proxy;
@@ -1713,6 +1719,30 @@ public class ClientNamenodeProtocolTranslatorPB implements
               .toArray(AddErasureCodingPolicyResponse[]::new);
       return responses;
     }  catch (ServiceException e) {
+      throw ProtobufHelper.getRemoteException(e);
+    }
+  }
+
+  @Override
+  public void reloadPathReflectionPolicies() throws IOException {
+    try {
+      rpcProxy.reloadPathReflectionPolicies(null,
+          VOID_RELOAD_PATH_REFLECTION_POLICIES_REQUEST);
+    } catch (ServiceException e) {
+      throw ProtobufHelper.getRemoteException(e);
+    }
+  }
+
+  @Override
+  public void dumpPathReflectionPolicies(String filename) throws IOException {
+    DumpPathReflectionPoliciesRequestProto req =
+        DumpPathReflectionPoliciesRequestProto
+          .newBuilder()
+          .setFilename(filename)
+          .build();
+    try {
+      rpcProxy.dumpPathReflectionPolicies(null, req);
+    } catch (ServiceException e) {
       throw ProtobufHelper.getRemoteException(e);
     }
   }

@@ -208,6 +208,10 @@ import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.Update
 import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.UpdateBlockForPipelineResponseProto;
 import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.UpdatePipelineRequestProto;
 import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.UpdatePipelineResponseProto;
+import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.ReloadPathReflectionPoliciesRequestProto;
+import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.ReloadPathReflectionPoliciesResponseProto;
+import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.DumpPathReflectionPoliciesRequestProto;
+import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.DumpPathReflectionPoliciesResponseProto;
 import org.apache.hadoop.hdfs.protocol.proto.EncryptionZonesProtos.CreateEncryptionZoneResponseProto;
 import org.apache.hadoop.hdfs.protocol.proto.EncryptionZonesProtos.CreateEncryptionZoneRequestProto;
 import org.apache.hadoop.hdfs.protocol.proto.EncryptionZonesProtos.GetEZForPathResponseProto;
@@ -377,6 +381,14 @@ public class ClientNamenodeProtocolServerSideTranslatorPB implements
   private static final RefreshProtectionResponseProto
     VOID_REFRESH_PROTECTION_RESPONSE = RefreshProtectionResponseProto
       .getDefaultInstance();
+
+  private static final ReloadPathReflectionPoliciesResponseProto
+    VOID_RELOAD_PATH_REFLECTION_POLICIES_RESPONSE =
+      ReloadPathReflectionPoliciesResponseProto.getDefaultInstance();
+
+  private static final DumpPathReflectionPoliciesResponseProto
+    VOID_DUMP_PATH_REFLECTION_POLICIES_RESPONSE =
+      DumpPathReflectionPoliciesResponseProto.getDefaultInstance();
 
   /**
    * Constructor
@@ -1655,5 +1667,29 @@ public class ClientNamenodeProtocolServerSideTranslatorPB implements
       throws ServiceException {
     // just for compilation pass.
     return null;
+  }
+
+  @Override
+  public ReloadPathReflectionPoliciesResponseProto reloadPathReflectionPolicies(
+      RpcController controller,
+      ReloadPathReflectionPoliciesRequestProto req) throws ServiceException {
+    try {
+      server.reloadPathReflectionPolicies();
+      return VOID_RELOAD_PATH_REFLECTION_POLICIES_RESPONSE;
+    } catch (IOException e) {
+      throw new ServiceException(e);
+    }
+  }
+
+  @Override
+  public DumpPathReflectionPoliciesResponseProto dumpPathReflectionPolicies(
+      RpcController controller,
+      DumpPathReflectionPoliciesRequestProto req) throws ServiceException {
+    try {
+      server.dumpPathReflectionPolicies(req.getFilename());
+      return VOID_DUMP_PATH_REFLECTION_POLICIES_RESPONSE;
+    } catch (IOException e) {
+      throw new ServiceException(e);
+    }
   }
 }

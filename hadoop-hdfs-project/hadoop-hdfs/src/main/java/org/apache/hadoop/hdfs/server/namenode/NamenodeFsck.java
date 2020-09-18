@@ -209,8 +209,10 @@ public class NamenodeFsck implements DataEncryptionKeyFactory {
 
     for (Iterator<String> it = pmap.keySet().iterator(); it.hasNext();) {
       String key = it.next();
-      if (key.equals("path")) { this.path = pmap.get("path")[0]; }
-      else if (key.equals("move")) { this.doMove = true; }
+      if (key.equals("path")) {
+        NameNodeRpcServer server = (NameNodeRpcServer)namenode.getRpcServer();
+        this.path = server.getPathReflector().reflect(pmap.get("path")[0]);
+      } else if (key.equals("move")) { this.doMove = true; }
       else if (key.equals("delete")) { this.doDelete = true; }
       else if (key.equals("files")) { this.showFiles = true; }
       else if (key.equals("blocks")) { this.showBlocks = true; }

@@ -1254,4 +1254,14 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
       throws IOException {
     // just for compilation pass.
   }
+
+  @Override
+  public void reloadPathReflectionPolicies() throws IOException {
+    // just for compilation pass.
+  }
+
+  @Override
+  public void dumpPathReflectionPolicies(String filename) throws IOException {
+    // just for compilation pass.
+  }
 }

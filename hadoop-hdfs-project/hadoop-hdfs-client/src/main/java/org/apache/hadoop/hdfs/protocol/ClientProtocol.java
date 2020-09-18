@@ -1582,4 +1582,18 @@ public interface ClientProtocol {
    */
   @Idempotent
   ErasureCodingPolicy getErasureCodingPolicy(String src) throws IOException;
+
+  /**
+   * Tells the namenode to reload the path reflection policies.
+   * @throws IOException
+   */
+  @Idempotent
+  public void reloadPathReflectionPolicies() throws IOException;
+
+  /**
+   * Ask the namenode to dump path reflection polices into specified file.
+   * @throws IOException
+   */
+  @Idempotent
+  public void dumpPathReflectionPolicies(String filename) throws IOException;
 }

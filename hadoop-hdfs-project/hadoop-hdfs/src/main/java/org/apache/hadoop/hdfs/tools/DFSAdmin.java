@@ -18,7 +18,6 @@
 package org.apache.hadoop.hdfs.tools;
 
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.net.InetSocketAddress;
@@ -36,8 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 
-import com.google.common.base.Joiner;
-import com.google.common.base.Optional;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.classification.InterfaceAudience;
@@ -51,20 +48,20 @@ import org.apache.hadoop.fs.FsStatus;
 import org.apache.hadoop.fs.FsTracer;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.fs.RemoteIterator;
+import org.apache.hadoop.fs.StorageType;
 import org.apache.hadoop.fs.shell.Command;
 import org.apache.hadoop.fs.shell.CommandFormat;
 import org.apache.hadoop.fs.shell.PathData;
-import org.apache.hadoop.fs.StorageType;
-import org.apache.hadoop.hdfs.DFSUtilClient;
-import org.apache.hadoop.hdfs.HAUtilClient;
-import org.apache.hadoop.hdfs.client.BlockReportOptions;
 import org.apache.hadoop.hdfs.DFSConfigKeys;
 import org.apache.hadoop.hdfs.DFSUtil;
+import org.apache.hadoop.hdfs.DFSUtilClient;
 import org.apache.hadoop.hdfs.DistributedFileSystem;
 import org.apache.hadoop.hdfs.HAUtil;
+import org.apache.hadoop.hdfs.HAUtilClient;
 import org.apache.hadoop.hdfs.HdfsConfiguration;
 import org.apache.hadoop.hdfs.NameNodeProxies;
 import org.apache.hadoop.hdfs.NameNodeProxiesClient.ProxyAndInfo;
+import org.apache.hadoop.hdfs.client.BlockReportOptions;
 import org.apache.hadoop.hdfs.protocol.ClientDatanodeProtocol;
 import org.apache.hadoop.hdfs.protocol.ClientProtocol;
 import org.apache.hadoop.hdfs.protocol.DatanodeInfo;
@@ -94,6 +91,8 @@ import org.apache.hadoop.security.authorize.RefreshAuthorizationPolicyProtocol;
 import org.apache.hadoop.util.StringUtils;
 import org.apache.hadoop.util.ToolRunner;
 
+import com.google.common.base.Joiner;
+import com.google.common.base.Optional;
 import com.google.common.base.Preconditions;
 
 /**
@@ -456,6 +455,8 @@ public class DFSAdmin extends FsShell {
     "\t[-listOpenFiles]\n" +
     "\t[-refreshProtection]\n" +
     "\t[-printProtection]\n" +
+    "\t[-reloadPathReflectionPolicies]\n" +
+    "\t[-dumpPathReflectionPolicies filename]\n" +
     "\t[-help [cmd]]\n";
 
   /**
@@ -1809,6 +1810,12 @@ public class DFSAdmin extends FsShell {
     } else if ("-printProtection".equals(cmd)) {
       System.err.println("Usage: hdfs dfsadmin"
           + " [-printProtection]");
+    } else if ("-reloadPathReflectionPolicies".equals(cmd)) {
+      System.err.println("Usage: hdfs dfsadmin"
+        + " [-reloadPathReflectionPolicies]");
+    } else if ("-dumpPathReflectionPolicies".equals(cmd)) {
+      System.err.println("Usage: hdfs dfsadmin"
+        + " [-dumpPathReflectionPolicies <filename>]");
     } else {
       System.err.println("Usage: hdfs dfsadmin");
       System.err.println("Note: Administrative commands can only be run as the HDFS superuser.");
@@ -1962,6 +1969,16 @@ public class DFSAdmin extends FsShell {
         printUsage(cmd);
         return exitCode;
       }
+    } else if ("-realoadPathReflectionPolicies".equals(cmd)) {
+      if (argv.length != 1) {
+        printUsage(cmd);
+        return exitCode;
+      }
+    } else if ("-dumpPathReflectionPolicies".equals(cmd)) {
+      if (argv.length != 2) {
+        printUsage(cmd);
+        return exitCode;
+      }
     }
 
     // initialize DFSAdmin
@@ -2047,6 +2064,10 @@ public class DFSAdmin extends FsShell {
         exitCode = refreshProtection();
       } else if ("-printProtection".equals(cmd)) {
         exitCode = printProtection();
+      } else if ("-reloadPathReflectionPolicies".equals(cmd)) {
+        exitCode = reloadPathReflectionPolicies();
+      } else if ("-dumpPathReflectionPolicies".equals(cmd)) {
+        exitCode = dumpPathReflectionPolicies(argv, i);
       } else if ("-help".equals(cmd)) {
         if (i < argv.length) {
           printHelp(argv[i]);
@@ -2226,6 +2247,76 @@ public class DFSAdmin extends FsShell {
       System.out.println("---------------------------------------------------------");
     }
     System.out.println(ret);
+    exitCode = 0;
+
+    return exitCode;
+  }
+
+  /**
+   * Command to ask the namenode to reload path reflection policies.
+   * file.
+   * Usage: hdfs dfsadmin -reloadPathReflectionPolicies
+   * @exception IOException
+   */
+  public int reloadPathReflectionPolicies() throws IOException {
+    int exitCode = -1;
+
+    DistributedFileSystem dfs = getDFS();
+    Configuration dfsConf = dfs.getConf();
+    URI dfsUri = dfs.getUri();
+    boolean isHaEnabled = HAUtilClient.isLogicalUri(dfsConf, dfsUri);
+
+    if (isHaEnabled) {
+      String nsId = dfsUri.getHost();
+      List<ProxyAndInfo<ClientProtocol>> proxies =
+          HAUtil.getProxiesForAllNameNodesInNameservice(dfsConf,
+          nsId, ClientProtocol.class);
+      for (ProxyAndInfo<ClientProtocol> proxy: proxies) {
+        proxy.getProxy().reloadPathReflectionPolicies();
+        System.out.println("Reload path reflection policies successful for " +
+            proxy.getAddress());
+      }
+    } else {
+      dfs.getClient().getNamenode().reloadPathReflectionPolicies();
+      System.out.println("Reload path reflection policies successful.");
+    }
+    exitCode = 0;
+
+    return exitCode;
+  }
+
+  /**
+   * Command to ask the namenode to dump path reflection polices into
+   * specified file.
+   * Usage: hdfs dfsadmin -dumpPathReflectionPolicies filename
+   * @exception IOException
+   */
+  public int dumpPathReflectionPolicies(String[] argv, int i)
+      throws IOException {
+    int exitCode = -1;
+
+    String filename = argv[i];
+
+    DistributedFileSystem dfs = getDFS();
+    Configuration dfsConf = dfs.getConf();
+    URI dfsUri = dfs.getUri();
+    boolean isHaEnabled = HAUtilClient.isLogicalUri(dfsConf, dfsUri);
+
+    if (isHaEnabled) {
+      String nsId = dfsUri.getHost();
+      List<ProxyAndInfo<ClientProtocol>> proxies =
+          HAUtil.getProxiesForAllNameNodesInNameservice(dfsConf,
+          nsId, ClientProtocol.class);
+      for (ProxyAndInfo<ClientProtocol> proxy: proxies) {
+        proxy.getProxy().dumpPathReflectionPolicies(filename);
+        System.out.println("Dumped path reflection policies file " + filename
+          + " in the log directory of namenode " + proxy.getAddress());
+      }
+    } else {
+      dfs.getClient().getNamenode().dumpPathReflectionPolicies(filename);
+      System.out.println("Dumped path reflection policies file " + filename
+          + " in the log directory of namenode " + dfsUri);
+    }
     exitCode = 0;
 
     return exitCode;

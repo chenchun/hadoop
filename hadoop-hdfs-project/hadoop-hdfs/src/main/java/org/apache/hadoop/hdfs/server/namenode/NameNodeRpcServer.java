@@ -226,6 +226,9 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   /** ProtectionManager provides data protection functionality. */
   private final ProtectionManager protectionManager;
 
+  /** PathReflector provides path translate functionality. */
+  private final PathReflector pathReflector;
+
   private final boolean serviceAuthEnabled;
 
   /** The RPC server that listens to requests from DataNodes */
@@ -503,6 +506,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     }
 
     this.protectionManager = new ProtectionManager(this, conf);
+    this.pathReflector = new PathReflector(namesystem, conf);
   }
 
   /** Allow access to the lifeline RPC server for testing */
@@ -521,6 +525,10 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   @VisibleForTesting
   RPC.Server getServiceRpcServer() {
     return serviceRpcServer;
+  }
+
+  PathReflector getPathReflector() {
+    return pathReflector;
   }
 
   /**
@@ -698,7 +706,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     checkNNStartup();
     metrics.incrGetBlockLocations();
     return namesystem.getBlockLocations(getClientMachine(),
-                                        src, offset, length);
+        pathReflector.reflect(src), offset, length);
   }
 
   @Override // ClientProtocol
@@ -714,8 +722,9 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       CryptoProtocolVersion[] supportedVersions)
       throws IOException {
     // forwards to protectionManager.create()
-    return protectionManager.create(src, masked, clientName,
-        flag, createParent, replication, blockSize, supportedVersions);
+    return protectionManager.create(pathReflector.reflect(src), masked,
+        clientName, flag, createParent, replication,
+        blockSize, supportedVersions);
   }
 
   // The original create implementation in Apache Hadoop
@@ -761,9 +770,10 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       EnumSetWritable<CreateFlag> flag) throws IOException {
     checkNNStartup();
     String clientMachine = getClientMachine();
+    String reflectedSrc = pathReflector.reflect(src);
     if (stateChangeLog.isDebugEnabled()) {
       stateChangeLog.debug("*DIR* NameNode.append: file "
-          +src+" for "+clientName+" at "+clientMachine);
+          + reflectedSrc + " for " + clientName + " at " + clientMachine);
     }
     namesystem.checkOperation(OperationCategory.WRITE);
     CacheEntryWithPayload cacheEntry = RetryCache.waitForCompletion(retryCache,
@@ -775,8 +785,8 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     LastBlockWithStatus info = null;
     boolean success = false;
     try {
-      info = namesystem.appendFile(src, clientName, clientMachine, flag.get(),
-          cacheEntry != null);
+      info = namesystem.appendFile(reflectedSrc, clientName, clientMachine,
+          flag.get(), cacheEntry != null);
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success, info);
@@ -789,34 +799,35 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public boolean recoverLease(String src, String clientName) throws IOException {
     checkNNStartup();
     String clientMachine = getClientMachine();
-    return namesystem.recoverLease(src, clientName, clientMachine);
+    return namesystem.recoverLease(pathReflector.reflect(src),
+        clientName, clientMachine);
   }
 
   @Override // ClientProtocol
   public boolean setReplication(String src, short replication)
     throws IOException {
     checkNNStartup();
-    return namesystem.setReplication(src, replication);
+    return namesystem.setReplication(pathReflector.reflect(src), replication);
   }
 
   @Override
   public void unsetStoragePolicy(String src)
       throws IOException {
     checkNNStartup();
-    namesystem.unsetStoragePolicy(src);
+    namesystem.unsetStoragePolicy(pathReflector.reflect(src));
   }
 
   @Override
   public void setStoragePolicy(String src, String policyName)
       throws IOException {
     checkNNStartup();
-    namesystem.setStoragePolicy(src, policyName);
+    namesystem.setStoragePolicy(pathReflector.reflect(src), policyName);
   }
 
   @Override
   public BlockStoragePolicy getStoragePolicy(String path) throws IOException {
     checkNNStartup();
-    return namesystem.getStoragePolicy(path);
+    return namesystem.getStoragePolicy(pathReflector.reflect(path));
   }
 
   @Override
@@ -829,14 +840,14 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public void setPermission(String src, FsPermission permissions)
       throws IOException {
     checkNNStartup();
-    namesystem.setPermission(src, permissions);
+    namesystem.setPermission(pathReflector.reflect(src), permissions);
   }
 
   @Override // ClientProtocol
   public void setOwner(String src, String username, String groupname)
       throws IOException {
     checkNNStartup();
-    namesystem.setOwner(src, username, groupname);
+    namesystem.setOwner(pathReflector.reflect(src), username, groupname);
   }
 
   @Override
@@ -845,7 +856,8 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       String[] favoredNodes, EnumSet<AddBlockFlag> addBlockFlags)
       throws IOException {
     checkNNStartup();
-    LocatedBlock locatedBlock = namesystem.getAdditionalBlock(src, fileId,
+    LocatedBlock locatedBlock = namesystem.getAdditionalBlock(
+        pathReflector.reflect(src), fileId,
         clientName, previous, excludedNodes, favoredNodes, addBlockFlags);
     if (locatedBlock != null) {
       metrics.incrAddBlockOps();
@@ -861,8 +873,9 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       final int numAdditionalNodes, final String clientName
       ) throws IOException {
     checkNNStartup();
+    String reflectedSrc = pathReflector.reflect(src);
     if (LOG.isDebugEnabled()) {
-      LOG.debug("getAdditionalDatanode: src=" + src
+      LOG.debug("getAdditionalDatanode: src=" + reflectedSrc
           + ", fileId=" + fileId
           + ", blk=" + blk
           + ", existings=" + Arrays.asList(existings)
@@ -880,8 +893,9 @@ public class NameNodeRpcServer implements NamenodeProtocols {
         excludeSet.add(node);
       }
     }
-    return namesystem.getAdditionalDatanode(src, fileId, blk, existings,
-        existingStorageIDs, excludeSet, numAdditionalNodes, clientName);
+    return namesystem.getAdditionalDatanode(reflectedSrc, fileId, blk,
+        existings, existingStorageIDs, excludeSet, numAdditionalNodes,
+        clientName);
   }
   /**
    * The client needs to give up on the block.
@@ -890,7 +904,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public void abandonBlock(ExtendedBlock b, long fileId, String src,
         String holder) throws IOException {
     checkNNStartup();
-    namesystem.abandonBlock(b, fileId, src, holder);
+    namesystem.abandonBlock(b, fileId, pathReflector.reflect(src), holder);
   }
 
   @Override // ClientProtocol
@@ -898,7 +912,8 @@ public class NameNodeRpcServer implements NamenodeProtocols {
                           ExtendedBlock last,  long fileId)
       throws IOException {
     checkNNStartup();
-    return namesystem.completeFile(src, clientName, last, fileId);
+    return namesystem.completeFile(pathReflector.reflect(src),
+        clientName, last, fileId);
   }
 
   /**
@@ -957,14 +972,15 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public long getPreferredBlockSize(String filename)
       throws IOException {
     checkNNStartup();
-    return namesystem.getPreferredBlockSize(filename);
+    return namesystem.getPreferredBlockSize(pathReflector.reflect(filename));
   }
 
   @Deprecated
   @Override // ClientProtocol
   public boolean rename(String src, String dst) throws IOException {
     // forwards to protectionManager.reanme()
-    return protectionManager.rename(src, dst);
+    return protectionManager.rename(pathReflector.reflect(src),
+        pathReflector.reflect(dst));
   }
 
   // The original rename implementation in Apache Hadoop
@@ -1005,8 +1021,14 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     }
     boolean success = false;
 
+    String reflectedTrg = pathReflector.reflect(trg);
+    String[] reflectedSrc = new String[src.length];
+    for (int i = 0; i < reflectedSrc.length; i++) {
+      reflectedSrc[i] = pathReflector.reflect(src[i]);
+    }
+
     try {
-      namesystem.concat(trg, src, cacheEntry != null);
+      namesystem.concat(reflectedTrg, reflectedSrc, cacheEntry != null);
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
@@ -1017,7 +1039,8 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public void rename2(String src, String dst, Options.Rename... options)
       throws IOException {
     // forwards to protectionManager.reanme2()
-    protectionManager.rename2(src, dst, options);
+    protectionManager.rename2(pathReflector.reflect(src),
+        pathReflector.reflect(dst), options);
   }
 
   // The original rename2 implementation in Apache Hadoop
@@ -1049,14 +1072,15 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   @Override // ClientProtocol
   public boolean truncate(String src, long newLength, String clientName)
       throws IOException {
+    String reflectedSrc = pathReflector.reflect(src);
     if(stateChangeLog.isDebugEnabled()) {
-      stateChangeLog.debug("*DIR* NameNode.truncate: " + src + " to " +
+      stateChangeLog.debug("*DIR* NameNode.truncate: " + reflectedSrc + " to " +
           newLength);
     }
     String clientMachine = getClientMachine();
     try {
       return namesystem.truncate(
-          src, newLength, clientName, clientMachine, now());
+          reflectedSrc, newLength, clientName, clientMachine, now());
     } finally {
       metrics.incrFilesTruncated();
     }
@@ -1065,7 +1089,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   @Override // ClientProtocol
   public boolean delete(String src, boolean recursive) throws IOException {
     // forwards to protectionManager.delete()
-    return protectionManager.delete(src, recursive);
+    return protectionManager.delete(pathReflector.reflect(src), recursive);
   }
 
   // The original delete implementation in Apache Hadoop
@@ -1108,14 +1132,15 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public boolean mkdirs(String src, FsPermission masked, boolean createParent)
       throws IOException {
     checkNNStartup();
+    String reflectedSrc = pathReflector.reflect(src);
     if(stateChangeLog.isDebugEnabled()) {
-      stateChangeLog.debug("*DIR* NameNode.mkdirs: " + src);
+      stateChangeLog.debug("*DIR* NameNode.mkdirs: " + reflectedSrc);
     }
-    if (!checkPathLength(src)) {
+    if (!checkPathLength(reflectedSrc)) {
       throw new IOException("mkdirs: Pathname too long.  Limit "
                             + MAX_PATH_LENGTH + " characters, " + MAX_PATH_DEPTH + " levels.");
     }
-    return namesystem.mkdirs(src,
+    return namesystem.mkdirs(reflectedSrc,
         new PermissionStatus(getRemoteUser().getShortUserName(),
             null, masked), createParent);
   }
@@ -1131,7 +1156,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       boolean needLocation) throws IOException {
     checkNNStartup();
     DirectoryListing files = namesystem.getListing(
-        src, startAfter, needLocation);
+        pathReflector.reflect(src), startAfter, needLocation);
     if (files != null) {
       metrics.incrGetListingOps();
       metrics.incrFilesInGetListingOps(files.getPartialListing().length);
@@ -1143,20 +1168,20 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public HdfsFileStatus getFileInfo(String src)  throws IOException {
     checkNNStartup();
     metrics.incrFileInfoOps();
-    return namesystem.getFileInfo(src, true);
+    return namesystem.getFileInfo(pathReflector.reflect(src), true);
   }
 
   @Override // ClientProtocol
   public boolean isFileClosed(String src) throws IOException{
     checkNNStartup();
-    return namesystem.isFileClosed(src);
+    return namesystem.isFileClosed(pathReflector.reflect(src));
   }
 
   @Override // ClientProtocol
   public HdfsFileStatus getFileLinkInfo(String src) throws IOException {
     checkNNStartup();
     metrics.incrFileInfoOps();
-    return namesystem.getFileInfo(src, false);
+    return namesystem.getFileInfo(pathReflector.reflect(src), false);
   }
 
   @Override // ClientProtocol
@@ -1313,7 +1338,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     checkNNStartup();
     String[] cookieTab = new String[] { cookie };
     Collection<FSNamesystem.CorruptFileBlockInfo> fbs =
-      namesystem.listCorruptFileBlocks(path, cookieTab);
+      namesystem.listCorruptFileBlocks(pathReflector.reflect(path), cookieTab);
 
     String[] files = new String[fbs.size()];
     int i = 0;
@@ -1338,13 +1363,13 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   @Override // ClientProtocol
   public ContentSummary getContentSummary(String path) throws IOException {
     checkNNStartup();
-    return namesystem.getContentSummary(path);
+    return namesystem.getContentSummary(pathReflector.reflect(path));
   }
 
   @Override // ClientProtocol
   public QuotaUsage getQuotaUsage(String path) throws IOException {
     checkNNStartup();
-    return namesystem.getQuotaUsage(path);
+    return namesystem.getQuotaUsage(pathReflector.reflect(path));
   }
 
   @Override // ClientProtocol
@@ -1352,7 +1377,8 @@ public class NameNodeRpcServer implements NamenodeProtocols {
                        StorageType type)
       throws IOException {
     checkNNStartup();
-    namesystem.setQuota(path, namespaceQuota, storagespaceQuota, type);
+    namesystem.setQuota(pathReflector.reflect(path),
+        namespaceQuota, storagespaceQuota, type);
   }
 
   @Override // ClientProtocol
@@ -1360,14 +1386,15 @@ public class NameNodeRpcServer implements NamenodeProtocols {
                     long lastBlockLength)
       throws IOException {
     checkNNStartup();
-    namesystem.fsync(src, fileId, clientName, lastBlockLength);
+    namesystem.fsync(pathReflector.reflect(src),
+        fileId, clientName, lastBlockLength);
   }
 
   @Override // ClientProtocol
   public void setTimes(String src, long mtime, long atime)
       throws IOException {
     checkNNStartup();
-    namesystem.setTimes(src, mtime, atime);
+    namesystem.setTimes(pathReflector.reflect(src), mtime, atime);
   }
 
   @Override // ClientProtocol
@@ -1380,13 +1407,14 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       return; // Return previous response
     }
 
+    String reflectedTarget = pathReflector.reflect(target);
+    String reflectedLink = pathReflector.reflect(link);
     /* We enforce the MAX_PATH_LENGTH limit even though a symlink target
      * URI may refer to a non-HDFS file system.
      */
-    if (!checkPathLength(link)) {
+    if (!checkPathLength(reflectedLink)) {
       throw new IOException("Symlink path exceeds " + MAX_PATH_LENGTH +
                             " character limit");
-
     }
 
     final UserGroupInformation ugi = getRemoteUser();
@@ -1395,8 +1423,8 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     try {
       PermissionStatus perm = new PermissionStatus(ugi.getShortUserName(),
           null, dirPerms);
-      namesystem.createSymlink(target, link, perm, createParent,
-          cacheEntry != null);
+      namesystem.createSymlink(reflectedTarget, reflectedLink, perm,
+          createParent, cacheEntry != null);
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
@@ -1407,9 +1435,10 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public String getLinkTarget(String path) throws IOException {
     checkNNStartup();
     metrics.incrGetLinkTargetOps();
+    String reflectedPath = pathReflector.reflect(path);
     HdfsFileStatus stat = null;
     try {
-      stat = namesystem.getFileInfo(path, false);
+      stat = namesystem.getFileInfo(reflectedPath, false);
     } catch (UnresolvedPathException e) {
       return e.getResolvedPath().toString();
     } catch (UnresolvedLinkException e) {
@@ -1417,9 +1446,10 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       throw new AssertionError("UnresolvedLinkException thrown");
     }
     if (stat == null) {
-      throw new FileNotFoundException("File does not exist: " + path);
+      throw new FileNotFoundException("File does not exist: " + reflectedPath);
     } else if (!stat.isSymlink()) {
-      throw new IOException("Path " + path + " is not a symbolic link");
+      throw new IOException("Path " + reflectedPath
+          + " is not a symbolic link");
     }
     return stat.getSymlink();
   }
@@ -1734,7 +1764,8 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public String createSnapshot(String snapshotRoot, String snapshotName)
       throws IOException {
     checkNNStartup();
-    if (!checkPathLength(snapshotRoot)) {
+    String reflectedSnapshotRoot = pathReflector.reflect(snapshotRoot);
+    if (!checkPathLength(reflectedSnapshotRoot)) {
       throw new IOException("createSnapshot: Pathname too long.  Limit "
           + MAX_PATH_LENGTH + " characters, " + MAX_PATH_DEPTH + " levels.");
     }
@@ -1748,7 +1779,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     metrics.incrCreateSnapshotOps();
     String ret = null;
     try {
-      ret = namesystem.createSnapshot(snapshotRoot, snapshotName,
+      ret = namesystem.createSnapshot(reflectedSnapshotRoot, snapshotName,
           cacheEntry != null);
     } finally {
       RetryCache.setState(cacheEntry, ret != null, ret);
@@ -1771,7 +1802,8 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     }
     boolean success = false;
     try {
-      namesystem.deleteSnapshot(snapshotRoot, snapshotName, cacheEntry != null);
+      namesystem.deleteSnapshot(pathReflector.reflect(snapshotRoot),
+          snapshotName, cacheEntry != null);
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
@@ -1783,7 +1815,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public void allowSnapshot(String snapshotRoot) throws IOException {
     checkNNStartup();
     metrics.incrAllowSnapshotOps();
-    namesystem.allowSnapshot(snapshotRoot);
+    namesystem.allowSnapshot(pathReflector.reflect(snapshotRoot));
   }
 
   @Override
@@ -1791,7 +1823,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public void disallowSnapshot(String snapshot) throws IOException {
     checkNNStartup();
     metrics.incrDisAllowSnapshotOps();
-    namesystem.disallowSnapshot(snapshot);
+    namesystem.disallowSnapshot(pathReflector.reflect(snapshot));
   }
 
   @Override
@@ -1810,8 +1842,8 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     }
     boolean success = false;
     try {
-      namesystem.renameSnapshot(snapshotRoot, snapshotOldName,
-          snapshotNewName, cacheEntry != null);
+      namesystem.renameSnapshot(pathReflector.reflect(snapshotRoot),
+          snapshotOldName, snapshotNewName, cacheEntry != null);
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
@@ -1832,7 +1864,8 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public SnapshotDiffReport getSnapshotDiffReport(String snapshotRoot,
       String earlierSnapshotName, String laterSnapshotName) throws IOException {
     checkNNStartup();
-    SnapshotDiffReport report = namesystem.getSnapshotDiffReport(snapshotRoot,
+    SnapshotDiffReport report = namesystem.getSnapshotDiffReport(
+        pathReflector.reflect(snapshotRoot),
         earlierSnapshotName, laterSnapshotName);
     metrics.incrSnapshotDiffReportOps();
     return report;
@@ -1852,7 +1885,14 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     boolean success = false;
     long ret = 0;
     try {
-      ret = namesystem.addCacheDirective(path, flags, cacheEntry != null);
+      CacheDirectiveInfo newPath = new CacheDirectiveInfo.Builder()
+          .setId(path.getId())
+          .setExpiration(path.getExpiration())
+          .setPool(path.getPool())
+          .setReplication(path.getReplication())
+          .setPath(new Path(pathReflector.reflect(path.getPath().toString())))
+          .build();
+      ret = namesystem.addCacheDirective(newPath, flags, cacheEntry != null);
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success, ret);
@@ -1872,7 +1912,14 @@ public class NameNodeRpcServer implements NamenodeProtocols {
 
     boolean success = false;
     try {
-      namesystem.modifyCacheDirective(directive, flags, cacheEntry != null);
+      CacheDirectiveInfo newDirective = new CacheDirectiveInfo.Builder()
+          .setId(directive.getId())
+          .setExpiration(directive.getExpiration())
+          .setPool(directive.getPool())
+          .setReplication(directive.getReplication())
+          .setPath(new Path(pathReflector.reflect(directive.getPath().toString())))
+          .build();
+      namesystem.modifyCacheDirective(newDirective, flags, cacheEntry != null);
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
@@ -1903,7 +1950,14 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     if (filter == null) {
       filter = new CacheDirectiveInfo.Builder().build();
     }
-    return namesystem.listCacheDirectives(prevId, filter);
+    CacheDirectiveInfo newFilter = new CacheDirectiveInfo.Builder()
+        .setId(filter.getId())
+        .setExpiration(filter.getExpiration())
+        .setPool(filter.getPool())
+        .setReplication(filter.getReplication())
+        .setPath(new Path(pathReflector.reflect(filter.getPath().toString())))
+        .build();
+    return namesystem.listCacheDirectives(prevId, newFilter);
   }
 
   @Override //ClientProtocol
@@ -1968,38 +2022,38 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public void modifyAclEntries(String src, List<AclEntry> aclSpec)
       throws IOException {
     checkNNStartup();
-    namesystem.modifyAclEntries(src, aclSpec);
+    namesystem.modifyAclEntries(pathReflector.reflect(src), aclSpec);
   }
 
   @Override // ClienProtocol
   public void removeAclEntries(String src, List<AclEntry> aclSpec)
       throws IOException {
     checkNNStartup();
-    namesystem.removeAclEntries(src, aclSpec);
+    namesystem.removeAclEntries(pathReflector.reflect(src), aclSpec);
   }
 
   @Override // ClientProtocol
   public void removeDefaultAcl(String src) throws IOException {
     checkNNStartup();
-    namesystem.removeDefaultAcl(src);
+    namesystem.removeDefaultAcl(pathReflector.reflect(src));
   }
 
   @Override // ClientProtocol
   public void removeAcl(String src) throws IOException {
     checkNNStartup();
-    namesystem.removeAcl(src);
+    namesystem.removeAcl(pathReflector.reflect(src));
   }
 
   @Override // ClientProtocol
   public void setAcl(String src, List<AclEntry> aclSpec) throws IOException {
     checkNNStartup();
-    namesystem.setAcl(src, aclSpec);
+    namesystem.setAcl(pathReflector.reflect(src), aclSpec);
   }
 
   @Override // ClientProtocol
   public AclStatus getAclStatus(String src) throws IOException {
     checkNNStartup();
-    return namesystem.getAclStatus(src);
+    return namesystem.getAclStatus(pathReflector.reflect(src));
   }
 
   @Override // ClientProtocol
@@ -2013,7 +2067,8 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     }
     boolean success = false;
     try {
-      namesystem.createEncryptionZone(src, keyName, cacheEntry != null);
+      namesystem.createEncryptionZone(pathReflector.reflect(src),
+          keyName, cacheEntry != null);
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
@@ -2024,7 +2079,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public EncryptionZone getEZForPath(String src)
     throws IOException {
     checkNNStartup();
-    return namesystem.getEZForPath(src);
+    return namesystem.getEZForPath(pathReflector.reflect(src));
   }
 
   @Override // ClientProtocol
@@ -2045,7 +2100,8 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     }
     boolean success = false;
     try {
-      namesystem.setXAttr(src, xAttr, flag, cacheEntry != null);
+      namesystem.setXAttr(pathReflector.reflect(src), xAttr,
+          flag, cacheEntry != null);
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
@@ -2056,13 +2112,13 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public List<XAttr> getXAttrs(String src, List<XAttr> xAttrs)
       throws IOException {
     checkNNStartup();
-    return namesystem.getXAttrs(src, xAttrs);
+    return namesystem.getXAttrs(pathReflector.reflect(src), xAttrs);
   }
 
   @Override // ClientProtocol
   public List<XAttr> listXAttrs(String src) throws IOException {
     checkNNStartup();
-    return namesystem.listXAttrs(src);
+    return namesystem.listXAttrs(pathReflector.reflect(src));
   }
 
   @Override // ClientProtocol
@@ -2075,7 +2131,8 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     }
     boolean success = false;
     try {
-      namesystem.removeXAttr(src, xAttr, cacheEntry != null);
+      namesystem.removeXAttr(pathReflector.reflect(src), xAttr,
+          cacheEntry != null);
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
@@ -2091,7 +2148,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   @Override // ClientProtocol
   public void checkAccess(String path, FsAction mode) throws IOException {
     checkNNStartup();
-    namesystem.checkAccess(path, mode);
+    namesystem.checkAccess(pathReflector.reflect(path), mode);
   }
 
   @Override // ClientProtocol
@@ -2269,5 +2326,19 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public void setErasureCodingPolicy(String src, String ecPolicyName)
       throws IOException {
     // just for compilation pass.
+  }
+
+  @Override
+  public void reloadPathReflectionPolicies() throws IOException {
+    checkNNStartup();
+    namesystem.checkSuperuserPrivilege();
+    pathReflector.reloadPathReflectionPolicies();
+  }
+
+  @Override
+  public void dumpPathReflectionPolicies(String filename) throws IOException {
+    checkNNStartup();
+    namesystem.checkSuperuserPrivilege();
+    pathReflector.dumpPathReflectionPolicies(filename);
   }
 }
