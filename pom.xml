@@ -58,6 +58,11 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xs
       <url>${distMgmtSnapshotsUrl}</url>
     </repository>
     <repository>
+        <id>tencent-public-snapshots-repo</id>
+        <name>Tencent Development Snapshot Repository</name>
+        <url>https://mirrors.tencent.com/repository/maven/tencent_public_snapshots</url>
+    </repository>
+    <repository>
       <id>repository.jboss.org</id>
       <url>http://repository.jboss.org/nexus/content/groups/public/</url>
       <snapshots>
