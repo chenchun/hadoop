@@ -518,9 +518,9 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
           }
           CallerContext.setCurrent(
               new CallerContext.Builder(CallerContext.getCurrent().getContext(),
-                  extraContentNew.toString()).build());
+                  extraContentNew.toString(), true).build());
         } else {
-          CallerContext ctx = new CallerContext.Builder(applicationId, applicationParam).build();
+          CallerContext ctx = new CallerContext.Builder(applicationId, applicationParam, true).build();
           CallerContext.setCurrent(ctx);
         }
       }

@@ -439,6 +439,8 @@ public class Client implements AutoCloseable {
     
     private final Object sendRpcRequestLock = new Object();
 
+    private static final String CLIENT_IP_STR = "clientIp";
+
     public Connection(ConnectionId remoteId, int serviceClass) throws IOException {
       this.remoteId = remoteId;
       this.server = remoteId.getAddress();
@@ -1073,6 +1075,32 @@ public class Client implements AutoCloseable {
             + connections.size());
     }
 
+    /**
+     * For tracking which is the actual client address.
+     * It adds trace info "clientIp:ip" to caller context if it's absent.
+     */
+    private void appendClientIpToCallerContextIfAbsent() {
+      String clientIpInfo = CLIENT_IP_STR + ":"
+          + socket.getLocalAddress().getHostAddress();
+      final CallerContext ctx = CallerContext.getCurrent();
+      if (isClientIpInfoAbsent(clientIpInfo, ctx)) {
+        String origContext = ctx == null ? null : ctx.getContext();
+        String origExtraContext = ctx == null ? null : ctx.getExtraContext();
+        byte[] origSignature = ctx == null ? null : ctx.getSignature();
+
+        CallerContext.setCurrent(
+            new CallerContext.Builder(origContext, origExtraContext, true)
+                .setSignature(origSignature)
+                .append(clientIpInfo)
+                .build());
+      }
+    }
+
+    private boolean isClientIpInfoAbsent(String clientIpInfo, CallerContext ctx){
+      return ctx == null || ctx.getContext() == null
+          || !ctx.getContext().contains(CLIENT_IP_STR);
+    }
+
     /** Initiates a rpc call by sending the rpc request to the remote server.
      * Note: this is not called from the Connection thread, but by other
      * threads.
@@ -1083,6 +1111,9 @@ public class Client implements AutoCloseable {
       if (shouldCloseConnection.get()) {
         return;
       }
+
+      // Append clientIP to callContext to track the actual client address.
+      appendClientIpToCallerContextIfAbsent();
 
       // Serialize the call to be sent. This is done from the actual
       // caller thread, rather than the sendParamsExecutor thread,

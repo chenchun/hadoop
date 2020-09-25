@@ -38,29 +38,28 @@ import java.util.List;
 import java.util.Map;
 import java.util.zip.CRC32;
 
-@Mojo(name="protoc", defaultPhase = LifecyclePhase.GENERATE_SOURCES)
+@Mojo(name = "protoc", defaultPhase = LifecyclePhase.GENERATE_SOURCES)
 public class ProtocMojo extends AbstractMojo {
 
-  @Parameter(defaultValue="${project}", readonly=true)
+  @Parameter(defaultValue = "${project}", readonly = true)
   private MavenProject project;
 
   @Parameter
   private File[] imports;
 
-  @Parameter(defaultValue="${project.build.directory}/generated-sources/java")
+  @Parameter(defaultValue = "${project.build.directory}/generated-sources/java")
   private File output;
 
-  @Parameter(required=true)
+  @Parameter(required = true)
   private FileSet source;
 
-  @Parameter(defaultValue="protoc")
+  @Parameter(defaultValue = "protoc")
   private String protocCommand;
 
-  @Parameter(required=true)
+  @Parameter(required = true)
   private String protocVersion;
 
-  @Parameter(defaultValue =
-      "${project.build.directory}/hadoop-maven-plugins-protoc-checksums.json")
+  @Parameter(defaultValue = "${project.build.directory}/hadoop-maven-plugins-protoc-checksums.json")
   private String checksumPath;
 
   /**
@@ -79,8 +78,8 @@ public class ProtocMojo extends AbstractMojo {
       // Read in the checksums
       if (checksumFile.exists()) {
         ObjectMapper mapper = new ObjectMapper();
-        storedChecksums = mapper
-            .readValue(checksumFile, new TypeReference<Map<String, Long>>() {
+        storedChecksums = mapper.readValue(checksumFile,
+            new TypeReference<Map<String, Long>>() {
             });
       } else {
         storedChecksums = new HashMap<>(0);
@@ -117,8 +116,8 @@ public class ProtocMojo extends AbstractMojo {
             changed = true;
           }
         } else {
-          getLog().debug("Skipping entry that is not a file or directory: "
-              + f);
+          getLog()
+              .debug("Skipping entry that is not a file or directory: " + f);
         }
       }
       return changed;
@@ -144,9 +143,9 @@ public class ProtocMojo extends AbstractMojo {
       }
       // Compute the csum for the file
       CRC32 crc = new CRC32();
-      byte[] buffer = new byte[1024*64];
-      try (BufferedInputStream in =
-          new BufferedInputStream(new FileInputStream(file))) {
+      byte[] buffer = new byte[1024 * 64];
+      try (BufferedInputStream in = new BufferedInputStream(
+          new FileInputStream(file))) {
         while (true) {
           int read = in.read(buffer);
           if (read <= 0) {
@@ -188,9 +187,8 @@ public class ProtocMojo extends AbstractMojo {
               "'protoc --version' did not return a version");
         } else {
           if (!out.get(0).endsWith(protocVersion)) {
-            throw new MojoExecutionException(
-                "protoc version is '" + out.get(0) + "', expected version is '"
-                    + protocVersion + "'");
+            throw new MojoExecutionException("protoc version is '" + out.get(0)
+                + "', expected version is '" + protocVersion + "'");
           }
         }
       }
@@ -230,8 +228,8 @@ public class ProtocMojo extends AbstractMojo {
       }
 
       if (!sourcesChanged && !importsChanged) {
-        getLog().info("No changes detected in protoc files, skipping "
-            + "generation.");
+        getLog().info(
+            "No changes detected in protoc files, skipping " + "generation.");
       } else {
         if (getLog().isDebugEnabled()) {
           StringBuilder b = new StringBuilder();

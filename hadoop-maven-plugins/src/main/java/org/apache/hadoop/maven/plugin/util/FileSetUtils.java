@@ -51,9 +51,11 @@ public class FileSetUtils {
    * @throws IOException if an I/O error occurs while trying to find the files
    */
   @SuppressWarnings("unchecked")
-  public static List<File> convertFileSetToFiles(FileSet source) throws IOException {
+  public static List<File> convertFileSetToFiles(FileSet source)
+      throws IOException {
     String includes = getCommaSeparatedList(source.getIncludes());
     String excludes = getCommaSeparatedList(source.getExcludes());
-    return FileUtils.getFiles(new File(source.getDirectory()), includes, excludes);
+    return FileUtils.getFiles(new File(source.getDirectory()), includes,
+        excludes);
   }
 }

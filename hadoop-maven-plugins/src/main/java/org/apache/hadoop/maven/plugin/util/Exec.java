@@ -31,8 +31,8 @@ public class Exec {
   private Mojo mojo;
 
   /**
-   * Creates a new Exec instance for executing an external process from the given
-   * mojo.
+   * Creates a new Exec instance for executing an external process from the
+   * given mojo.
    * 
    * @param mojo Mojo executing external process
    */
@@ -45,7 +45,7 @@ public class Exec {
    * the given list.
    *
    * @param command List containing command and all arguments
-   * @param output List in/out parameter to receive command output
+   * @param output  List in/out parameter to receive command output
    * @return int exit code of command
    */
   public int run(List<String> command, List<String> output) {
@@ -57,8 +57,8 @@ public class Exec {
    * the given list and each line of the command's stderr to the other list.
    *
    * @param command List containing command and all arguments
-   * @param output List in/out parameter to receive command output
-   * @param errors List in/out parameter to receive command stderr
+   * @param output  List in/out parameter to receive command output
+   * @param errors  List in/out parameter to receive command stderr
    * @return int exit code of command
    */
   public int run(List<String> command, List<String> output,
@@ -122,14 +122,15 @@ public class Exec {
           line = reader.readLine();
         }
       } catch (IOException ex) {
-        throw new RuntimeException("make failed with error code " + ex.toString());
+        throw new RuntimeException(
+            "make failed with error code " + ex.toString());
       }
     }
 
     /**
      * Get every line consumed from the input.
      * 
-     * @return  Every line consumed from the input
+     * @return Every line consumed from the input
      */
     public List<String> getOutput() {
       return output;
@@ -139,11 +140,11 @@ public class Exec {
   /**
    * Add environment variables to a ProcessBuilder.
    *
-   * @param pb      The ProcessBuilder
-   * @param env     A map of environment variable names to values.
+   * @param pb  The ProcessBuilder
+   * @param env A map of environment variable names to values.
    */
   public static void addEnvironment(ProcessBuilder pb,
-        Map<String, String> env) {
+      Map<String, String> env) {
     if (env == null) {
       return;
     }
@@ -160,9 +161,9 @@ public class Exec {
   /**
    * Pretty-print the environment to a StringBuilder.
    *
-   * @param env     A map of environment variable names to values to print.
+   * @param env A map of environment variable names to values to print.
    *
-   * @return        The pretty-printed string.
+   * @return The pretty-printed string.
    */
   public static String envToString(Map<String, String> env) {
     StringBuilder bld = new StringBuilder();
@@ -173,8 +174,8 @@ public class Exec {
         if (val == null) {
           val = "";
         }
-        bld.append("\n  ").append(entry.getKey()).
-              append(" = '").append(val).append("'\n");
+        bld.append("\n  ").append(entry.getKey()).append(" = '").append(val)
+            .append("'\n");
       }
     }
     bld.append("}");

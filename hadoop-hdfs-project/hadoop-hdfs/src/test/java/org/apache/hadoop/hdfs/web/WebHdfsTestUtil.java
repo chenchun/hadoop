@@ -32,9 +32,11 @@ import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hdfs.DFSConfigKeys;
 import org.apache.hadoop.hdfs.client.HdfsClientConfigKeys;
+import org.apache.hadoop.hdfs.security.token.delegation.DelegationTokenIdentifier;
 import org.apache.hadoop.hdfs.web.resources.HttpOpParam;
 import org.apache.hadoop.hdfs.web.resources.Param;
 import org.apache.hadoop.security.UserGroupInformation;
+import org.apache.hadoop.security.token.Token;
 import org.junit.Assert;
 
 public class WebHdfsTestUtil {
@@ -93,5 +95,28 @@ public class WebHdfsTestUtil {
     conn.connect();
     Assert.assertEquals(expectedResponseCode, conn.getResponseCode());
     return WebHdfsFileSystem.jsonParse(conn, false);
+  }
+
+  public static HttpURLConnection openConnection(URL url, Configuration conf)
+      throws IOException {
+    URLConnectionFactory connectionFactory =
+        URLConnectionFactory.newDefaultURLConnectionFactory(60000, 60000, conf);
+    return (HttpURLConnection) connectionFactory.openConnection(url);
+  }
+
+  public static int sendRequest(final HttpURLConnection conn)
+      throws IOException {
+    conn.connect();
+    return conn.getResponseCode();
+  }
+
+  public static Map<?, ?> getAndParseResponse(final HttpURLConnection conn)
+      throws IOException {
+    return WebHdfsFileSystem.jsonParse(conn, false);
+  }
+
+  public static Token<DelegationTokenIdentifier> convertJsonToDelegationToken(
+      Map<?, ?> json) throws IOException {
+    return JsonUtilClient.toDelegationToken(json);
   }
 }

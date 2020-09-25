@@ -141,16 +141,6 @@ public interface NameNodeMXBean {
   public long getTotalBlocks();
   
   /**
-   * Gets the total number of files on the cluster
-   *
-   * @return the total number of files on the cluster
-   * @deprecated Use
-   * {@link org.apache.hadoop.hdfs.server.namenode.metrics.FSNamesystemMBean#getFilesTotal()} instead.
-   */
-  @Deprecated
-  public long getTotalFiles();
-  
-  /**
    * Gets the total number of missing blocks on the cluster
    * 
    * @return the total number of missing blocks on the cluster
@@ -242,15 +232,6 @@ public interface NameNodeMXBean {
    * transaction ID and the most recent checkpoint's transaction ID
    */
   public String getJournalTransactionInfo();
-
-  /**
-   * Gets the NN start time
-   * @deprecated Use
-   * {@link #getNNStartedTimeInMillis()} instead.
-   * @return the NN start time
-   */
-  @Deprecated
-  public String getNNStarted();
 
   /**
    * Gets the NN start time in milliseconds.

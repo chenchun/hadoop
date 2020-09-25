@@ -242,4 +242,10 @@ public class URLConnectionFactory {
     connection.setConnectTimeout(connectTimeout);
     connection.setReadTimeout(readTimeout);
   }
+
+  public void destroy() {
+    if (connConfigurator instanceof SSLConnectionConfigurator) {
+      ((SSLConnectionConfigurator) connConfigurator).destroy();
+    }
+  }
 }

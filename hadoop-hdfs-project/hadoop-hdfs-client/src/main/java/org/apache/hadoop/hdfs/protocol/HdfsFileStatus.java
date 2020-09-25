@@ -99,6 +99,11 @@ public class HdfsFileStatus {
     this.ecPolicy = ecPolicy;
   }
 
+  public HdfsFileStatus() {
+    this(0L, false, 0, 0L, 0L, 0L, null, null, null, null, EMPTY_NAME, -1L, 0,
+        null, HdfsConstants.BLOCK_STORAGE_POLICY_ID_UNSPECIFIED, null);
+  }
+
   /**
    * Get the length of this file, in bytes.
    * @return the length of this file, in bytes.

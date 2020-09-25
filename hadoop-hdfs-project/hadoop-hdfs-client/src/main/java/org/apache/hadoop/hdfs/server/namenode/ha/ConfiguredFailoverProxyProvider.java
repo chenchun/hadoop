@@ -27,6 +27,7 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -97,6 +98,12 @@ public class ConfiguredFailoverProxyProvider<T> extends
       Collection<InetSocketAddress> addressesOfNns = addressesInNN.values();
       for (InetSocketAddress address : addressesOfNns) {
         proxies.add(new AddressRpcProxyPair<T>(address));
+      }
+
+      // Randomize the list to prevent all clients pointing to the same one
+      boolean randomized = getRandomOrder(conf, uri);
+      if (randomized) {
+        Collections.shuffle(proxies);
       }
 
       // The client may have a delegation token set for the logical

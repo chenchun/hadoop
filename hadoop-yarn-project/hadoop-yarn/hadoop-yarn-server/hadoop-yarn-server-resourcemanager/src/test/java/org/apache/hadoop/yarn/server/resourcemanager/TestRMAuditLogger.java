@@ -160,7 +160,7 @@ public class TestRMAuditLogger {
       expLog.append("\tCONTAINERID=container_1");
     }
     if (callerContext != null) {
-      if (callerContext.getContext() != null) {
+      if (callerContext.isContextValid()) {
         expLog.append("\tCALLERCONTEXT=context");
       }
       if (callerContext.getSignature() != null) {
@@ -297,7 +297,7 @@ public class TestRMAuditLogger {
       expLog.append("\tCONTAINERID=container_1");
     }
     if (callerContext != null) {
-      if (callerContext.getContext() != null) {
+      if (callerContext.isContextValid()) {
         expLog.append("\tCALLERCONTEXT=context");
       }
       if (callerContext.getSignature() != null) {
