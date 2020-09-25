@@ -24,6 +24,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -106,6 +107,10 @@ import org.apache.hadoop.security.token.delegation.AbstractDelegationTokenIdenti
 import org.apache.hadoop.util.Progressable;
 import org.apache.htrace.commons.logging.Log;
 import org.apache.htrace.commons.logging.LogFactory;
+import org.apache.http.client.utils.URIBuilder;
+
+import static org.apache.hadoop.hdfs.client.HdfsClientConfigKeys.MDFS_CLIENT_RBF_ENABLED_DEFAULT;
+import static org.apache.hadoop.hdfs.client.HdfsClientConfigKeys.MDFS_CLIENT_RBF_ENABLED_KEY;
 
 /****************************************************************
  * Implementation of the abstract FileSystem for the DFS system.
@@ -126,6 +131,7 @@ public class CloudDistributedFileSystem extends FileSystem
       HdfsClientConfigKeys.DFS_USER_HOME_DIR_PREFIX_DEFAULT;
 
   DFSClient dfs;
+  boolean rbfEnabled = false;
   private boolean verifyChecksum = true;
 
   private DFSOpsCountStatistics storageStatistics;
@@ -157,7 +163,18 @@ public class CloudDistributedFileSystem extends FileSystem
   public void initialize(URI uri, Configuration conf) throws IOException {
     // loaded distributed conf
     Configuration distributedCfg = new Configuration(conf);
-    conf = DistributedConfigHelper.get().build(uri, distributedCfg);
+    rbfEnabled= conf.getBoolean(MDFS_CLIENT_RBF_ENABLED_KEY,
+        MDFS_CLIENT_RBF_ENABLED_DEFAULT);
+    URI tmpUri = uri;
+    if (rbfEnabled) {
+      try {
+        // To load hdfs configuration from zk.
+        tmpUri = new URIBuilder(uri).setScheme("hdfs").build();
+      } catch (URISyntaxException e) {
+        LOG.error("Invalid RBF URI: " + e);
+      }
+    }
+    conf = DistributedConfigHelper.get().build(tmpUri, distributedCfg);
 
     super.initialize(uri, conf);
     setConf(conf);
@@ -171,9 +188,14 @@ public class CloudDistributedFileSystem extends FileSystem
         HdfsClientConfigKeys.DFS_USER_HOME_DIR_PREFIX_DEFAULT);
 
     try {
-      URI uriHolder = URI.create("hdfs://"+ conf.get(HdfsClientConfigKeys.MDFS_VNN_ADDRESS));
-      conf.setBoolean(PCG_CLOUD_MDFS, true);
-      this.dfs = new DFSClient(uriHolder,null, conf, statistics);
+      if (rbfEnabled) {
+        this.dfs = new DFSClient(new URIBuilder(uri).setScheme("hdfs").build(),
+            conf, statistics);
+      } else {
+        URI uriHolder = URI.create("hdfs://"+ conf.get(HdfsClientConfigKeys.MDFS_VNN_ADDRESS));
+        conf.setBoolean(PCG_CLOUD_MDFS, true);
+        this.dfs = new DFSClient(uriHolder,null, conf, statistics);
+      }
     } catch (Exception e) {
       LOG.error(" initialize error "+e);
       throw new RuntimeException("CloudHdfsFileSystem initialize error");
@@ -234,8 +256,11 @@ public class CloudDistributedFileSystem extends FileSystem
     checkPath(file);
     String result = file.toUri().toString();
     if(result.startsWith(MDFS_URI_SCHEME)){
-      result = result.substring(MDFS_URI_SCHEME.length()+":/".length()
-      );
+      if (rbfEnabled) {
+        result = file.toUri().getPath();
+      } else {
+        result = result.substring(MDFS_URI_SCHEME.length()+":/".length());
+      }
     }
     LOG.debug("getPathName "+file+" "+result);
     return result;
