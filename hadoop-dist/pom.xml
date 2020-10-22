@@ -159,6 +159,7 @@
                       mkdir share/hadoop/hdfs/webapps/raid
                       run cp -r $ROOT/hadoop-hdfs-project/hadoop-hdfs-raid/reserved/webapps/* share/hadoop/hdfs/webapps/raid
                       run cp -r $ROOT/hadoop-hdfs-project/hadoop-hdfs-raid/reserved/hadoop-hdfs-raid-web-*.jar share/hadoop/raid/lib
+                      if [ "$(uname -m)" = "x86_64" ]; then tar -xf $ROOT/downloads/isa-l-x64.tar.gz -C /tmp; cp -rP /tmp/isa-l-x64/.libs/libisal.so* lib/native/; fi
                       echo
                       echo "Hadoop dist layout available at: ${project.build.directory}/hadoop-${project.version}"
                       echo
