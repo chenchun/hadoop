@@ -17,8 +17,6 @@
  */
 package org.apache.hadoop.hdfs.server.blockmanagement;
 
-import static org.apache.hadoop.util.Time.monotonicNow;
-
 import java.io.PrintWriter;
 import java.sql.Time;
 import java.util.ArrayList;
@@ -191,7 +189,7 @@ class PendingReplicationBlocks {
     private final List<DatanodeDescriptor> targets;
 
     PendingBlockInfo(DatanodeDescriptor[] targets) {
-      this.timeStamp = monotonicNow();
+      this.timeStamp = System.currentTimeMillis();
       this.targets = targets == null ? new ArrayList<DatanodeDescriptor>()
           : new ArrayList<>(Arrays.asList(targets));
     }
@@ -201,7 +199,7 @@ class PendingReplicationBlocks {
     }
 
     void setTimeStamp() {
-      timeStamp = monotonicNow();
+      timeStamp = System.currentTimeMillis();
     }
 
     void incrementReplicas(DatanodeDescriptor... newTargets) {
@@ -250,7 +248,7 @@ class PendingReplicationBlocks {
       synchronized (pendingReplications) {
         Iterator<Map.Entry<BlockInfo, PendingBlockInfo>> iter =
                                     pendingReplications.entrySet().iterator();
-        long now = monotonicNow();
+        long now = System.currentTimeMillis();
         if(LOG.isDebugEnabled()) {
           LOG.debug("PendingReplicationMonitor checking Q");
         }
