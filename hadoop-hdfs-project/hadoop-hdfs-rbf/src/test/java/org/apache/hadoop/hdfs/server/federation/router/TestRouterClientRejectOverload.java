@@ -101,8 +101,7 @@ public class TestRouterClientRejectOverload {
     routerConf.setBoolean(
         RBFConfigKeys.DFS_ROUTER_CLIENT_REJECT_OVERLOAD, overloadControl);
 
-    // No need for datanodes as we use renewLease() for testing
-    cluster.setNumDatanodesPerNameservice(0);
+    cluster.setNumDatanodesPerNameservice(3);
 
     cluster.addRouterOverrides(routerConf);
     cluster.startCluster();

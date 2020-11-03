@@ -41,14 +41,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
 
-import com.google.common.collect.Lists;
-
 import org.apache.hadoop.HadoopIllegalArgumentException;
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.crypto.CryptoProtocolVersion;
 import org.apache.hadoop.fs.BatchedRemoteIterator.BatchedEntries;
-import org.apache.hadoop.hdfs.AddBlockFlag;
 import org.apache.hadoop.fs.CacheFlag;
 import org.apache.hadoop.fs.CommonConfigurationKeys;
 import org.apache.hadoop.fs.ContentSummary;
@@ -59,26 +56,27 @@ import org.apache.hadoop.fs.InvalidPathException;
 import org.apache.hadoop.fs.Options;
 import org.apache.hadoop.fs.ParentNotDirectoryException;
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.fs.QuotaUsage;
 import org.apache.hadoop.fs.StorageType;
 import org.apache.hadoop.fs.UnresolvedLinkException;
 import org.apache.hadoop.fs.XAttr;
 import org.apache.hadoop.fs.XAttrSetFlag;
 import org.apache.hadoop.fs.permission.AclEntry;
 import org.apache.hadoop.fs.permission.AclStatus;
-import org.apache.hadoop.fs.permission.FsPermission;
 import org.apache.hadoop.fs.permission.FsAction;
+import org.apache.hadoop.fs.permission.FsPermission;
 import org.apache.hadoop.fs.permission.PermissionStatus;
-import org.apache.hadoop.fs.QuotaUsage;
 import org.apache.hadoop.ha.HAServiceStatus;
 import org.apache.hadoop.ha.HealthCheckFailedException;
 import org.apache.hadoop.ha.ServiceFailedException;
 import org.apache.hadoop.ha.proto.HAServiceProtocolProtos.HAServiceProtocolService;
 import org.apache.hadoop.ha.protocolPB.HAServiceProtocolPB;
 import org.apache.hadoop.ha.protocolPB.HAServiceProtocolServerSideTranslatorPB;
+import org.apache.hadoop.hdfs.AddBlockFlag;
 import org.apache.hadoop.hdfs.DFSConfigKeys;
 import org.apache.hadoop.hdfs.DFSUtil;
-import org.apache.hadoop.hdfs.HdfsConfiguration;
 import org.apache.hadoop.hdfs.HDFSPolicyProvider;
+import org.apache.hadoop.hdfs.HdfsConfiguration;
 import org.apache.hadoop.hdfs.inotify.EventBatch;
 import org.apache.hadoop.hdfs.inotify.EventBatchList;
 import org.apache.hadoop.hdfs.protocol.AclException;
@@ -99,11 +97,11 @@ import org.apache.hadoop.hdfs.protocol.EncryptionZone;
 import org.apache.hadoop.hdfs.protocol.ErasureCodingPolicy;
 import org.apache.hadoop.hdfs.protocol.ExtendedBlock;
 import org.apache.hadoop.hdfs.protocol.FSLimitException;
-import org.apache.hadoop.hdfs.protocol.LastBlockWithStatus;
 import org.apache.hadoop.hdfs.protocol.HdfsConstants.DatanodeReportType;
 import org.apache.hadoop.hdfs.protocol.HdfsConstants.RollingUpgradeAction;
 import org.apache.hadoop.hdfs.protocol.HdfsConstants.SafeModeAction;
 import org.apache.hadoop.hdfs.protocol.HdfsFileStatus;
+import org.apache.hadoop.hdfs.protocol.LastBlockWithStatus;
 import org.apache.hadoop.hdfs.protocol.LocatedBlock;
 import org.apache.hadoop.hdfs.protocol.LocatedBlocks;
 import org.apache.hadoop.hdfs.protocol.NSQuotaExceededException;
@@ -158,17 +156,25 @@ import org.apache.hadoop.hdfs.server.protocol.StorageReport;
 import org.apache.hadoop.hdfs.server.protocol.VolumeFailureSummary;
 import org.apache.hadoop.io.EnumSetWritable;
 import org.apache.hadoop.io.Text;
+import org.apache.hadoop.ipc.CallerContext;
 import org.apache.hadoop.ipc.ProtobufRpcEngine;
 import org.apache.hadoop.ipc.RPC;
+import org.apache.hadoop.ipc.RefreshRegistry;
+import org.apache.hadoop.ipc.RefreshResponse;
 import org.apache.hadoop.ipc.RetriableException;
 import org.apache.hadoop.ipc.RetryCache;
 import org.apache.hadoop.ipc.RetryCache.CacheEntry;
 import org.apache.hadoop.ipc.RetryCache.CacheEntryWithPayload;
+import org.apache.hadoop.ipc.RetryCache.ContextClientInfo;
 import org.apache.hadoop.ipc.Server;
 import org.apache.hadoop.ipc.StandbyException;
 import org.apache.hadoop.ipc.WritableRpcEngine;
-import org.apache.hadoop.ipc.RefreshRegistry;
-import org.apache.hadoop.ipc.RefreshResponse;
+import org.apache.hadoop.ipc.proto.GenericRefreshProtocolProtos.GenericRefreshProtocolService;
+import org.apache.hadoop.ipc.proto.RefreshCallQueueProtocolProtos.RefreshCallQueueProtocolService;
+import org.apache.hadoop.ipc.protocolPB.GenericRefreshProtocolPB;
+import org.apache.hadoop.ipc.protocolPB.GenericRefreshProtocolServerSideTranslatorPB;
+import org.apache.hadoop.ipc.protocolPB.RefreshCallQueueProtocolPB;
+import org.apache.hadoop.ipc.protocolPB.RefreshCallQueueProtocolServerSideTranslatorPB;
 import org.apache.hadoop.net.Node;
 import org.apache.hadoop.security.AccessControlException;
 import org.apache.hadoop.security.Groups;
@@ -181,12 +187,6 @@ import org.apache.hadoop.security.protocolPB.RefreshAuthorizationPolicyProtocolP
 import org.apache.hadoop.security.protocolPB.RefreshAuthorizationPolicyProtocolServerSideTranslatorPB;
 import org.apache.hadoop.security.protocolPB.RefreshUserMappingsProtocolPB;
 import org.apache.hadoop.security.protocolPB.RefreshUserMappingsProtocolServerSideTranslatorPB;
-import org.apache.hadoop.ipc.protocolPB.RefreshCallQueueProtocolPB;
-import org.apache.hadoop.ipc.protocolPB.RefreshCallQueueProtocolServerSideTranslatorPB;
-import org.apache.hadoop.ipc.proto.RefreshCallQueueProtocolProtos.RefreshCallQueueProtocolService;
-import org.apache.hadoop.ipc.protocolPB.GenericRefreshProtocolPB;
-import org.apache.hadoop.ipc.protocolPB.GenericRefreshProtocolServerSideTranslatorPB;
-import org.apache.hadoop.ipc.proto.GenericRefreshProtocolProtos.GenericRefreshProtocolService;
 import org.apache.hadoop.security.token.SecretManager.InvalidToken;
 import org.apache.hadoop.security.token.Token;
 import org.apache.hadoop.tools.proto.GetUserMappingsProtocolProtos.GetUserMappingsProtocolService;
@@ -201,6 +201,7 @@ import org.apache.hadoop.util.VersionUtil;
 import org.slf4j.Logger;
 
 import com.google.common.annotations.VisibleForTesting;
+import com.google.common.collect.Lists;
 import com.google.protobuf.BlockingService;
 
 /**
@@ -646,15 +647,25 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       throw new IOException("Only an ACTIVE node can invoke startCheckpoint.");
 
     CacheEntryWithPayload cacheEntry = RetryCache.waitForCompletion(retryCache,
-      null);
+        null);
     if (cacheEntry != null && cacheEntry.isSuccess()) {
       return (NamenodeCommand) cacheEntry.getPayload();
     }
+
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntryWithPayload ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient, null);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return (NamenodeCommand) ctxCacheEntry.getPayload();
+    }
+
     NamenodeCommand ret = null;
     try {
       ret = namesystem.startCheckpoint(registration, nn.setRegistration());
     } finally {
       RetryCache.setState(cacheEntry, ret != null, ret);
+      RetryCache.setState(ctxCacheEntry, ret != null, ret);
     }
     return ret;
   }
@@ -668,12 +679,21 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     if (cacheEntry != null && cacheEntry.isSuccess()) {
       return; // Return previous response
     }
+
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntry ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return;
+    }
     boolean success = false;
     try {
       namesystem.endCheckpoint(registration, sig);
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
+      RetryCache.setState(ctxCacheEntry, success);
     }
   }
 
@@ -749,6 +769,13 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       return (HdfsFileStatus) cacheEntry.getPayload();
     }
 
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntryWithPayload ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient, null);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return (HdfsFileStatus) ctxCacheEntry.getPayload();
+    }
     HdfsFileStatus status = null;
     try {
       PermissionStatus perm = new PermissionStatus(getRemoteUser()
@@ -758,6 +785,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
           cacheEntry != null);
     } finally {
       RetryCache.setState(cacheEntry, status != null, status);
+      RetryCache.setState(ctxCacheEntry, status != null, status);
     }
 
     metrics.incrFilesCreated();
@@ -782,6 +810,13 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       return (LastBlockWithStatus) cacheEntry.getPayload();
     }
 
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntryWithPayload ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient, null);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return (LastBlockWithStatus) ctxCacheEntry.getPayload();
+    }
     LastBlockWithStatus info = null;
     boolean success = false;
     try {
@@ -790,6 +825,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success, info);
+      RetryCache.setState(ctxCacheEntry, success, info);
     }
     metrics.incrFilesAppended();
     return info;
@@ -947,6 +983,13 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       return; // Return previous response
     }
 
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntry ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return;
+    }
     boolean success = false;
     try {
       namesystem.updatePipeline(clientName, oldBlock, newBlock, newNodes,
@@ -999,11 +1042,19 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       return true; // Return previous response
     }
 
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntry ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return true;
+    }
     boolean ret = false;
     try {
       ret = namesystem.renameTo(src, dst, cacheEntry != null);
     } finally {
       RetryCache.setState(cacheEntry, ret);
+      RetryCache.setState(ctxCacheEntry, ret);
     }
     if (ret) {
       metrics.incrFilesRenamed();
@@ -1019,6 +1070,15 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     if (cacheEntry != null && cacheEntry.isSuccess()) {
       return; // Return previous response
     }
+
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntry ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return;
+    }
+
     boolean success = false;
 
     String reflectedTrg = pathReflector.reflect(trg);
@@ -1032,6 +1092,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
+      RetryCache.setState(ctxCacheEntry, success);
     }
   }
 
@@ -1059,12 +1120,21 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     if (cacheEntry != null && cacheEntry.isSuccess()) {
       return; // Return previous response
     }
+
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntry ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return;
+    }
     boolean success = false;
     try {
       namesystem.renameTo(src, dst, cacheEntry != null, options);
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
+      RetryCache.setState(ctxCacheEntry, success);
     }
     metrics.incrFilesRenamed();
   }
@@ -1106,11 +1176,19 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       return true; // Return previous response
     }
 
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntry ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return true;
+    }
     boolean ret = false;
     try {
       ret = namesystem.delete(src, recursive, cacheEntry != null);
     } finally {
       RetryCache.setState(cacheEntry, ret);
+      RetryCache.setState(ctxCacheEntry, ret);
     }
     if (ret)
       metrics.incrDeleteFileOps();
@@ -1236,12 +1314,22 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     if (cacheEntry != null && cacheEntry.isSuccess()) {
       return; // Return previous response
     }
+
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntry ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return;
+    }
+
     boolean success = false;
     try {
       namesystem.saveNamespace();
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
+      RetryCache.setState(ctxCacheEntry,success);
     }
   }
 
@@ -1407,6 +1495,14 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       return; // Return previous response
     }
 
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntry ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return;
+    }
+
     String reflectedTarget = pathReflector.reflect(target);
     String reflectedLink = pathReflector.reflect(link);
     /* We enforce the MAX_PATH_LENGTH limit even though a symlink target
@@ -1428,6 +1524,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
+      RetryCache.setState(ctxCacheEntry,success);
     }
   }
 
@@ -1776,6 +1873,13 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       return (String) cacheEntry.getPayload();
     }
 
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntryWithPayload ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient, null);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return (String) ctxCacheEntry.getPayload();
+    }
     metrics.incrCreateSnapshotOps();
     String ret = null;
     try {
@@ -1783,6 +1887,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
           cacheEntry != null);
     } finally {
       RetryCache.setState(cacheEntry, ret != null, ret);
+      RetryCache.setState(ctxCacheEntry, ret != null, ret);
     }
     return ret;
   }
@@ -1800,6 +1905,15 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     if (cacheEntry != null && cacheEntry.isSuccess()) {
       return; // Return previous response
     }
+
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntry ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return;
+    }
+
     boolean success = false;
     try {
       namesystem.deleteSnapshot(pathReflector.reflect(snapshotRoot),
@@ -1807,6 +1921,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
+      RetryCache.setState(ctxCacheEntry,success);
     }
   }
 
@@ -1840,6 +1955,15 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     if (cacheEntry != null && cacheEntry.isSuccess()) {
       return; // Return previous response
     }
+
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntry ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return;
+    }
+
     boolean success = false;
     try {
       namesystem.renameSnapshot(pathReflector.reflect(snapshotRoot),
@@ -1847,6 +1971,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
+      RetryCache.setState(ctxCacheEntry,success);
     }
   }
 
@@ -1882,6 +2007,14 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       return (Long) cacheEntry.getPayload();
     }
 
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntryWithPayload ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient, null);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return (Long) ctxCacheEntry.getPayload();
+    }
+
     boolean success = false;
     long ret = 0;
     try {
@@ -1896,6 +2029,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success, ret);
+      RetryCache.setState(ctxCacheEntry, success, ret);
     }
     return ret;
   }
@@ -1907,6 +2041,14 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     namesystem.checkOperation(OperationCategory.WRITE);
     CacheEntry cacheEntry = RetryCache.waitForCompletion(retryCache);
     if (cacheEntry != null && cacheEntry.isSuccess()) {
+      return;
+    }
+
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntry ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
       return;
     }
 
@@ -1923,6 +2065,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
+      RetryCache.setState(ctxCacheEntry, success);
     }
   }
 
@@ -1934,12 +2077,21 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     if (cacheEntry != null && cacheEntry.isSuccess()) {
       return;
     }
+
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntry ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return;
+    }
     boolean success = false;
     try {
       namesystem.removeCacheDirective(id, cacheEntry != null);
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
+      RetryCache.setState(ctxCacheEntry, success);
     }
   }
 
@@ -1968,12 +2120,21 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     if (cacheEntry != null && cacheEntry.isSuccess()) {
       return; // Return previous response
     }
+
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntry ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return;
+    }
     boolean success = false;
     try {
       namesystem.addCachePool(info, cacheEntry != null);
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
+      RetryCache.setState(ctxCacheEntry, success);
     }
   }
 
@@ -1985,12 +2146,21 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     if (cacheEntry != null && cacheEntry.isSuccess()) {
       return; // Return previous response
     }
+
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntry ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return;
+    }
     boolean success = false;
     try {
       namesystem.modifyCachePool(info, cacheEntry != null);
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
+      RetryCache.setState(ctxCacheEntry, success);
     }
   }
 
@@ -2002,12 +2172,21 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     if (cacheEntry != null && cacheEntry.isSuccess()) {
       return;
     }
+
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntry ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return;
+    }
     boolean success = false;
     try {
       namesystem.removeCachePool(cachePoolName, cacheEntry != null);
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
+      RetryCache.setState(ctxCacheEntry, success);
     }
   }
 
@@ -2065,6 +2244,15 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     if (cacheEntry != null && cacheEntry.isSuccess()) {
       return;
     }
+
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntry ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return;
+    }
+
     boolean success = false;
     try {
       namesystem.createEncryptionZone(pathReflector.reflect(src),
@@ -2072,6 +2260,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
+      RetryCache.setState(ctxCacheEntry,success);
     }
   }
 
@@ -2098,6 +2287,15 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     if (cacheEntry != null && cacheEntry.isSuccess()) {
       return; // Return previous response
     }
+
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntryWithPayload ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient, null);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return;
+    }
+
     boolean success = false;
     try {
       namesystem.setXAttr(pathReflector.reflect(src), xAttr,
@@ -2105,6 +2303,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
+      RetryCache.setState(ctxCacheEntry, success);
     }
   }
 
@@ -2129,6 +2328,15 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     if (cacheEntry != null && cacheEntry.isSuccess()) {
       return; // Return previous response
     }
+
+    ContextClientInfo ctxClient = RetryCache.extractContextClientInfo(
+        retryCache, CallerContext.getCurrent());
+    CacheEntryWithPayload ctxCacheEntry = RetryCache
+        .waitForContextCompletion(retryCache, ctxClient, null);
+    if (ctxCacheEntry != null && ctxCacheEntry.isSuccess()) {
+      return;
+    }
+
     boolean success = false;
     try {
       namesystem.removeXAttr(pathReflector.reflect(src), xAttr,
@@ -2136,6 +2344,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       success = true;
     } finally {
       RetryCache.setState(cacheEntry, success);
+      RetryCache.setState(ctxCacheEntry, success);
     }
   }
 
