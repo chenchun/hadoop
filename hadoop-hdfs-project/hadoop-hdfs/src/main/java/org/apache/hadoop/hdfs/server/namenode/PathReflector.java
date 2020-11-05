@@ -28,7 +28,7 @@ import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -99,11 +99,12 @@ public class PathReflector {
     }
 
     /*
-     * Construct a temporary hashMap, path reflection policies format:
+     * Construct a temporary LinkedHashMap, path reflection policies format:
      * 1. one policy per line.
      * 2. each line should be presented as: oldPath newPath
      */
-    HashMap<Path, Path> tmpCache = new HashMap<>(INITIAL_POLICY_SIZE);
+    LinkedHashMap<Path, Path> tmpCache =
+        new LinkedHashMap<Path, Path>(INITIAL_POLICY_SIZE);
     BufferedReader in = new BufferedReader(new InputStreamReader(
         new ByteArrayInputStream(reflectionPolicies.getBytes())));
     for (String line = in.readLine();
