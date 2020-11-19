@@ -2232,7 +2232,7 @@ public class RMWebServices {
   }
 
   private String resourceBriefString(Resource r) {
-    return String.format("(%d,%d)", r.getMemory(), r.getVirtualCores());
+    return String.format("(%d,%d)", r.getMemorySize(), r.getVirtualCores());
   }
 
   @GET
