@@ -339,6 +339,39 @@
     </resources>
     <plugins>
       <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-antrun-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>isal</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>run</goal>
+            </goals>
+            <configuration>
+              <target>
+                <echo file="${project.build.directory}/install_isal.sh">
+                    if [ "$(uname)" = "Linux" -a "$(uname -m)" = "x86_64" ]; then
+                      tar -xf ${project.basedir}/../../downloads/isa-l-x64.tar.gz -C /tmp
+                      cd /tmp/isa-l-x64/
+                      make install
+                    elif [ "$(uname)" = "Linux" -a "$(uname -m)" = "ppc64le" ]; then
+                      tar -xf ${project.basedir}/../../downloads/isa-l-ppc64le.tar.gz -C /tmp
+                      cd /tmp/isa-l-ppc64le/
+                      make install
+                    fi
+                    ldconfig
+                </echo>
+                <exec executable="${shell-executable}" dir="${project.build.directory}"
+                      failonerror="true">
+                  <arg line="./install_isal.sh"/>
+                </exec>
+              </target>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
         <groupId>org.apache.hadoop</groupId>
         <artifactId>hadoop-maven-plugins</artifactId>
         <executions>
