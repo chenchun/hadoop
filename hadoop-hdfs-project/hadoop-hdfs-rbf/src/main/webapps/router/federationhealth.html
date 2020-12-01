@@ -324,11 +324,6 @@
     <li class="dfshealth-node-icon dfshealth-node-decommissioned">Decommissioned</li>
     <li class="dfshealth-node-icon dfshealth-node-down-decommissioned">Decommissioned &amp; dead</li>
   </ul>
-  <ul class="dfshealth-node-legend">
-    <li class="dfshealth-node-icon dfshealth-node-entering-maintenance">Entering Maintenance</li>
-    <li class="dfshealth-node-icon dfshealth-node-in-maintenance">In Maintenance</li>
-    <li class="dfshealth-node-icon dfshealth-node-down-maintenance">In Maintenance &amp; dead</li>
-  </ul>
 </div>
 <div class="page-header"><h1><small>Datanode usage histogram</small></h1></div>
 <small><div id="datanode-usage-histogram"></div></small>
@@ -346,9 +341,7 @@
       <th>Used</th>
       <th>Non DFS Used</th>
       <th style="width:180px; text-align:center">Capacity</th>
-      <th>Blocks</th-->
       <th>Block pool used</th>
-      <th>Version</th>
     </tr>
   </thead>
   {#LiveNodes}
@@ -369,9 +362,7 @@
         </div>
       </div>
     </td>
-    <td>{numBlocks}</td>
     <td ng-value="{blockPoolUsedPercent}">{blockPoolUsed|fmt_bytes} ({blockPoolUsedPercent|fmt_percentage})</td>
-    <td>{version}</td>
   </tr>
   {/LiveNodes}
   {#DeadNodes}
@@ -385,37 +376,9 @@
     <td></td>
     <td></td>
     <td></td>
-    <td></td>
-    <td></td>
   </tr>
   {/DeadNodes}
 </table>
-</small>
-
-<div class="page-header"><h1><small>Entering Maintenance</small></h1></div>
-<small>
-  {?EnteringMaintenanceNodes}
-  <table class="table">
-    <thead>
-    <tr>
-      <th>Node</th>
-      <th>Under replicated blocks</th>
-      <th>Blocks with no live replicas</th>
-      <th>Under Replicated Blocks <br/>In files under construction</th>
-    </tr>
-    </thead>
-    {#EnteringMaintenanceNodes}
-    <tr>
-      <td>{name} ({xferaddr})</td>
-      <td>{underReplicatedBlocks}</td>
-      <td>{maintenanceOnlyReplicas}</td>
-      <td>{underReplicateInOpenFiles}</td>
-    </tr>
-    {/EnteringMaintenanceNodes}
-  </table>
-  {:else}
-  No nodes are entering maintenance.
-  {/EnteringMaintenanceNodes}
 </small>
 
 <div class="page-header"><h1><small>Decommissioning</small></h1></div>
@@ -504,6 +467,7 @@ No nodes are decommissioning.
 <script type="text/javascript" src="static/rbf/dust-full-2.0.0.min.js"></script>
 <script type="text/javascript" src="static/rbf/dust-helpers-1.1.1.min.js"></script>
 <script type="text/javascript" src="static/rbf/dfs-dust.js"></script>
+<script type="text/javascript" src="/static/d3-v4.1.1.min.js"></script>
 <script type="text/javascript" src="federationhealth.js"></script>
 </body>
 </html>
