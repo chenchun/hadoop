@@ -212,6 +212,8 @@ import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.Reload
 import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.ReloadPathReflectionPoliciesResponseProto;
 import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.DumpPathReflectionPoliciesRequestProto;
 import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.DumpPathReflectionPoliciesResponseProto;
+import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.GetRemotePathRequestProto;
+import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.GetRemotePathResponseProto;
 import org.apache.hadoop.hdfs.protocol.proto.EncryptionZonesProtos.CreateEncryptionZoneResponseProto;
 import org.apache.hadoop.hdfs.protocol.proto.EncryptionZonesProtos.CreateEncryptionZoneRequestProto;
 import org.apache.hadoop.hdfs.protocol.proto.EncryptionZonesProtos.GetEZForPathResponseProto;
@@ -1688,6 +1690,17 @@ public class ClientNamenodeProtocolServerSideTranslatorPB implements
     try {
       server.dumpPathReflectionPolicies(req.getFilename());
       return VOID_DUMP_PATH_REFLECTION_POLICIES_RESPONSE;
+    } catch (IOException e) {
+      throw new ServiceException(e);
+    }
+  }
+
+  @Override
+  public GetRemotePathResponseProto getRemotePath(RpcController controller,
+      GetRemotePathRequestProto req) throws ServiceException {
+    try {
+      String path = server.getRemotePath(req.getSrc());
+      return GetRemotePathResponseProto.newBuilder().setPath(path).build();
     } catch (IOException e) {
       throw new ServiceException(e);
     }

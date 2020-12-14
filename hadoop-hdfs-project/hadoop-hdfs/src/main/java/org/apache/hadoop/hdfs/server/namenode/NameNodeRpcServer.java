@@ -97,6 +97,7 @@ import org.apache.hadoop.hdfs.protocol.EncryptionZone;
 import org.apache.hadoop.hdfs.protocol.ErasureCodingPolicy;
 import org.apache.hadoop.hdfs.protocol.ExtendedBlock;
 import org.apache.hadoop.hdfs.protocol.FSLimitException;
+import org.apache.hadoop.hdfs.protocol.HdfsConstants;
 import org.apache.hadoop.hdfs.protocol.HdfsConstants.DatanodeReportType;
 import org.apache.hadoop.hdfs.protocol.HdfsConstants.RollingUpgradeAction;
 import org.apache.hadoop.hdfs.protocol.HdfsConstants.SafeModeAction;
@@ -2549,5 +2550,16 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     checkNNStartup();
     namesystem.checkSuperuserPrivilege();
     pathReflector.dumpPathReflectionPolicies(filename);
+  }
+
+  @Override // ClientProtocol
+  public String getRemotePath(String src) throws IOException {
+    checkNNStartup();
+    namesystem.checkOperation(OperationCategory.READ);
+    String nameServiceId = namesystem.getNameserviceId();
+    if (nameServiceId != null) {
+      return HdfsConstants.HDFS_URI_SCHEME + "://" +nameServiceId + src;
+    }
+    return src;
   }
 }

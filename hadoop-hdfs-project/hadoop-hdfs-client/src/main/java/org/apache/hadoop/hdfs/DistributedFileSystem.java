@@ -2731,6 +2731,14 @@ public class DistributedFileSystem extends FileSystem
     return dfs.getProtection();
   }
 
+  /**
+   * Get remote path.
+   */
+  public String getRemotePath(Path src) throws IOException {
+    Path absF = fixRelativePart(src);
+    return dfs.getRemotePath(getPathName(absF));
+  }
+
   @Override
   protected Path fixRelativePart(Path p) {
     return super.fixRelativePart(p);

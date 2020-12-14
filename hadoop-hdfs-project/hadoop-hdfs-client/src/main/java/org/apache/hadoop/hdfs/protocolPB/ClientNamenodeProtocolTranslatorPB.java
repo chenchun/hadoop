@@ -171,6 +171,7 @@ import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.Update
 import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.UpdatePipelineRequestProto;
 import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.ReloadPathReflectionPoliciesRequestProto;
 import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.DumpPathReflectionPoliciesRequestProto;
+import org.apache.hadoop.hdfs.protocol.proto.ClientNamenodeProtocolProtos.GetRemotePathRequestProto;
 import org.apache.hadoop.hdfs.protocol.proto.*;
 import org.apache.hadoop.hdfs.protocol.proto.EncryptionZonesProtos.CreateEncryptionZoneRequestProto;
 import org.apache.hadoop.hdfs.protocol.proto.EncryptionZonesProtos.EncryptionZoneProto;
@@ -1743,6 +1744,17 @@ public class ClientNamenodeProtocolTranslatorPB implements
     try {
       rpcProxy.dumpPathReflectionPolicies(null, req);
     } catch (ServiceException e) {
+      throw ProtobufHelper.getRemoteException(e);
+    }
+  }
+
+  @Override
+  public String getRemotePath(String src) throws IOException {
+    GetRemotePathRequestProto req =
+        GetRemotePathRequestProto.newBuilder().setSrc(src).build();
+    try {
+      return rpcProxy.getRemotePath(null, req).getPath();
+    } catch(ServiceException e) {
       throw ProtobufHelper.getRemoteException(e);
     }
   }

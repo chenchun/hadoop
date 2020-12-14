@@ -778,6 +778,14 @@ message GetProtectionResponseProto {
 message ReloadPathReflectionPoliciesRequestProto { // no parameters
 }
 
+message GetRemotePathRequestProto {
+  required string src = 1;
+}
+
+message GetRemotePathResponseProto {
+  required string path = 1;
+}
+
 message ReloadPathReflectionPoliciesResponseProto { // void response
 }
 
@@ -958,4 +966,6 @@ service ClientNamenodeProtocol {
       returns(ReloadPathReflectionPoliciesResponseProto);
   rpc dumpPathReflectionPolicies(DumpPathReflectionPoliciesRequestProto)
       returns(DumpPathReflectionPoliciesResponseProto);
+  rpc getRemotePath(GetRemotePathRequestProto)
+      returns(GetRemotePathResponseProto);
 }
