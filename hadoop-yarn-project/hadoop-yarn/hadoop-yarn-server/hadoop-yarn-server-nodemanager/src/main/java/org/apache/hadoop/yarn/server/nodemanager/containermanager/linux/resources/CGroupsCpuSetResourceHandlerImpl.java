@@ -57,6 +57,7 @@ public class CGroupsCpuSetResourceHandlerImpl implements CpuResourceHandler {
   private float yarnProcessors;
   private String cpusets;
   private String cpumems;
+  private String totalCpus;
   private String cpusetPath;
   private static final CGroupsHandler.CGroupController CPUSET =
           CGroupsHandler.CGroupController.CPUSET;
@@ -78,43 +79,61 @@ public class CGroupsCpuSetResourceHandlerImpl implements CpuResourceHandler {
           throws ResourceHandlerException {
     this.cGroupsHandler.mountCGroupController(CPUSET);
 
-    LinuxResourceCalculatorPlugin lxplugin = (LinuxResourceCalculatorPlugin)plugin;
-
     cpusetPath = cGroupsHandler.getControllerPath(CPUSET);
 
-    // cap overall usage to the number of cores allocated to YARN
-    yarnProcessors = (lxplugin.getNumProcessors() * NodeManagerHardwareUtils.getNodeCpuPercentage(conf)) / 100.0f;
+    boolean cpusetEnabled = conf.getBoolean(
+            YarnConfiguration.NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET,
+            YarnConfiguration.DEFAULT_NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET);
 
-    HashMap<Integer, ArrayList<Integer>> systemProcessors = lxplugin.getCpuSets();
-    cpusets = getRestrictCpus(systemProcessors, (int)yarnProcessors);
+    // get total cpuset.cpus value
     try {
-      cpumems = getRestrictMems();
+      totalCpus = getTotalCpus();
     } catch (IOException ie) {
       throw new ResourceHandlerException(ie);
     }
 
-    LOG.info("Yarn containers restricting to cores:" + cpusets);
+    if (cpusetEnabled) {
+      LinuxResourceCalculatorPlugin lxplugin = (LinuxResourceCalculatorPlugin) plugin;
+      // cap overall usage to the number of cores allocated to YARN
+      yarnProcessors = (lxplugin.getNumProcessors() * NodeManagerHardwareUtils.getNodeCpuPercentage(conf)) / 100.0f;
+
+      HashMap<Integer, ArrayList<Integer>> systemProcessors = lxplugin.getCpuSets();
+      cpusets = getRestrictCpus(systemProcessors, (int) yarnProcessors);
+    } else {
+      cpusets = totalCpus;
+    }
+
+    // get cpuset.mems value
+    try {
+      cpumems = getTotalMems();
+    } catch (IOException ie) {
+      throw new ResourceHandlerException(ie);
+    }
+
     if (cpusets == "" || cpumems == "")
       throw new IllegalArgumentException("Got error: restrictMems=" + cpusets + ", restrictMems=" + cpumems);
-    cGroupsHandler.updateCGroupParam(CPUSET, "", CGroupsHandler.CGROUP_CPUSET_CPUS, cpusets);
+    LOG.info("Yarn containers will restricting to cpus:" + cpusets + ", mems:" + cpumems);
+
+    // updating hadoop-yarn with total cpus, just limiting cpus in container level.
+    cGroupsHandler.updateCGroupParam(CPUSET, "", CGroupsHandler.CGROUP_CPUSET_CPUS, totalCpus);
     cGroupsHandler.updateCGroupParam(CPUSET, "", cGroupsHandler.CGROUP_CPUSET_MEMS, cpumems);
 
     boolean exited;
     try {
-      exited = cpuSetExisted(cpusets);
+      exited = totalCpuSetExisted(totalCpus);
     } catch (IOException ie) {
       throw new ResourceHandlerException(ie);
     }
     if (!exited) {
       // Check if set successfully
-      throw new ResourceHandlerException("cpuset limit set failed: " + cpusets);
+      throw new ResourceHandlerException("cpuset limit set failed: " + totalCpus);
     }
 
     return null;
   }
 
   @InterfaceAudience.Private
-  private boolean cpuSetExisted(String existedCpus) throws IOException {
+  private boolean totalCpuSetExisted(String existedCpus) throws IOException {
     String controllerPath = this.cGroupsHandler.getPathForCGroup(CPUSET, "");
     File cpusFile = new File(controllerPath, CPUSET.getName() + "." + this.cGroupsHandler.CGROUP_CPUSET_CPUS);
     if (cpusFile.exists()) {
@@ -177,12 +196,22 @@ public class CGroupsCpuSetResourceHandlerImpl implements CpuResourceHandler {
 
   // clone from parent
   @InterfaceAudience.Private
-  private String getRestrictMems() throws IOException {
+  private String getTotalMems() throws IOException {
     File memsFile = new File(this.cpusetPath, CPUSET.getName() + "." + this.cGroupsHandler.CGROUP_CPUSET_MEMS);
     if (memsFile.exists())
       return FileUtils.readFileToString(memsFile, "UTF-8").trim();
     else
       throw new IOException("cpuset.mems not existed in path:" + this.cpusetPath);
+  }
+
+  // clone from parent
+  @InterfaceAudience.Private
+  private String getTotalCpus() throws IOException {
+    File cpusFile = new File(this.cpusetPath, CPUSET.getName() + "." + this.cGroupsHandler.CGROUP_CPUSET_CPUS);
+    if (cpusFile.exists())
+      return FileUtils.readFileToString(cpusFile, "UTF-8").trim();
+    else
+      throw new IOException("cpuset.cpus not existed in path:" + this.cpusetPath);
   }
 
   @Override
