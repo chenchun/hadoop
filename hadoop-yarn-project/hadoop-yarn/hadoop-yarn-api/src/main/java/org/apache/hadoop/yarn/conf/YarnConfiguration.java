@@ -970,6 +970,12 @@ public class YarnConfiguration extends Configuration {
           NM_PREFIX + "resource.limited-physical-cpu-set";
   public static final boolean DEFAULT_NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET = false;
 
+  /** assigned cpu reserved list for system, this must be at the head of cpu set enabled*/
+  public static final String NM_RESOURCE_RESERVED_PHYSICAL_CPU_LIST =
+          NM_PREFIX + "resource.reserved-physical-cpu-list";
+  public static final String DEFAULT_NM_RESOURCE_RESERVED_PHYSICAL_CPU_LIST =
+          "NONE";
+
   /**
    * Over usage will limit cpu or memory resource by setting the max over usage number or times,
    * it will choose the min value between over usage number and times value.
