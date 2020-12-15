@@ -65,6 +65,8 @@ public class CGroupsCpuResourceHandlerImpl implements CpuResourceHandler {
   private int nodeVCores;
   private static int cpu_cfs_period_us;
   private boolean cpusetEnabled = false;
+  private int over_cores;
+  private int over_times;
   private static final CGroupsHandler.CGroupController CPU =
       CGroupsHandler.CGroupController.CPU;
 
@@ -98,6 +100,12 @@ public class CGroupsCpuResourceHandlerImpl implements CpuResourceHandler {
     this.cpusetEnabled = conf.getBoolean(
         YarnConfiguration.NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET,
         YarnConfiguration.DEFAULT_NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET);
+    this.over_cores = conf.getInt(
+        YarnConfiguration.NM_RESOURCE_CPU_OVER_USAGE_CORES,
+        YarnConfiguration.DEFAULT_NM_RESOURCE_CPU_OVER_USAGE_CORES);
+    this.over_times = conf.getInt(
+        YarnConfiguration.NM_RESOURCE_CPU_OVER_USAGE_TIMES,
+        YarnConfiguration.DEFAULT_NM_RESOURCE_CPU_OVER_USAGE_TIMES);
     this.cGroupsHandler.mountCGroupController(CPU);
     nodeVCores = NodeManagerHardwareUtils.getVCores(plugin, conf);
 
@@ -222,6 +230,26 @@ public class CGroupsCpuResourceHandlerImpl implements CpuResourceHandler {
           cGroupsHandler.updateCGroupParam(CPU, cgroupId,
               CGroupsHandler.CGROUP_CPU_QUOTA_US, String.valueOf(limits[1]));
         }
+      } else if (this.over_times >= 0 || this.over_cores >= 0) {
+        // overCores choose the min value between cores and times
+        int overCores;
+        if (this.over_times < 0) {
+          overCores = this.over_cores;
+        } else if (this.over_cores < 0) {
+          overCores = containerVCores * this.over_times;
+        } else {
+          overCores = containerVCores * this.over_times;
+          if (this.over_cores < overCores) {
+            overCores = this.over_cores;
+          }
+        }
+        LOG.info("set cpu over usage for " + cgroupId + " : " + overCores);
+
+        int[] limits = getOverallLimits(containerVCores + overCores);
+        cGroupsHandler.updateCGroupParam(CPU, cgroupId,
+                CGroupsHandler.CGROUP_CPU_PERIOD_US, String.valueOf(limits[0]));
+        cGroupsHandler.updateCGroupParam(CPU, cgroupId,
+                CGroupsHandler.CGROUP_CPU_QUOTA_US, String.valueOf(limits[1]));
       }
     } catch (ResourceHandlerException re) {
       cGroupsHandler.deleteCGroup(CPU, cgroupId);

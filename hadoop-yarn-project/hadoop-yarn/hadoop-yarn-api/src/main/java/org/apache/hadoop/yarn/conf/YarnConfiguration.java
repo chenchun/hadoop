@@ -970,6 +970,28 @@ public class YarnConfiguration extends Configuration {
           NM_PREFIX + "resource.limited-physical-cpu-set";
   public static final boolean DEFAULT_NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET = false;
 
+  /**
+   * Over usage will limit cpu or memory resource by setting the max over usage number or times,
+   * it will choose the min value between over usage number and times value.
+   * the function is disabled by setting the negative value, and zero value means strict limit.
+   */
+  public static final String NM_RESOURCE_CPU_OVER_USAGE_CORES =
+          NM_PREFIX + "resource.cpu-over-usage-cores";
+  public static final Integer DEFAULT_NM_RESOURCE_CPU_OVER_USAGE_CORES = -1;
+
+  public static final String NM_RESOURCE_CPU_OVER_USAGE_TIMES =
+          NM_PREFIX + "resource.cpu-over-usage-times";
+  public static final Integer DEFAULT_NM_RESOURCE_CPU_OVER_USAGE_TIMES = -1;
+
+  public static final String NM_RESOURCE_MEM_OVER_USAGE_MB =
+          NM_PREFIX + "resource.mem-over-usage-mb";
+  public static final Integer DEFAULT_NM_RESOURCE_MEM_OVER_USAGE_MB = -1;
+
+  public static final String NM_RESOURCE_MEM_OVER_USAGE_TIMES =
+          NM_PREFIX + "resource.mem-over-usage-times";
+  public static final Integer DEFAULT_NM_RESOURCE_MEM_OVER_USAGE_TIMES = -1;
+
+
   /** Enable or disable node hardware capability detection. */
   public static final String NM_ENABLE_HARDWARE_CAPABILITY_DETECTION =
       NM_PREFIX + "resource.detect-hardware-capabilities";

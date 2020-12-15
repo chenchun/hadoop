@@ -51,6 +51,8 @@ public class CGroupsElasticMemoryResourceHandlerImpl implements MemoryResourceHa
 
   private CGroupsHandler cGroupsHandler;
   private int swappiness = 0;
+  private int over_mb;
+  private int over_times;
 
   CGroupsElasticMemoryResourceHandlerImpl(CGroupsHandler cGroupsHandler) {
     this.cGroupsHandler = cGroupsHandler;
@@ -97,6 +99,13 @@ public class CGroupsElasticMemoryResourceHandlerImpl implements MemoryResourceHa
     int nmMemLimit = conf.getInt( YarnConfiguration.NM_PMEM_MB,
         YarnConfiguration.DEFAULT_NM_PMEM_MB);
 
+    this.over_times = conf.getInt(
+        YarnConfiguration.NM_RESOURCE_MEM_OVER_USAGE_TIMES,
+            YarnConfiguration.DEFAULT_NM_RESOURCE_MEM_OVER_USAGE_TIMES);
+    this.over_mb = conf.getInt(
+        YarnConfiguration.NM_RESOURCE_MEM_OVER_USAGE_MB,
+        YarnConfiguration.DEFAULT_NM_RESOURCE_MEM_OVER_USAGE_MB);
+
     cGroupsHandler.mountCGroupController(MEMORY);
     cGroupsHandler.updateCGroupParam(MEMORY, "",
         CGroupsHandler.CGROUP_PARAM_MEMORY_HARD_LIMIT_BYTES,
@@ -132,6 +141,34 @@ public class CGroupsElasticMemoryResourceHandlerImpl implements MemoryResourceHa
       throws ResourceHandlerException {
     String cgroupId = container.getContainerId().toString();
     cGroupsHandler.createCGroup(MEMORY, cgroupId);
+
+    if (this.over_mb >= 0 || this.over_times >= 0) {
+      int containerMem = container.getResource().getMemory();
+      // overMemMb choose the min value between memMb and times
+      int overMemMb;
+      if (this.over_times < 0) {
+        overMemMb = this.over_mb;
+      } else if (this.over_mb < 0) {
+        overMemMb = containerMem * this.over_times;
+      } else {
+        overMemMb = containerMem * this.over_times;
+        if (this.over_mb < overMemMb) {
+          overMemMb = this.over_mb;
+        }
+      }
+      LOG.info("set memory over usage for " + cgroupId + " : " + overMemMb);
+
+      try {
+        cGroupsHandler.updateCGroupParam(MEMORY, cgroupId,
+                CGroupsHandler.CGROUP_PARAM_MEMORY_HARD_LIMIT_BYTES,
+                String.valueOf(containerMem + overMemMb) + "M");
+      } catch (ResourceHandlerException re) {
+        cGroupsHandler.deleteCGroup(MEMORY, cgroupId);
+        LOG.warn("Could not update cgroup for container", re);
+        throw re;
+      }
+    }
+
     List<PrivilegedOperation> ret = new ArrayList<>();
     ret.add(new PrivilegedOperation(
         PrivilegedOperation.OperationType.ADD_PID_TO_CGROUP,
