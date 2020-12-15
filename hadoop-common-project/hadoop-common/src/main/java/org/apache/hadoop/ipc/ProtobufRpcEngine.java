@@ -444,6 +444,7 @@ public class ProtobufRpcEngine implements RpcEngine {
         Exception exception = null;
         try {
           server.rpcDetailedMetrics.init(protocolImpl.protocolClass);
+          server.rpcDetailedMetrics.setThreadRPCMethod(methodName);
           result = service.callBlockingMethod(methodDescriptor, null, param);
         } catch (ServiceException e) {
           exception = (Exception) e.getCause();
@@ -465,6 +466,7 @@ public class ProtobufRpcEngine implements RpcEngine {
               methodName :
               exception.getClass().getSimpleName();
           server.updateMetrics(detailedMetricsName, qTime, processingTime);
+          server.rpcDetailedMetrics.clearThreadRPCMethod();
         }
         return RpcWritable.wrap(result);
       }

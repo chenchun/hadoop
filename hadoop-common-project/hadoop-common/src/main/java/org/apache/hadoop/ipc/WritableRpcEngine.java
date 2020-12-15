@@ -515,6 +515,7 @@ public class WritableRpcEngine implements RpcEngine {
               call.getParameterClasses());
           method.setAccessible(true);
           server.rpcDetailedMetrics.init(protocolImpl.protocolClass);
+          server.rpcDetailedMetrics.setThreadRPCMethod(call.getMethodName());
           Object value = 
               method.invoke(protocolImpl.protocolImpl, call.getParameters());
           if (server.verbose) log("Return: "+value);
@@ -553,6 +554,7 @@ public class WritableRpcEngine implements RpcEngine {
               call.getMethodName() :
               exception.getClass().getSimpleName();
           server.updateMetrics(detailedMetricsName, qTime, processingTime);
+          server.rpcDetailedMetrics.clearThreadRPCMethod();
         }
       }
     }
