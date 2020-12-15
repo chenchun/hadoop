@@ -457,6 +457,7 @@ public class DFSAdmin extends FsShell {
     "\t[-printProtection]\n" +
     "\t[-reloadPathReflectionPolicies]\n" +
     "\t[-dumpPathReflectionPolicies filename]\n" +
+    "\t[-getRemotePath <path>]\n" +
     "\t[-help [cmd]]\n";
 
   /**
@@ -1146,6 +1147,9 @@ public class DFSAdmin extends FsShell {
         + "\tList all open files currently managed by the NameNode along\n"
         + "\twith client name and client machine accessing them.\n";
 
+    String getRemotePath = "-getRemotePath <path>\n"
+        + "\tGet the real remote path.\n";
+
     String help = "-help [cmd]: \tDisplays help for the given command or all commands if none\n" +
       "\t\tis specified.\n";
 
@@ -1211,6 +1215,8 @@ public class DFSAdmin extends FsShell {
       System.out.println(getDatanodeInfo);
     } else if ("listOpenFiles".equalsIgnoreCase(cmd)) {
       System.out.println(listOpenFiles);
+    } else if ("getRemotePath".equalsIgnoreCase(cmd)) {
+      System.out.println(getRemotePath);
     } else if ("help".equals(cmd)) {
       System.out.println(help);
     } else {
@@ -1247,6 +1253,7 @@ public class DFSAdmin extends FsShell {
       System.out.println(getDatanodeInfo);
       System.out.println(triggerBlockReport);
       System.out.println(listOpenFiles);
+      System.out.println(getRemotePath);
       System.out.println(help);
       System.out.println();
       ToolRunner.printGenericCommandUsage(System.out);
@@ -1816,6 +1823,8 @@ public class DFSAdmin extends FsShell {
     } else if ("-dumpPathReflectionPolicies".equals(cmd)) {
       System.err.println("Usage: hdfs dfsadmin"
         + " [-dumpPathReflectionPolicies <filename>]");
+    } else if ("-getRemotePath".equals(cmd)) {
+      System.err.println("Usage: hdfs dfsadmin [-getRemotePath <path>]");
     } else {
       System.err.println("Usage: hdfs dfsadmin");
       System.err.println("Note: Administrative commands can only be run as the HDFS superuser.");
@@ -1979,6 +1988,11 @@ public class DFSAdmin extends FsShell {
         printUsage(cmd);
         return exitCode;
       }
+    } else if ("-getRemotePath".equals(cmd)) {
+      if (argv.length != 2) {
+        printUsage(cmd);
+        return exitCode;
+      }
     }
 
     // initialize DFSAdmin
@@ -2068,6 +2082,8 @@ public class DFSAdmin extends FsShell {
         exitCode = reloadPathReflectionPolicies();
       } else if ("-dumpPathReflectionPolicies".equals(cmd)) {
         exitCode = dumpPathReflectionPolicies(argv, i);
+      } else if ("-getRemotePath".equals(cmd)) {
+        exitCode = getRemotePath(argv[i]);
       } else if ("-help".equals(cmd)) {
         if (i < argv.length) {
           printHelp(argv[i]);
@@ -2305,20 +2321,33 @@ public class DFSAdmin extends FsShell {
     if (isHaEnabled) {
       String nsId = dfsUri.getHost();
       List<ProxyAndInfo<ClientProtocol>> proxies =
-          HAUtil.getProxiesForAllNameNodesInNameservice(dfsConf,
-          nsId, ClientProtocol.class);
-      for (ProxyAndInfo<ClientProtocol> proxy: proxies) {
+              HAUtil.getProxiesForAllNameNodesInNameservice(dfsConf,
+                      nsId, ClientProtocol.class);
+      for (ProxyAndInfo<ClientProtocol> proxy : proxies) {
         proxy.getProxy().dumpPathReflectionPolicies(filename);
         System.out.println("Dumped path reflection policies file " + filename
-          + " in the log directory of namenode " + proxy.getAddress());
+                + " in the log directory of namenode " + proxy.getAddress());
       }
     } else {
       dfs.getClient().getNamenode().dumpPathReflectionPolicies(filename);
       System.out.println("Dumped path reflection policies file " + filename
-          + " in the log directory of namenode " + dfsUri);
+              + " in the log directory of namenode " + dfsUri);
     }
     exitCode = 0;
-
+    return exitCode;
+  }
+  /*
+   * Get the real remote path.
+   *
+   * Usage: hdfs dfsadmin -getRemotePath path
+   */
+  public int getRemotePath(String src) throws IOException {
+    int exitCode = -1;
+    DistributedFileSystem dfs = (DistributedFileSystem) new Path(src)
+        .getFileSystem(new Configuration());
+    String dst = dfs.getRemotePath(new Path(src));
+    System.out.println(dst);
+    exitCode = 0;
     return exitCode;
   }
 
