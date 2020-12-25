@@ -200,13 +200,17 @@ public class DistributedConfigHelper {
 
     isAll = filter(Arrays.asList(resources), resourceSet);
 
-    if (configuration.get(DISTIRBUTED_BUILT_CONFIG) != null) {
-      builtRs.addAll(Arrays.asList(configuration.getStrings(DISTIRBUTED_BUILT_CONFIG)));
+    if (configuration.get(DISTIRBUTED_BUILT_CONFIG + "."
+        + nameNodeUri.getHost()) != null) {
+      builtRs.addAll(Arrays.asList(configuration.
+          getStrings(DISTIRBUTED_BUILT_CONFIG + "." + nameNodeUri.getHost())));
     }
 
     if (!builtRs.isEmpty()) {
       if (isBuilt(builtRs, resourceSet)) {
-        LOG.info("configuration is built"+ (resourceSet.isEmpty() ? "" : resourceSet.toString()));
+        LOG.warn("configuration is built for " + nameNodeUri.getHost()
+            + ", resources: " + (resourceSet.isEmpty() ? ""
+            : resourceSet.toString()));
         return configuration;
       }
       resourceSet.removeAll(builtRs);
@@ -290,7 +294,8 @@ public class DistributedConfigHelper {
       } else {
         builtRs.addAll(resourceSet);
       }
-      configuration.set(DISTIRBUTED_BUILT_CONFIG, Joiner.on(",").join(builtRs.iterator()).toString());
+      configuration.set(DISTIRBUTED_BUILT_CONFIG + "." + nameNodeUri.getHost(),
+          Joiner.on(",").join(builtRs.iterator()).toString());
     } finally {
       fileLock.unlock();
       if (holder != null) {
