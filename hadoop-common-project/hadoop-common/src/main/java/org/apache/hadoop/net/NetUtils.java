@@ -567,25 +567,13 @@ public class NetUtils {
    * @return its IP address in the string format
    */
   public static String normalizeHostName(String name) {
-    if(isIP(name)) {
-      if(LOG.isDebugEnabled()) {
-        LOG.debug("Ignore normalizeHostName: " + name);
-      }
-      return name;
-    }
-
     try {
-      String ip = InetAddress.getByName(name).getHostAddress();
-      if(LOG.isDebugEnabled()) {
-        LOG.debug("normalizeHostName: " + name + " to " +ip);
-      }
-      return ip;
+      return InetAddress.getByName(name).getHostAddress();
     } catch (UnknownHostException e) {
       return name;
-    }
+    }    
   }
-
-
+  
   /** 
    * Given a collection of string representation of hosts, return a list of
    * corresponding IP addresses in the textual representation.
@@ -631,17 +619,9 @@ public class NetUtils {
     }
   }
 
-
-  private static final Pattern ipPattern = // Pattern for matching ip
-      Pattern.compile("\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}");
-
   private static final Pattern ipPortPattern = // Pattern for matching ip[:port]
     Pattern.compile("\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}(:\\d+)?");
-
-  private static boolean isIP(String src) {
-    return ipPattern.matcher(src).matches();
-  }
-
+  
   /**
    * Attempt to obtain the host name of the given string which contains
    * an IP address and an optional port.
