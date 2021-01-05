@@ -101,6 +101,7 @@
               <goal>copy-dependencies</goal>
             </goals>
             <configuration>
+              <excludeGroupIds>org.slf4j</excludeGroupIds>
               <outputDirectory>${project.build.directory}/lib</outputDirectory>
             </configuration>
           </execution>
