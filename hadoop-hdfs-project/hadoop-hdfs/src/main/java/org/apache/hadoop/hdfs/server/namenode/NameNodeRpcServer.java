@@ -743,18 +743,6 @@ public class NameNodeRpcServer implements NamenodeProtocols {
       boolean createParent, short replication, long blockSize,
       CryptoProtocolVersion[] supportedVersions)
       throws IOException {
-    // forwards to protectionManager.create()
-    return protectionManager.create(pathReflector.reflect(src), masked,
-        clientName, flag, createParent, replication,
-        blockSize, supportedVersions);
-  }
-
-  // The original create implementation in Apache Hadoop
-  public HdfsFileStatus createOriginal(String src, FsPermission masked,
-      String clientName, EnumSetWritable<CreateFlag> flag,
-      boolean createParent, short replication, long blockSize,
-      CryptoProtocolVersion[] supportedVersions)
-      throws IOException {
     checkNNStartup();
     String clientMachine = getClientMachine();
     if (stateChangeLog.isDebugEnabled()) {

@@ -22,7 +22,6 @@ import static org.junit.Assert.assertTrue;
 import java.io.IOException;
 
 import org.apache.hadoop.conf.Configuration;
-import org.apache.hadoop.fs.FSDataOutputStream;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hdfs.HdfsConfiguration;
@@ -148,40 +147,6 @@ public class TestProtectionManager {
     assertTrue(ioe == null);
   }
 
-  private void assertCannotOverwrite(Path src) {
-    FSDataOutputStream result = null;
-    boolean hitException = false;
-    IOException ioe = null;
-
-    try {
-      result = fs.create(src);
-    } catch (IOException e) {
-      hitException = true;
-      ioe = e;
-    }
-
-    assertTrue(result == null);
-    assertTrue(hitException == true);
-    assertTrue(ioe instanceof AccessControlException);
-  }
-
-  private void assertCanOverwrite(Path src) {
-    FSDataOutputStream result = null;
-    boolean hitException = false;
-    IOException ioe = null;
-
-    try {
-      result = fs.create(src);
-    } catch (IOException e) {
-      hitException = true;
-      ioe = e;
-    }
-
-    assertTrue(result != null);
-    assertTrue(hitException == false);
-    assertTrue(ioe == null);
-  }
-
   private void assertTrulyDelete(Path src) throws IOException {
     fs.delete(src, true);
 
@@ -214,7 +179,6 @@ public class TestProtectionManager {
     touchFile(src);
     assertCannotDelete(src);
     assertCannotRename(src);
-    assertCannotOverwrite(src);
 
     src = new Path(FINAL_PATH, "dir/");
     mkdir(src);
@@ -227,7 +191,6 @@ public class TestProtectionManager {
     touchFile(src);
     assertCanRename(src);
     touchFile(src);
-    assertCanOverwrite(src);
 
     src = new Path(FINAL_PATH, "dir1/dir2/");
     mkdir(src);
@@ -241,7 +204,6 @@ public class TestProtectionManager {
     touchFile(src);
     assertCanRename(src);
     touchFile(src);
-    assertCanOverwrite(src);
 
     src = new Path("/test/testFinal/");
     assertCannotDelete(src);
@@ -251,17 +213,12 @@ public class TestProtectionManager {
     assertCannotDelete(src);
     assertCannotRename(src);
 
-    src = new Path("/");
-    assertCannotDelete(src);
-    assertCannotRename(src);
-
     src = new Path("/test/testFinal/a.txt");
     touchFile(src);
     assertCanDelete(src);
     touchFile(src);
     assertCanRename(src);
     touchFile(src);
-    assertCanOverwrite(src);
   }
 
   /**
