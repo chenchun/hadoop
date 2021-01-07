@@ -81,7 +81,9 @@ public class Groups {
   private final LoadingCache<String, List<String>> cache;
   private final AtomicReference<Map<String, List<String>>> staticMapRef =
       new AtomicReference<>();
+  private final int concurrencyLevel;
   private final long cacheTimeout;
+  private final long cahceExpireTimeout;
   private final long negativeCacheTimeout;
   private final long warningDeltaMs;
   private final Timer timer;
@@ -110,9 +112,14 @@ public class Groups {
                         GroupMappingServiceProvider.class), 
           conf);
 
+    concurrencyLevel = conf.getInt(CommonConfigurationKeys.HADOOP_SECURITY_GROUPS_CACHE_CONCURRENCY_LEVEL,
+        CommonConfigurationKeys.HADOOP_SECURITY_GROUPS_CACHE_CONCURRENCY_LEVEL_DEFAULT);
     cacheTimeout = 
       conf.getLong(CommonConfigurationKeys.HADOOP_SECURITY_GROUPS_CACHE_SECS, 
           CommonConfigurationKeys.HADOOP_SECURITY_GROUPS_CACHE_SECS_DEFAULT) * 1000;
+    cahceExpireTimeout =
+        conf.getLong(CommonConfigurationKeys.HADOOP_SECURITY_GROUPS_CACHE_EXPIRE_SECS,
+            10 * cacheTimeout / 1000) * 1000;
     negativeCacheTimeout =
       conf.getLong(CommonConfigurationKeys.HADOOP_SECURITY_GROUPS_NEGATIVE_CACHE_SECS,
           CommonConfigurationKeys.HADOOP_SECURITY_GROUPS_NEGATIVE_CACHE_SECS_DEFAULT) * 1000;
@@ -134,10 +141,10 @@ public class Groups {
     parseStaticMapping(conf);
 
     this.timer = timer;
-    this.cache = CacheBuilder.newBuilder()
+    this.cache = CacheBuilder.newBuilder().concurrencyLevel(concurrencyLevel)
       .refreshAfterWrite(cacheTimeout, TimeUnit.MILLISECONDS)
       .ticker(new TimerToTickerAdapter(timer))
-      .expireAfterWrite(10 * cacheTimeout, TimeUnit.MILLISECONDS)
+      .expireAfterWrite(cahceExpireTimeout, TimeUnit.MILLISECONDS)
       .build(new GroupCacheLoader());
 
     if(negativeCacheTimeout > 0) {

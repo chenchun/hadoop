@@ -475,6 +475,27 @@ public class CommonConfigurationKeysPublic {
    * <a href="{@docRoot}/../hadoop-project-dist/hadoop-common/core-default.xml">
    * core-default.xml</a>
    */
+  public static final String  HADOOP_SECURITY_GROUPS_CACHE_EXPIRE_SECS =
+      "hadoop.security.groups.cache.expire.secs";
+  /**
+   * @see
+   * <a href="{@docRoot}/../hadoop-project-dist/hadoop-common/core-default.xml">
+   * core-default.xml</a>
+   */
+  public static final String  HADOOP_SECURITY_GROUPS_CACHE_CONCURRENCY_LEVEL =
+      "hadoop.security.groups.cache.concurrency.level";
+  /**
+   * @see
+   * <a href="{@docRoot}/../hadoop-project-dist/hadoop-common/core-default.xml">
+   * core-default.xml</a>
+   */
+  public static final int  HADOOP_SECURITY_GROUPS_CACHE_CONCURRENCY_LEVEL_DEFAULT =
+      16;
+  /**
+   * @see
+   * <a href="{@docRoot}/../hadoop-project-dist/hadoop-common/core-default.xml">
+   * core-default.xml</a>
+   */
   public static final String  HADOOP_SECURITY_GROUPS_NEGATIVE_CACHE_SECS =
     "hadoop.security.groups.negative-cache.secs";
   /**
