@@ -14,7 +14,7 @@ public class TqRestGroupMappingServiceProvider implements GroupMappingServicePro
   private static final Logger LOG = LoggerFactory.getLogger(TqRestGroupMappingServiceProvider.class);
   private static final String TQ_SECURITY_CLUSTER = "tq.security.cluster";
 
-  private String cluster;
+  protected String cluster;
   private GroupMappingServiceProvider fallback = new ShellBasedUnixGroupsMapping();
 
   public TqRestGroupMappingServiceProvider() {
