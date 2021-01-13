@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.channels.ClosedChannelException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedList;
@@ -359,7 +360,7 @@ public class SimulatedFSDataset implements FsDatasetSpi<FsVolumeSpi> {
    * Class used for tracking datanode level storage utilization similar
    * to {@link FSVolumeSet}
    */
-  private static class SimulatedStorage {
+  static class SimulatedStorage {
     private final Map<String, SimulatedBPStorage> map =
       new HashMap<String, SimulatedBPStorage>();
 
@@ -538,6 +539,11 @@ public class SimulatedFSDataset implements FsDatasetSpi<FsVolumeSpi> {
   private final String datanodeUuid;
   private final DataNode datanode;
   
+  public List<SimulatedStorage> getStorages() {
+    ArrayList<SimulatedStorage> list = new ArrayList<>(1);
+    list.add(storage);
+    return list;
+  }
 
   public SimulatedFSDataset(DataStorage storage, Configuration conf) {
     this(null, storage, conf);
