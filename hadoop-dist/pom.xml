@@ -161,6 +161,12 @@
                       run cp -r $ROOT/hadoop-hdfs-project/hadoop-hdfs-raid/reserved/hadoop-hdfs-raid-web-*.jar share/hadoop/raid/lib
                       if [ "$(uname)" = "Linux" -a "$(uname -m)" = "x86_64" ]; then tar -xf $ROOT/downloads/isa-l-x64.tar.gz -C /tmp; cp -rP /tmp/isa-l-x64/.libs/libisal.so* lib/native/; fi
                       if [ "$(uname)" = "Linux" -a "$(uname -m)" = "ppc64le" ]; then tar -xf $ROOT/downloads/isa-l-ppc64le.tar.gz -C /tmp; cp -rP /tmp/isa-l-ppc64le/.libs/libisal.so* lib/native/; fi
+                      if [ "$(uname)" = "Linux" -a "$(uname -m)" = "x86_64" ];
+                        then
+                        tar -xf $ROOT/downloads/async-profiler-1.8.3-linux-x86.tar.gz -C /tmp;
+                        run mkdir async-profiler
+                        run cp -rP /tmp/async-profiler-1.8.3-linux-x86/* async-profiler/;
+                      fi
                       run cp -r $ROOT/hadoop-hdfs-project/hadoop-hdfs-rbf/target/hadoop-hdfs-rbf-*/. .
                       echo
                       echo "Hadoop dist layout available at: ${project.build.directory}/hadoop-${project.version}"
@@ -192,7 +198,6 @@
                           exit $res
                         fi
                       }
-
                       run tar cf hadoop-${project.version}.tar hadoop-${project.version}
                       run gzip -f hadoop-${project.version}.tar
                       echo

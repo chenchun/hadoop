@@ -357,3 +357,16 @@ if [[ ( "$HADOOP_CLASSPATH" != "" ) && ( "$HADOOP_USE_CLIENT_CLASSLOADER" = "" )
   fi
 fi
 
+if [ "$HADOOP_DISABLE_ASYNC_PROFILER" != "true" ] ; then
+  if [ "x$ASYNC_PROFILER_HOME" == "x" ]; then
+    if [ -d "$HADOOP_HOME/async-profiler" ]; then
+      export ASYNC_PROFILER_HOME="$HADOOP_HOME/async-profiler"
+    elif [ -d "$HADOOP_HOME/../async-profiler" ]; then
+      export ASYNC_PROFILER_HOME="$HADOOP_HOME/../async-profiler"
+    elif [ -d "$HADOOP_HOME/../../async-profiler" ]; then
+      export ASYNC_PROFILER_HOME="$HADOOP_HOME/../../async-profiler"
+    else
+      export ASYNC_PROFILER_HOME="$HADOOP_HOME/async-profiler"
+    fi
+  fi
+fi
