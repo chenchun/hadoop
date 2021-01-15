@@ -150,6 +150,10 @@ public class FairSchedulerConfiguration extends Configuration {
           CONF_PREFIX + "reservable-nodes";
   public static final float RESERVABLE_NODES_DEFAULT = 0.05f;
 
+  /** Whether to sort apps in the leaf queue when assigning containers */
+  public static final String SORT_APPS_ENABLED = CONF_PREFIX + "sort-apps-enabled";
+  public static final boolean DEFAULT_SORT_APPS_ENABLED = true;
+
   public FairSchedulerConfiguration() {
     super();
   }
@@ -266,6 +270,10 @@ public class FairSchedulerConfiguration extends Configuration {
 
   public float getReservableNodes() {
     return getFloat(RESERVABLE_NODES, RESERVABLE_NODES_DEFAULT);
+  }
+
+  public boolean isSortAppsEnabled() {
+    return getBoolean(SORT_APPS_ENABLED, DEFAULT_SORT_APPS_ENABLED);
   }
 
   /**
