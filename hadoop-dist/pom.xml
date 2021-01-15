@@ -163,9 +163,9 @@
                       if [ "$(uname)" = "Linux" -a "$(uname -m)" = "ppc64le" ]; then tar -xf $ROOT/downloads/isa-l-ppc64le.tar.gz -C /tmp; cp -rP /tmp/isa-l-ppc64le/.libs/libisal.so* lib/native/; fi
                       if [ "$(uname)" = "Linux" -a "$(uname -m)" = "x86_64" ];
                         then
-                        tar -xf $ROOT/downloads/async-profiler-1.8.3-linux-x86.tar.gz -C /tmp;
+                        tar -xf $ROOT/downloads/async-profiler-1.8.3-linux-x64.tar.gz -C /tmp;
                         run mkdir async-profiler
-                        run cp -rP /tmp/async-profiler-1.8.3-linux-x86/* async-profiler/;
+                        run cp -rP /tmp/async-profiler-1.8.3-linux-x64/* async-profiler/;
                       fi
                       run cp -r $ROOT/hadoop-hdfs-project/hadoop-hdfs-rbf/target/hadoop-hdfs-rbf-*/. .
                       echo
