@@ -154,6 +154,10 @@ public class FairSchedulerConfiguration extends Configuration {
   public static final String SORT_APPS_ENABLED = CONF_PREFIX + "sort-apps-enabled";
   public static final boolean DEFAULT_SORT_APPS_ENABLED = true;
 
+  /** Whether try to allocate all node resource at every FSLeafQueue.AssignContainer*/
+  public static final String ASSIGN_ALL_RESOURCE_ENABLED = CONF_PREFIX + "assign-all-resource-enabled";
+  public static final boolean DEFAULT_ASSIGN_ALL_RESOURCE_ENABLED = false;
+
   public FairSchedulerConfiguration() {
     super();
   }
@@ -276,6 +280,9 @@ public class FairSchedulerConfiguration extends Configuration {
     return getBoolean(SORT_APPS_ENABLED, DEFAULT_SORT_APPS_ENABLED);
   }
 
+  public boolean isAssignAllResourceEnabled() {
+    return getBoolean(ASSIGN_ALL_RESOURCE_ENABLED, DEFAULT_ASSIGN_ALL_RESOURCE_ENABLED);
+  }
   /**
    * Parses a resource config value of a form like "1024", "1024 mb",
    * or "1024 mb, 3 vcores". If no units are given, megabytes are assumed.

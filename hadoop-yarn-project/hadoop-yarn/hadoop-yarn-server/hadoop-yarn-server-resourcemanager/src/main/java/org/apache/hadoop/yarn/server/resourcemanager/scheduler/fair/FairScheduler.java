@@ -1263,7 +1263,7 @@ public class FairScheduler extends
           if (!assignedContainer) {
             break;
           }
-          if (!shouldContinueAssigning(assignedContainers,
+          if (!getConf().isAssignAllResourceEnabled() && !shouldContinueAssigning(assignedContainers,
                   maxResourcesToAssign, assignedResource)) {
             break;
           }
