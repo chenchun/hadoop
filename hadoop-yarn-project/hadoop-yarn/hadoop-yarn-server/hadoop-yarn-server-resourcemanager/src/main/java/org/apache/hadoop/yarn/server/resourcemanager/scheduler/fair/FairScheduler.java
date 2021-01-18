@@ -1144,15 +1144,20 @@ public class FairScheduler extends
   void continuousSchedulingAttempt() throws InterruptedException {
     long start = getClock().getTime();
     List<NodeId> nodeIdList = new ArrayList<NodeId>(nodes.keySet());
-    // Sort the nodes by space available on them, so that we offer
-    // containers on emptier nodes first, facilitating an even spread. This
-    // requires holding the scheduler lock, so that the space available on a
-    // node doesn't change during the sort.
-    lock();
-    try {
-      Collections.sort(nodeIdList, nodeAvailableResourceComparator);
-    } finally {
-      unlock();
+    if (getConf().isSortNodesEnabled()) {
+      if (LOG.isDebugEnabled()) {
+        LOG.debug("isSortNodesEnabled: " + getConf().isSortNodesEnabled());
+      }
+      // Sort the nodes by space available on them, so that we offer
+      // containers on emptier nodes first, facilitating an even spread. This
+      // requires holding the scheduler lock, so that the space available on a
+      // node doesn't change during the sort.
+      lock();
+      try {
+        Collections.sort(nodeIdList, nodeAvailableResourceComparator);
+      } finally {
+        unlock();
+      }
     }
 
     // iterate all nodes

@@ -158,6 +158,10 @@ public class FairSchedulerConfiguration extends Configuration {
   public static final String ASSIGN_ALL_RESOURCE_ENABLED = CONF_PREFIX + "assign-all-resource-enabled";
   public static final boolean DEFAULT_ASSIGN_ALL_RESOURCE_ENABLED = false;
 
+  /** Whether to sort nodes when doing continous scheduling. */
+  public static final String SORT_NODES_ENABLED = CONF_PREFIX + "sort-nodes-enabled";
+  public static final boolean DEFAULT_SORT_NODES_ENABLED = true;
+
   public FairSchedulerConfiguration() {
     super();
   }
@@ -283,6 +287,11 @@ public class FairSchedulerConfiguration extends Configuration {
   public boolean isAssignAllResourceEnabled() {
     return getBoolean(ASSIGN_ALL_RESOURCE_ENABLED, DEFAULT_ASSIGN_ALL_RESOURCE_ENABLED);
   }
+
+  public boolean isSortNodesEnabled() {
+    return getBoolean(SORT_NODES_ENABLED, DEFAULT_SORT_NODES_ENABLED);
+  }
+
   /**
    * Parses a resource config value of a form like "1024", "1024 mb",
    * or "1024 mb, 3 vcores". If no units are given, megabytes are assumed.
