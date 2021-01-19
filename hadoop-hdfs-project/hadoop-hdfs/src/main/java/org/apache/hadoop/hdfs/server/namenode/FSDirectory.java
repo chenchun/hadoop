@@ -1769,7 +1769,8 @@ public class FSDirectory implements Closeable {
     INode node = FSDirectory.resolveLastINode(iip);
     int snapshot = iip.getPathSnapshotId();
     INodeAttributes nodeAttrs = node.getSnapshotINode(snapshot);
-    if (attributeProvider != null) {
+    if (attributeProvider != null
+        && attributeProvider.needRetrieveExtraInodeAttrs()) {
       // permission checking sends the full components array including the
       // first empty component for the root.  however file status
       // related calls are expected to strip out the root component according
