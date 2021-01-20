@@ -402,6 +402,23 @@ public class YarnConfiguration extends Configuration {
       RM_PREFIX + "nodemanagers.heartbeat-interval-ms";
   public static final long DEFAULT_RM_NM_HEARTBEAT_INTERVAL_MS = 1000;
 
+  /** Whether throttle NM heratbeat if RM event queue size meets threshold. */
+  public static final String RM_THROTTLE_HREARTBEAT_ENABELD =
+      RM_PREFIX + "throttle-heartbeat.enabled";
+  public static final boolean DEFAULT_RM_THROTTLE_HREARTBEAT_ENABELD = false;
+
+  public static final String RM_THROTTLE_HEARTBEAT_EVENT_THRESHOLD =
+      RM_PREFIX + "throttle-heartbeat.event-threshold";
+  public static final long DEFAULT_RM_THROTTLE_HEARTBEAT_EVENT_THRESHOLD = 10000;
+
+  public static final String RM_NM_HEARTBEAT_MIN_INTERVAL_MS =
+      RM_PREFIX + "nodemanagers.heartbeat-min-interval-ms";
+  public static final long DEFAULT_RM_NM_HEARTBEAT_MIN_INTERVAL_MS = 3000;
+
+  public static final String RM_NM_HEARTBEAT_MAX_INTERVAL_MS =
+          RM_PREFIX + "nodemanagers.heartbeat-max-interval-ms";
+  public static final long DEFAULT_RM_NM_HEARTBEAT_MAX_INTERVAL_MS = 10000;
+
   /** Number of worker threads that write the history data. */
   public static final String RM_HISTORY_WRITER_MULTI_THREADED_DISPATCHER_POOL_SIZE =
       RM_PREFIX + "history-writer.multi-threaded-dispatcher.pool-size";

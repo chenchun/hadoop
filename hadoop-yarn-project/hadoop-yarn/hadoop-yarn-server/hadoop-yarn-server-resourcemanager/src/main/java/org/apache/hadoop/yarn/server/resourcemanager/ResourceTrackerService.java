@@ -50,6 +50,7 @@ import org.apache.hadoop.yarn.api.records.NodeId;
 import org.apache.hadoop.yarn.api.records.NodeState;
 import org.apache.hadoop.yarn.api.records.Resource;
 import org.apache.hadoop.yarn.conf.YarnConfiguration;
+import org.apache.hadoop.yarn.event.AsyncDispatcher;
 import org.apache.hadoop.yarn.exceptions.YarnException;
 import org.apache.hadoop.yarn.exceptions.YarnRuntimeException;
 import org.apache.hadoop.yarn.factories.RecordFactory;
@@ -106,6 +107,11 @@ public class ResourceTrackerService extends AbstractService implements
   private final WriteLock writeLock;
 
   private long nextHeartBeatInterval;
+  // NM heart beat throttle related
+  private boolean throttleHeartBeatEnabled;
+  private long throttleEventThreshold;
+  private long heartBeatMinInterval;
+  private long heartBeatMaxInterval;
   private Server server;
   private InetSocketAddress resourceTrackerAddress;
   private String minimumNodeManagerVersion;
@@ -149,6 +155,31 @@ public class ResourceTrackerService extends AbstractService implements
       throw new YarnRuntimeException("Invalid Configuration. "
           + YarnConfiguration.RM_NM_HEARTBEAT_INTERVAL_MS
           + " should be larger than 0.");
+    }
+
+    throttleHeartBeatEnabled =
+        conf.getBoolean(YarnConfiguration.RM_THROTTLE_HREARTBEAT_ENABELD,
+            YarnConfiguration.DEFAULT_RM_THROTTLE_HREARTBEAT_ENABELD);
+    if (throttleHeartBeatEnabled) {
+      throttleEventThreshold =
+         conf.getLong(YarnConfiguration.RM_THROTTLE_HEARTBEAT_EVENT_THRESHOLD,
+             YarnConfiguration.DEFAULT_RM_THROTTLE_HEARTBEAT_EVENT_THRESHOLD);
+      if (throttleEventThreshold < 0) {
+        throw new YarnRuntimeException("Invalid Configuration. "
+            + YarnConfiguration.RM_THROTTLE_HEARTBEAT_EVENT_THRESHOLD
+            + " should be larger than 0.");
+      }
+      heartBeatMinInterval =
+          conf.getLong(YarnConfiguration.RM_NM_HEARTBEAT_MIN_INTERVAL_MS,
+              YarnConfiguration.DEFAULT_RM_NM_HEARTBEAT_MIN_INTERVAL_MS);
+      heartBeatMaxInterval =
+          conf.getLong(YarnConfiguration.RM_NM_HEARTBEAT_MAX_INTERVAL_MS,
+              YarnConfiguration.DEFAULT_RM_NM_HEARTBEAT_MAX_INTERVAL_MS);
+      if (heartBeatMinInterval <=0 || heartBeatMinInterval > heartBeatMaxInterval) {
+        throw new YarnRuntimeException("Invalid Configuration. "
+            + YarnConfiguration.RM_NM_HEARTBEAT_MIN_INTERVAL_MS + " or "
+            + YarnConfiguration.RM_NM_HEARTBEAT_MAX_INTERVAL_MS);
+      }
     }
 
     minAllocMb = conf.getInt(
@@ -535,11 +566,23 @@ public class ResourceTrackerService extends AbstractService implements
           message);
     }
 
+    long heartBeatInterval = nextHeartBeatInterval;
+    if (throttleHeartBeatEnabled) {
+      int rmQueueSize = ((AsyncDispatcher) rmContext.getDispatcher()).getEventQueueSize();
+      if (rmQueueSize >= throttleEventThreshold) {
+        heartBeatInterval = (long)(Math.random() * (heartBeatMaxInterval - heartBeatMinInterval))
+             + heartBeatMinInterval;
+      }
+    }
+    if (LOG.isDebugEnabled()) {
+      LOG.info("Next heart beat interval for node " + nodeId + " is " + heartBeatInterval);
+    }
+
     // Heartbeat response
     NodeHeartbeatResponse nodeHeartBeatResponse =
         YarnServerBuilderUtils.newNodeHeartbeatResponse(
             getNextResponseId(lastNodeHeartbeatResponse.getResponseId()),
-            NodeAction.NORMAL, null, null, null, null, nextHeartBeatInterval);
+            NodeAction.NORMAL, null, null, null, null, heartBeatInterval);
     rmNode.setAndUpdateNodeHeartbeatResponse(nodeHeartBeatResponse);
 
     populateKeys(request, nodeHeartBeatResponse);
