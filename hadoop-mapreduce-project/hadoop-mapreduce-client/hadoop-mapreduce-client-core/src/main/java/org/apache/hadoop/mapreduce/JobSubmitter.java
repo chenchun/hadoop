@@ -52,6 +52,7 @@ import org.apache.hadoop.mapreduce.filecache.DistributedCache;
 import org.apache.hadoop.mapreduce.protocol.ClientProtocol;
 import org.apache.hadoop.mapreduce.security.TokenCache;
 import org.apache.hadoop.mapreduce.split.JobSplitWriter;
+import org.apache.hadoop.util.DefaultFsUtil;
 import org.apache.hadoop.security.Credentials;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.security.authorize.AccessControlList;
@@ -245,6 +246,11 @@ class JobSubmitter {
       ReservationId reservationId = job.getReservationId();
       if (reservationId != null) {
         conf.set(MRJobConfig.RESERVATION_ID, reservationId.toString());
+      }
+
+      if (DefaultFsUtil.rbfRedirectEnable(conf)) {
+        DefaultFsUtil.replaceDefaultFs(conf);
+        DefaultFsUtil.removeRbfRedirectConf(conf);
       }
 
       // Write job file to submit dir
