@@ -775,10 +775,13 @@ public class DFSUtilClient {
    * @return
    */
   public static boolean needProxy(String hosts, URI uri, boolean defaultValue) {
-    String host = uri.getHost();
     if (hosts == null) {
       return defaultValue;
     } else {
+      if (uri == null) {
+        return false;
+      }
+      String host = uri.getHost();
       return stringToSet(hosts).contains(host);
     }
   }
