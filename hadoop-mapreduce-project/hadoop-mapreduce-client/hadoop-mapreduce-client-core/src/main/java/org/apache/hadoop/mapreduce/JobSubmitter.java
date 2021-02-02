@@ -248,11 +248,6 @@ class JobSubmitter {
         conf.set(MRJobConfig.RESERVATION_ID, reservationId.toString());
       }
 
-      if (DefaultFsUtil.rbfRedirectEnable(conf)) {
-        DefaultFsUtil.replaceDefaultFs(conf);
-        DefaultFsUtil.removeRbfRedirectConf(conf);
-      }
-
       // Write job file to submit dir
       startTime = System.currentTimeMillis();
       writeConf(conf, submitJobFile);
