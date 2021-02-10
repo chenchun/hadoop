@@ -53,6 +53,7 @@ public class CGroupsElasticMemoryResourceHandlerImpl implements MemoryResourceHa
   private int swappiness = 0;
   private int over_mb;
   private int over_times;
+  private boolean cgroup_oom;
 
   CGroupsElasticMemoryResourceHandlerImpl(CGroupsHandler cGroupsHandler) {
     this.cGroupsHandler = cGroupsHandler;
@@ -106,6 +107,10 @@ public class CGroupsElasticMemoryResourceHandlerImpl implements MemoryResourceHa
         YarnConfiguration.NM_RESOURCE_MEM_OVER_USAGE_MB,
         YarnConfiguration.DEFAULT_NM_RESOURCE_MEM_OVER_USAGE_MB);
 
+    this.cgroup_oom = conf.getBoolean(
+        YarnConfiguration.NM_EMC_CGROUP_OOM_ENABLE,
+        YarnConfiguration.DEFAULT_NM_EMC_CGROUP_OOM_ENABLE);
+
     cGroupsHandler.mountCGroupController(MEMORY);
     cGroupsHandler.updateCGroupParam(MEMORY, "",
         CGroupsHandler.CGROUP_PARAM_MEMORY_HARD_LIMIT_BYTES,
@@ -116,9 +121,15 @@ public class CGroupsElasticMemoryResourceHandlerImpl implements MemoryResourceHa
     cGroupsHandler.updateCGroupParam(MEMORY, "",
         CGroupsHandler.CGROUP_PARAM_MEMORY_SWAPPINESS,
         String.valueOf(swappiness));
-    cGroupsHandler.updateCGroupParam(MEMORY, "",
-        CGroupsHandler.CGROUP_PARAM_MEMORY_OOM_CONTROL,
-        String.valueOf("1"));
+    if (this.cgroup_oom) {
+      cGroupsHandler.updateCGroupParam(MEMORY, "",
+              CGroupsHandler.CGROUP_PARAM_MEMORY_OOM_CONTROL,
+              String.valueOf("0"));
+    } else {
+      cGroupsHandler.updateCGroupParam(MEMORY, "",
+              CGroupsHandler.CGROUP_PARAM_MEMORY_OOM_CONTROL,
+              String.valueOf("1"));
+    }
     cGroupsHandler.updateCGroupParam(MEMORY, "",
         CGroupsHandler.CGROUP_PARAM_MEMORY_USE_HIERARCHY,
         String.valueOf("1"));
@@ -164,7 +175,18 @@ public class CGroupsElasticMemoryResourceHandlerImpl implements MemoryResourceHa
                 String.valueOf(containerMem + overMemMb) + "M");
       } catch (ResourceHandlerException re) {
         cGroupsHandler.deleteCGroup(MEMORY, cgroupId);
-        LOG.warn("Could not update cgroup for container", re);
+        LOG.warn("Could not update cgroup limit for container", re);
+        throw re;
+      }
+
+      // must enable container cgroup oom when limit is set
+      try {
+        cGroupsHandler.updateCGroupParam(MEMORY, cgroupId,
+                CGroupsHandler.CGROUP_PARAM_MEMORY_OOM_CONTROL,
+                String.valueOf("0"));
+      } catch (ResourceHandlerException re) {
+        cGroupsHandler.deleteCGroup(MEMORY, cgroupId);
+        LOG.warn("Could not update cgroup oom control for container", re);
         throw re;
       }
     }

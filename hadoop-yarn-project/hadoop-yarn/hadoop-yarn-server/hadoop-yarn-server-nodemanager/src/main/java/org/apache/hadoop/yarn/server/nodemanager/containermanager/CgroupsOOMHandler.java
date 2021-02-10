@@ -55,6 +55,8 @@ public class CgroupsOOMHandler extends AbstractService {
   // Path to the file memory.oom_control
   private String memoryCgroupPath;
 
+  private boolean cgroup_oom = false;
+
   private ConcurrentHashMap<ContainerId, Container> activedContainers =
       new ConcurrentHashMap<ContainerId, Container>();
 
@@ -75,6 +77,11 @@ public class CgroupsOOMHandler extends AbstractService {
       super.serviceInit(conf);
       return;
     }
+
+    this.cgroup_oom = conf.getBoolean(
+            YarnConfiguration.NM_EMC_CGROUP_OOM_ENABLE,
+            YarnConfiguration.DEFAULT_NM_EMC_CGROUP_OOM_ENABLE);
+    LOG.info("emc enabled with cgroup oom config:" + this.cgroup_oom);
 
     if (!(lce instanceof LinuxContainerExecutor)) {
       throw new RuntimeException("enable emc, but not using linuxContainerExecutor");
@@ -101,7 +108,8 @@ public class CgroupsOOMHandler extends AbstractService {
   }
 
   private boolean isEnabled() {
-    return this.oomHandlerEnable;
+    // if cgroup oom is enabled, no need to start thread to listen event fd and kill job, just by cgroup oom
+    return this.oomHandlerEnable && !this.cgroup_oom;
   }
 
   @Override

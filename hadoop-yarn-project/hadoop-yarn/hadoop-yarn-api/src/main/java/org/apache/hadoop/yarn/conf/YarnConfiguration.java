@@ -1020,6 +1020,11 @@ public class YarnConfiguration extends Configuration {
   public static final String NM_KILL_CONTAINER_POLICY =
           NM_PREFIX + "kill-container.policy";
 
+  /** enable killing task by cgroup oom with emc enabled */
+  public static final String NM_EMC_CGROUP_OOM_ENABLE =
+          NM_PREFIX + "emc.cgroup-oom-enable";
+  public static final boolean DEFAULT_NM_EMC_CGROUP_OOM_ENABLE = false;
+
   @Private
   public static final String NM_MEMORY_RESOURCE_CGROUPS_SWAPPINESS =
       NM_MEMORY_RESOURCE_PREFIX + "cgroups.swappiness";
