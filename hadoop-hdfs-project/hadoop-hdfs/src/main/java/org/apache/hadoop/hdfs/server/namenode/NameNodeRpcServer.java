@@ -770,7 +770,8 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     try {
       PermissionStatus perm = new PermissionStatus(getRemoteUser()
           .getShortUserName(), null, masked);
-      status = namesystem.startFile(src, perm, clientName, clientMachine,
+      status = namesystem.startFile(pathReflector.reflect(src),
+          perm, clientName, clientMachine,
           flag.get(), createParent, replication, blockSize, supportedVersions,
           cacheEntry != null);
     } finally {
