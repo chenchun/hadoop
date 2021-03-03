@@ -60,6 +60,8 @@ public class FSParentQueue extends FSQueue {
   // TODO: fix me, change it to a readlock to resolve deadlock problem temporarily.
   private Lock writeLock = rwLock.readLock();
 
+  private boolean showRealDemand;
+
   public FSParentQueue(String name, FairScheduler scheduler,
       FSParentQueue parent) {
     super(name, scheduler, parent);
@@ -150,6 +152,7 @@ public class FSParentQueue extends FSQueue {
     // Compute demand by iterating through apps in the queue
     // Limit demand to maxResources
     Resource maxRes = scheduler.getAllocationConfiguration().getMaxResources(getName());
+    showRealDemand = scheduler.getConf().getShowRealDemand();
     writeLock.lock();
     try {
       demand = Resources.createResource(0);
@@ -163,11 +166,17 @@ public class FSParentQueue extends FSQueue {
         }
         demand = Resources.add(demand, toAdd);
         if (demand.getMemorySize() < 0 || demand.getVirtualCores() < 0) {
-          demand = maxRes;
-        } else {
+          if (!showRealDemand) {
+                demand = maxRes;
+            } else {
+              demand.setMemorySize(Integer.MAX_VALUE);
+              demand.setVirtualCores(Integer.MAX_VALUE);
+              break;
+          }
+        } else if(!showRealDemand){
           demand = Resources.componentwiseMin(demand, maxRes);
         }
-        if (Resources.equals(demand, maxRes)) {
+        if (Resources.equals(demand, maxRes) && !showRealDemand){
           break;
         }
       }

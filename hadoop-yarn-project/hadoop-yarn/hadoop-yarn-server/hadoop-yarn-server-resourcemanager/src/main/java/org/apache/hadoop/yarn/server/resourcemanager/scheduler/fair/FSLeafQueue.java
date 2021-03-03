@@ -75,6 +75,7 @@ public class FSLeafQueue extends FSQueue {
   private Map<String, Integer> assignedContainersForApp;
   private int maxAssignForSameApp;
 
+  private boolean showRealDemand;
 
   private final ActiveUsersManager activeUsersManager;
   public static final List<FSQueue> EMPTY_LIST = Collections.emptyList();
@@ -259,17 +260,18 @@ public class FSLeafQueue extends FSQueue {
     // Compute demand by iterating through apps in the queue
     // Limit demand to maxResources
     Resource maxRes = scheduler.getAllocationConfiguration().getMaxResources(getName());
+    showRealDemand = scheduler.getConf().getShowRealDemand();
     demand = Resources.createResource(0);
     readLock.lock();
     try {
       for (FSAppAttempt sched : runnableApps) {
-        if (Resources.equals(demand, maxRes)) {
+        if (Resources.equals(demand, maxRes) && !showRealDemand) {
           break;
         }
         updateDemandForApp(sched, maxRes);
       }
       for (FSAppAttempt sched : nonRunnableApps) {
-        if (Resources.equals(demand, maxRes)) {
+        if (Resources.equals(demand, maxRes) && !showRealDemand) {
           break;
         }
         updateDemandForApp(sched, maxRes);
@@ -295,8 +297,13 @@ public class FSLeafQueue extends FSQueue {
     }
     demand = Resources.add(demand, toAdd);
     if (demand.getMemorySize() < 0 || demand.getVirtualCores() < 0) {
-      demand = maxRes;
-    } else {
+      if (!showRealDemand) {
+        demand = maxRes;
+      } else {
+        demand.setMemorySize(Integer.MAX_VALUE);
+        demand.setVirtualCores(Integer.MAX_VALUE);
+      }
+    } else if(!showRealDemand){
       demand = Resources.componentwiseMin(demand, maxRes);
     }
   }

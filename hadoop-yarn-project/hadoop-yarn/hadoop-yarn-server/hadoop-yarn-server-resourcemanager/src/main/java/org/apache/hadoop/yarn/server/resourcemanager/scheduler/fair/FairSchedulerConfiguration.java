@@ -164,6 +164,9 @@ public class FairSchedulerConfiguration extends Configuration {
 
   public static final String MAX_ASSIGN_FOR_SAME_APP = CONF_PREFIX + "max-assign-for-same-app";
   public static final int DEFAULT_MAX_ASSIGN_FOR_SAME_APP = -1;
+  /** Whether to allow demand to exceed max allocation*/
+  public static final String SHOW_REAL_DEMAND = CONF_PREFIX + "show-real-demand";
+  public static final boolean DEFAULT_SHOW_REAL_DEMAND = false;
 
   public FairSchedulerConfiguration() {
     super();
@@ -322,6 +325,10 @@ public class FairSchedulerConfiguration extends Configuration {
 
   public long getUpdateInterval() {
     return getLong(UPDATE_INTERVAL_MS, DEFAULT_UPDATE_INTERVAL_MS);
+  }
+
+  public boolean getShowRealDemand() {
+    return getBoolean(SHOW_REAL_DEMAND, DEFAULT_SHOW_REAL_DEMAND);
   }
   
   private static int findResource(String val, String units)
