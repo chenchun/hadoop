@@ -22,11 +22,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
-import java.util.TreeSet;
 
 import com.google.common.annotations.VisibleForTesting;
 import org.apache.commons.logging.Log;
@@ -70,6 +71,11 @@ public class FSLeafQueue extends FSQueue {
   // Track the AM resource usage for this queue
   private Resource amResourceUsage;
 
+  private String lastScheduledNodeId;
+  private Map<String, Integer> assignedContainersForApp;
+  private int maxAssignForSameApp;
+
+
   private final ActiveUsersManager activeUsersManager;
   public static final List<FSQueue> EMPTY_LIST = Collections.emptyList();
 
@@ -80,6 +86,9 @@ public class FSLeafQueue extends FSQueue {
     this.lastTimeAtFairShareThreshold = scheduler.getClock().getTime();
     activeUsersManager = new ActiveUsersManager(getMetrics());
     amResourceUsage = Resource.newInstance(0, 0);
+    assignedContainersForApp = new HashMap<>();
+    lastScheduledNodeId = "";
+    maxAssignForSameApp = scheduler.getConf().getMaxAssignForSameApp();
   }
   
   public void addApp(FSAppAttempt app, boolean runnable) {
@@ -376,6 +385,10 @@ public class FSLeafQueue extends FSQueue {
   private Resource assignContainerWithoutSort(FSSchedulerNode node) {
     readLock.lock();
     List<FSAppAttempt> apps = new ArrayList<>(runnableApps);
+    if (maxAssignForSameApp > 0 && !lastScheduledNodeId.equals(node.getNodeName())) {
+      assignedContainersForApp.clear();
+      lastScheduledNodeId = node.getNodeName();
+    }
     readLock.unlock();
 
     Resource totalAssigned = Resources.none();
@@ -392,6 +405,18 @@ public class FSLeafQueue extends FSQueue {
       }
       if (SchedulerAppUtils.isPlaceBlacklisted(sched, node, LOG)) {
         continue;
+      }
+      if (maxAssignForSameApp > 0) {
+        int max = 0;
+        if (assignedContainersForApp.containsKey(sched.getName())) {
+          max = assignedContainersForApp.get(sched.getName());
+          if (max > maxAssignForSameApp) {
+            LOG.debug(sched.getName() + " has been allocated too many containers, skip assign container for it.");
+            continue;
+          }
+        }
+        max += 1;
+        assignedContainersForApp.put(sched.getName(), max);
       }
 
       Resource assigned = sched.assignContainer(node);
