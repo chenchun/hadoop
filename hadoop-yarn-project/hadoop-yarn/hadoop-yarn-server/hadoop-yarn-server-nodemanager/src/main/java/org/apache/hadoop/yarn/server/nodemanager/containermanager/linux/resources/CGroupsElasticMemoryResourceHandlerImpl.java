@@ -189,6 +189,17 @@ public class CGroupsElasticMemoryResourceHandlerImpl implements MemoryResourceHa
         LOG.warn("Could not update cgroup oom control for container", re);
         throw re;
       }
+
+      // record memory request to soft limit file
+      try {
+        cGroupsHandler.updateCGroupParam(MEMORY, cgroupId,
+                CGroupsHandler.CGROUP_PARAM_MEMORY_SOFT_LIMIT_BYTES,
+                String.valueOf(containerMem) + "M");
+      } catch (ResourceHandlerException re) {
+        cGroupsHandler.deleteCGroup(MEMORY, cgroupId);
+        LOG.warn("Could not update cgroup soft limit for container", re);
+        throw re;
+      }
     }
 
     List<PrivilegedOperation> ret = new ArrayList<>();
