@@ -2739,6 +2739,10 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
       writeUnlock("completeFile");
     }
     getEditLog().logSync();
+
+    if (success) {
+      logAuditEvent(true, "close", src);
+    }
     return success;
   }
 
