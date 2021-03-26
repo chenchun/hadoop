@@ -25,6 +25,7 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.CommonConfigurationKeys;
+import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.ha.HAAdmin;
 import org.apache.hadoop.ha.HAServiceTarget;
 import org.apache.hadoop.hdfs.DFSConfigKeys;
@@ -115,6 +116,12 @@ public class DFSHAAdmin extends HAAdmin {
         printUsage(errOut);
         return -1;
       }
+
+      // set global conf to the final composite distributed configuration.
+      Configuration distConf = new Path("hdfs://" + nameserviceId + "/")
+          .getFileSystem(getConf()).getConf();
+      setConf(distConf);
+
       argv = Arrays.copyOfRange(argv, i, argv.length);
     }
 
