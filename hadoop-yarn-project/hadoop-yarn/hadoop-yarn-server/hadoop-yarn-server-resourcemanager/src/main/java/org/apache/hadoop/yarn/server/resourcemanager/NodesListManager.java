@@ -392,12 +392,8 @@ public class NodesListManager extends CompositeService implements
       LOG.debug(eventNode + " reported unusable");
       for(RMApp app: rmContext.getRMApps().values()) {
         if (!app.isAppFinalStateStored()) {
-          this.rmContext
-              .getDispatcher()
-              .getEventHandler()
-              .handle(
-                  new RMAppNodeUpdateEvent(app.getApplicationId(), eventNode,
-                      RMAppNodeUpdateType.NODE_UNUSABLE));
+          app.handle(new RMAppNodeUpdateEvent(app.getApplicationId(), eventNode,
+              RMAppNodeUpdateType.NODE_UNUSABLE));
         }
       }
       break;
