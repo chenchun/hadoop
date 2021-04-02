@@ -22,6 +22,9 @@ import com.google.common.base.Joiner;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -48,7 +51,7 @@ import org.apache.hadoop.util.ProcessUtils;
  * //  -b bufsize        frame buffer size (long)
  * //  -t                profile different threads separately
  * //  -s                simple class names instead of FQN
- * //  -o fmt[,fmt...]   output format: summary|traces|flat|collapsed|svg|tree|jfr
+ * //  -o fmt[,fmt...]   output format: summary|traces|flat|collapsed|svg|tree|jfr|html
  * //  --width px        SVG width pixels (integer)
  * //  --height px       SVG frame height pixels (integer)
  * //  --minwidth px     skip frames smaller than px (double)
@@ -146,9 +149,12 @@ public class ProfileServlet extends HttpServlet {
     TRACES,
     FLAT,
     COLLAPSED,
+    // No SVG in 2.x asyncprofiler.
     SVG,
     TREE,
-    JFR
+    JFR,
+    // In 2.x asyncprofiler, this is how you get flamegraphs.
+    HTML
   }
 
   private transient Lock profilerLock = new ReentrantLock();
@@ -212,6 +218,7 @@ public class ProfileServlet extends HttpServlet {
         int lockTimeoutSecs = 3;
         if (profilerLock.tryLock(lockTimeoutSecs, TimeUnit.SECONDS)) {
           try {
+            checkOutput();
             File outputFile = new File(OUTPUT_DIR, "async-prof-pid-" + pid + "-" +
                 event.name().toLowerCase() + "-" + ID_GEN.incrementAndGet() + "." +
                 output.name().toLowerCase());
@@ -390,10 +397,21 @@ public class ProfileServlet extends HttpServlet {
       try {
         return Output.valueOf(outputArg.trim().toUpperCase());
       } catch (IllegalArgumentException e) {
-        return Output.SVG;
+        return Output.HTML;
       }
     }
-    return Output.SVG;
+    return Output.HTML;
+  }
+
+  private void checkOutput() {
+    Path tmpDir = Paths.get(ProfileServlet.OUTPUT_DIR);
+    if (Files.notExists(tmpDir)) {
+      try {
+        Files.createDirectories(tmpDir);
+      } catch (IOException e) {
+        LOG.warn("Failed to create tmp directory: ", e);
+      }
+    }
   }
 
   private static void setResponseHeader(final HttpServletResponse response) {
@@ -439,7 +457,7 @@ public class ProfileServlet extends HttpServlet {
       resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
       setResponseHeader(resp);
       resp.getWriter().write("The profiler servlet was disabled at startup.\n\n" +
-          "Please ensure the prerequsites for the Profiler Servlet have been installed and the\n" +
+          "Please ensure the prerequisites for the Profiler Servlet have been installed and the\n" +
           "environment is properly configured.\n");
       return;
     }
