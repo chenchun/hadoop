@@ -20,6 +20,7 @@ package org.apache.hadoop.yarn.api.records.impl.pb;
 
 import java.nio.ByteBuffer;
 
+import org.apache.commons.lang.StringUtils;
 import org.apache.hadoop.classification.InterfaceAudience.Private;
 import org.apache.hadoop.classification.InterfaceStability.Unstable;
 import org.apache.hadoop.yarn.api.protocolrecords.ApplicationsRequestScope;
@@ -82,7 +83,7 @@ public class ProtoUtils {
     return ContainerStateProto.valueOf(CONTAINER_STATE_PREFIX + e.name());
   }
   public static ContainerState convertFromProtoFormat(ContainerStateProto e) {
-    return ContainerState.valueOf(e.name().replace(CONTAINER_STATE_PREFIX, ""));
+    return ContainerState.valueOf(StringUtils.replace(e.name(), CONTAINER_STATE_PREFIX, ""));
   }
 
   /*
@@ -93,7 +94,7 @@ public class ProtoUtils {
     return NodeStateProto.valueOf(NODE_STATE_PREFIX + e.name());
   }
   public static NodeState convertFromProtoFormat(NodeStateProto e) {
-    return NodeState.valueOf(e.name().replace(NODE_STATE_PREFIX, ""));
+    return NodeState.valueOf(StringUtils.replace(e.name(), NODE_STATE_PREFIX, ""));
   }
   
   /*
@@ -127,8 +128,8 @@ public class ProtoUtils {
   }
   public static YarnApplicationAttemptState convertFromProtoFormat(
       YarnApplicationAttemptStateProto e) {
-    return YarnApplicationAttemptState.valueOf(e.name().replace(
-        YARN_APPLICATION_ATTEMPT_STATE_PREFIX, ""));
+    return YarnApplicationAttemptState.valueOf(StringUtils.replace(e.name(),
+            YARN_APPLICATION_ATTEMPT_STATE_PREFIX, ""));
   }
 
   /*
@@ -162,7 +163,8 @@ public class ProtoUtils {
     return FinalApplicationStatusProto.valueOf(FINAL_APPLICATION_STATUS_PREFIX + e.name());
   }
   public static FinalApplicationStatus convertFromProtoFormat(FinalApplicationStatusProto e) {
-    return FinalApplicationStatus.valueOf(e.name().replace(FINAL_APPLICATION_STATUS_PREFIX, ""));
+    return FinalApplicationStatus.valueOf(StringUtils.replace(e.name(),
+            FINAL_APPLICATION_STATUS_PREFIX, ""));
   }
 
   /*
@@ -222,7 +224,7 @@ public class ProtoUtils {
     return QueueStateProto.valueOf(QUEUE_STATE_PREFIX + e.name());
   }
   public static QueueState convertFromProtoFormat(QueueStateProto e) {
-    return QueueState.valueOf(e.name().replace(QUEUE_STATE_PREFIX, ""));
+    return QueueState.valueOf(StringUtils.replace(e.name(),QUEUE_STATE_PREFIX, ""));
   }
 
   /*
@@ -233,7 +235,7 @@ public class ProtoUtils {
     return QueueACLProto.valueOf(QUEUE_ACL_PREFIX + e.name());
   }
   public static QueueACL convertFromProtoFormat(QueueACLProto e) {
-    return QueueACL.valueOf(e.name().replace(QUEUE_ACL_PREFIX, ""));
+    return QueueACL.valueOf(StringUtils.replace(e.name(), QUEUE_ACL_PREFIX, ""));
   }
 
 
@@ -250,7 +252,7 @@ public class ProtoUtils {
 
   public static ApplicationAccessType convertFromProtoFormat(
       ApplicationAccessTypeProto e) {
-    return ApplicationAccessType.valueOf(e.name().replace(
+    return ApplicationAccessType.valueOf(StringUtils.replace(e.name(),
         APP_ACCESS_TYPE_PREFIX, ""));
   }
   
