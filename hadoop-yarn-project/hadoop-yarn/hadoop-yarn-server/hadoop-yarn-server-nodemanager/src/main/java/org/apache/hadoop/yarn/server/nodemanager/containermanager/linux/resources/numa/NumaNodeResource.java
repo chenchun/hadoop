@@ -157,6 +157,24 @@ public class NumaNodeResource {
     usedCpus += cpus;
   }
 
+  /**
+   * Return available memory resource quantity.
+   *
+   * @return available memory resource
+   */
+  public long availableMemory() {
+    return totalMemory - usedMemory;
+  }
+
+  /**
+   * Return available cpu resource quantity.
+   *
+   * @return available cpu resource
+   */
+  public long availableCpus() {
+    return totalCpus - usedCpus;
+  }
+
   @Override
   public String toString() {
     return "Node Id:" + nodeId + "\tMemory:" + totalMemory + "\tCPus:"

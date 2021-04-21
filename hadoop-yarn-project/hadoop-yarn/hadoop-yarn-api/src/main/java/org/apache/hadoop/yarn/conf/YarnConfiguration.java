@@ -993,6 +993,12 @@ public class YarnConfiguration extends Configuration {
   public static final String DEFAULT_NM_RESOURCE_RESERVED_PHYSICAL_CPU_LIST =
           "NONE";
 
+  /** If allocate limited CPU sets for containers. */
+  public static final String NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET_NUMA_AWARENESS =
+          NM_PREFIX + "resource.limited-physical-cpu-set-numa-awareness";
+  public static final boolean DEFAULT_NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET_NUMA_AWARENESS = false;
+
+
   /**
    * Over usage will limit cpu or memory resource by setting the max over usage number or times,
    * it will choose the min value between over usage number and times value.
@@ -2556,6 +2562,12 @@ public class YarnConfiguration extends Configuration {
       + "numa-awareness.numactl.cmd";
   public static final String DEFAULT_NM_NUMA_AWARENESS_NUMACTL_CMD =
       "/usr/bin/numactl";
+  public static final String NM_NUMA_AWARENESS_ALLOCATE_BASED_MEMORY = NM_PREFIX
+          + "numa-awareness.allocate-based-memory";
+  public static final boolean DEFAULT_NM_NUMA_AWARENESS_ALLOCATE_BASED_MEMORY = false;
+  public static final String NM_NUMA_AWARENESS_ALLOCATE_MEMORY_WEIGHT = NM_PREFIX
+          + "numa-awareness.allocate-memory-weight";
+  public static final float DEFAULT_NM_NUMA_AWARENESS_ALLOCATE_MEMORY_WEIGHT = (float)0.5;
 
   public YarnConfiguration() {
     super();

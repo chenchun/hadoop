@@ -25,21 +25,23 @@ import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.classification.InterfaceStability;
 import org.apache.hadoop.conf.Configuration;
+import org.apache.hadoop.util.StringUtils;
 import org.apache.hadoop.yarn.api.records.ContainerId;
 import org.apache.hadoop.yarn.api.records.Resource;
 import org.apache.hadoop.yarn.conf.YarnConfiguration;
+import org.apache.hadoop.yarn.exceptions.YarnException;
+import org.apache.hadoop.yarn.server.nodemanager.Context;
 import org.apache.hadoop.yarn.server.nodemanager.containermanager.container.Container;
 import org.apache.hadoop.yarn.server.nodemanager.containermanager.linux.privileged.PrivilegedOperation;
+import org.apache.hadoop.yarn.server.nodemanager.containermanager.linux.resources.numa.NumaResourceAllocation;
+import org.apache.hadoop.yarn.server.nodemanager.containermanager.linux.resources.numa.NumaResourceAllocator;
 import org.apache.hadoop.yarn.server.nodemanager.util.NodeManagerHardwareUtils;
 import org.apache.hadoop.yarn.util.ResourceCalculatorPlugin;
 import org.apache.hadoop.yarn.util.LinuxResourceCalculatorPlugin;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
+import java.util.*;
 
 /**
  * An implementation for using CGroups to restrict CPU usage on some of cores
@@ -59,16 +61,25 @@ public class CGroupsCpuSetResourceHandlerImpl implements CpuResourceHandler {
   private String cpumems;
   private String totalCpus;
   private String cpusetPath;
+  private boolean cpusetNumaEnabled;
+  private NumaResourceAllocator numaResourceAllocator;
+  private HashMap<String, String> numacpus = new HashMap<String, String>();
   private static final CGroupsHandler.CGroupController CPUSET =
           CGroupsHandler.CGroupController.CPUSET;
 
-  CGroupsCpuSetResourceHandlerImpl(CGroupsHandler cGroupsHandler) {
+  CGroupsCpuSetResourceHandlerImpl(CGroupsHandler cGroupsHandler, Context nmContext) {
     this.cGroupsHandler = cGroupsHandler;
+    numaResourceAllocator = new NumaResourceAllocator(nmContext);
   }
 
   @Override
   public List<PrivilegedOperation> bootstrap(Configuration conf)
           throws ResourceHandlerException {
+    try {
+      numaResourceAllocator.init(conf);
+    } catch (YarnException e) {
+      throw new ResourceHandlerException(e);
+    }
     return bootstrap(
             new LinuxResourceCalculatorPlugin(), conf);
   }
@@ -84,6 +95,10 @@ public class CGroupsCpuSetResourceHandlerImpl implements CpuResourceHandler {
     boolean cpusetEnabled = conf.getBoolean(
             YarnConfiguration.NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET,
             YarnConfiguration.DEFAULT_NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET);
+    // cpusetNumaEnabled must be in the condition of cpusetEnabled
+    this.cpusetNumaEnabled = cpusetEnabled && conf.getBoolean(
+            YarnConfiguration.NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET_NUMA_AWARENESS,
+            YarnConfiguration.DEFAULT_NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET_NUMA_AWARENESS);
 
     // get total cpuset.cpus value
     try {
@@ -110,10 +125,11 @@ public class CGroupsCpuSetResourceHandlerImpl implements CpuResourceHandler {
       yarnProcessors = (lxplugin.getNumProcessors() * NodeManagerHardwareUtils.getNodeCpuPercentage(conf)) / 100.0f;
 
       HashMap<Integer, ArrayList<Integer>> systemProcessors = lxplugin.getCpuSets();
-      cpusets = getRestrictCpus(systemProcessors, reservedCpuMap, (int) yarnProcessors);
+      setRestrictCpus(systemProcessors, reservedCpuMap, (int) yarnProcessors);
     } else {
       cpusets = totalCpus;
     }
+    LOG.info("cpuset result: total available cores: " + cpusets + ", numa cores: " + numacpus);
 
     // get cpuset.mems value
     try {
@@ -189,66 +205,90 @@ public class CGroupsCpuSetResourceHandlerImpl implements CpuResourceHandler {
   }
 
   @InterfaceAudience.Private
-  private String getRestrictCpus(HashMap<Integer, ArrayList<Integer>> systemCpuSets,
+  private void setRestrictCpus(HashMap<Integer, ArrayList<Integer>> systemCpuSets,
                                  HashMap<Integer, Boolean> reservedCpuSets, int processors) {
-    String limitedCpus;
-    ArrayList<Integer> cpulist;
+    ArrayList<Integer> cpuList = new ArrayList<Integer>();
+    HashMap<Integer, ArrayList<Integer>> numaList = new HashMap<Integer, ArrayList<Integer>>();
 
     if (reservedCpuSets.size() == 0 && processors == 0)
       throw new IllegalArgumentException("both reserved cpu list and cpu percent num is 0!");
 
-    cpulist = new ArrayList<Integer>();
     if (reservedCpuSets.size() != 0 ) {
       LOG.info("assign cpu set based on reserved cpu list:" + reservedCpuSets.toString());
-      for (ArrayList<Integer> processorlist : systemCpuSets.values()) {
-        for (int i = 0; i < processorlist.size(); i++) {
-          int cpuId = processorlist.get(i);
-          if (!reservedCpuSets.containsKey(cpuId))
-            cpulist.add(cpuId);
-        }
-      }
     } else {
       LOG.info("assign cpu set based on percent cpu number:" + processors);
-      for (ArrayList<Integer> processorlist : systemCpuSets.values()) {
-        int processnum = Math.min(processorlist.size(), processors);
+    }
+    for (Map.Entry<Integer, ArrayList<Integer>> entry : systemCpuSets.entrySet()) {
+      // NUMA cpu list
+      Integer phyid = entry.getKey();
+      ArrayList<Integer> result = numaList.get(phyid);
+      if (result == null) {
+        result = new ArrayList<Integer>();
+        numaList.put(phyid, result);
+      }
+
+      ArrayList<Integer> processorList = entry.getValue();
+      int processnum = processorList.size();
+      if (reservedCpuSets.size() == 0 ) {
+        processnum = Math.min(processorList.size(), processors);
         if (processnum == 0)
           break;
-        for (int i = 0; i < processnum; i++) {
-          cpulist.add(processorlist.get(i));
+      }
+
+      for (int i = 0; i < processnum; i++) {
+        int cpuId = processorList.get(i);
+        if (reservedCpuSets.size() != 0) {
+          if (!reservedCpuSets.containsKey(cpuId)) {
+            cpuList.add(cpuId);
+            result.add(cpuId);
+          }
+        } else {
+          cpuList.add(cpuId);
+          result.add(cpuId);
           processors--;
         }
       }
     }
 
-    // sort the cpu id and format it, such as "0-2,5-9,10...."
+    cpusets = mergeCpuList(cpuList);
+    numacpus.clear();
+    for (Map.Entry<Integer, ArrayList<Integer>> entry : numaList.entrySet()) {
+      Integer phyid = entry.getKey();
+      String cpuListStr = mergeCpuList(entry.getValue());
+      numacpus.put(Integer.toString(phyid), cpuListStr);
+    }
+  }
+
+  // sort the cpu id and format it, such as "0-2,5-9,10...."
+  @InterfaceAudience.Private
+  private String mergeCpuList(ArrayList<Integer> cpuList) {
+    String cpuListStr = "";
     int cur, rbot, rtop;
-    Collections.sort(cpulist);
+    Collections.sort(cpuList);
     // we could maker sure the cpulist has at least one element
-    cur = cpulist.get(0);
+    cur = cpuList.get(0);
     rbot = cur;
-    limitedCpus = "";
 
     int i = 0;
-    while (i < cpulist.size() + 1) {
+    while (i < cpuList.size() + 1) {
       rtop = cur;
-      if ( i < cpulist.size() )
-        cur = cpulist.get(i);
+      if ( i < cpuList.size() )
+        cur = cpuList.get(i);
       else
         cur = -1;
 
       if (cur == -1 || cur > rtop + 1) {
-        if (limitedCpus != "")
-          limitedCpus = limitedCpus + ",";
+        if (cpuListStr != "")
+          cpuListStr = cpuListStr + ",";
         if (rbot == rtop)
-          limitedCpus = limitedCpus + String.valueOf(rbot);
+          cpuListStr = cpuListStr + String.valueOf(rbot);
         else
-          limitedCpus = limitedCpus + String.valueOf(rbot) + "-" + String.valueOf(rtop);
+          cpuListStr = cpuListStr + String.valueOf(rbot) + "-" + String.valueOf(rtop);
         rbot = cur;
       }
       i++;
     }
-
-    return limitedCpus;
+    return cpuListStr;
   }
 
   // clone from parent
@@ -274,15 +314,27 @@ public class CGroupsCpuSetResourceHandlerImpl implements CpuResourceHandler {
   @Override
   public List<PrivilegedOperation> preStart(Container container)
       throws ResourceHandlerException {
-
     String cgroupId = container.getContainerId().toString();
     cGroupsHandler.createCGroup(CPUSET, cgroupId);
     try {
-          cGroupsHandler.updateCGroupParam(CPUSET, cgroupId,
-                  CGroupsHandler.CGROUP_CPUSET_CPUS, this.cpusets);
-          cGroupsHandler.updateCGroupParam(CPUSET, cgroupId,
-                  CGroupsHandler.CGROUP_CPUSET_MEMS, this.cpumems);
+          String cpusetsStr = this.cpusets;
+          String cpumemsStr = this.cpumems;
+          if (cpusetNumaEnabled) {
+            NumaResourceAllocation numaAllocation = numaResourceAllocator
+                    .allocateNumaNodes(container);
+            Set<String> cpuNodeIds = numaAllocation.getCpuNodes();
+            Set<String> cpuLists = new HashSet<>();
+            for (String phyid: cpuNodeIds) {
+              cpuLists.add(this.numacpus.get(phyid));
+            }
+            cpusetsStr = StringUtils.join(",", cpuLists);
+            cpumemsStr = StringUtils.join(",", numaAllocation.getMemNodes());
+          }
 
+          cGroupsHandler.updateCGroupParam(CPUSET, cgroupId,
+                  CGroupsHandler.CGROUP_CPUSET_CPUS, cpusetsStr);
+          cGroupsHandler.updateCGroupParam(CPUSET, cgroupId,
+                  CGroupsHandler.CGROUP_CPUSET_MEMS, cpumemsStr);
     } catch (ResourceHandlerException re) {
       cGroupsHandler.deleteCGroup(CPUSET, cgroupId);
       LOG.warn("Could not update cpuset cgroup for container", re);
@@ -299,12 +351,23 @@ public class CGroupsCpuSetResourceHandlerImpl implements CpuResourceHandler {
   @Override
   public List<PrivilegedOperation> reacquireContainer(ContainerId containerId)
       throws ResourceHandlerException {
+    if (cpusetNumaEnabled) {
+      try {
+        numaResourceAllocator.recoverNumaResource(containerId);
+      } catch (Throwable e) {
+        throw new ResourceHandlerException(
+                "Failed to recover numa resource for " + containerId, e);
+      }
+    }
     return null;
   }
 
   @Override
   public List<PrivilegedOperation> postComplete(ContainerId containerId)
       throws ResourceHandlerException {
+    if (cpusetNumaEnabled) {
+      numaResourceAllocator.releaseNumaResource(containerId);
+    }
     cGroupsHandler.deleteCGroup(CPUSET, containerId.toString());
     return null;
   }

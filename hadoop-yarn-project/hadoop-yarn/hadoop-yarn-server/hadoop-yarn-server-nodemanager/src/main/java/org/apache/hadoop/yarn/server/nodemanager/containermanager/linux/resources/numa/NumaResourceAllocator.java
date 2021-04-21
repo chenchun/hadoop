@@ -76,6 +76,9 @@ public class NumaResourceAllocator {
   private List<NumaNodeResource> numaNodesList = new ArrayList<>();
   private Map<String, NumaNodeResource> numaNodeIdVsResource = new HashMap<>();
   private int currentAssignNode;
+  private boolean allocateBasedMemory;
+  private int memoryCpuRatio = 0;
+  private float memoryWeight = 1;
 
   private Context context;
 
@@ -138,6 +141,13 @@ public class NumaResourceAllocator {
           + " for making containers NUMA aware.");
     }
     LOG.info("Available numa nodes with capacities : " + numaNodesList.size());
+
+    allocateBasedMemory = conf.getBoolean(YarnConfiguration.NM_NUMA_AWARENESS_ALLOCATE_BASED_MEMORY,
+            YarnConfiguration.DEFAULT_NM_NUMA_AWARENESS_ALLOCATE_BASED_MEMORY);
+    LOG.info("NUMA allocate based on memory: " + allocateBasedMemory);
+    memoryWeight = conf.getFloat(YarnConfiguration.NM_NUMA_AWARENESS_ALLOCATE_MEMORY_WEIGHT,
+            YarnConfiguration.DEFAULT_NM_NUMA_AWARENESS_ALLOCATE_MEMORY_WEIGHT);
+    LOG.info("NUMA allocate memory weight: " + memoryWeight);
   }
 
   @VisibleForTesting
@@ -201,6 +211,7 @@ public class NumaResourceAllocator {
     NumaNodeResource numaNode = new NumaNodeResource(nodeId, memory, cpus);
     numaNodesList.add(numaNode);
     numaNodeIdVsResource.put(nodeId, numaNode);
+    memoryCpuRatio = (int)memory / cpus;
   }
 
   /**
@@ -213,8 +224,20 @@ public class NumaResourceAllocator {
    */
   public synchronized NumaResourceAllocation allocateNumaNodes(
       Container container) throws ResourceHandlerException {
-    NumaResourceAllocation allocation = allocate(container.getContainerId(),
-        container.getResource());
+    // print more log for analysis available allocator
+    LOG.debug("Current container resource, memory: " + container.getResource().getMemorySize()
+        + ", cpus: " + container.getResource().getVirtualCores());
+    for (int index = 0; index < numaNodesList.size(); index++) {
+      NumaNodeResource numaNode = numaNodesList.get(index);
+      LOG.debug("Current NUMA node " + numaNode.getNodeId() + " free resources, memory: "
+          + numaNode.availableMemory() + ", cpus: " + numaNode.availableCpus());
+    }
+    NumaResourceAllocation allocation;
+    if (this.allocateBasedMemory) {
+      allocation = allocateByMemory(container.getContainerId(), container.getResource());
+    } else {
+      allocation = allocate(container.getContainerId(), container.getResource());
+    }
     if (allocation != null) {
       try {
         Serializable s = allocation;
@@ -291,6 +314,75 @@ public class NumaResourceAllocator {
         + ") for memory, ("
         + StringUtils.join(",", assignedNumaNodeInfo.getCpuNodes())
         + ") for cpus for " + containerId);
+    return assignedNumaNodeInfo;
+  }
+
+  // allocate numa node from node with max available memory, in case of oom killed
+  private NumaResourceAllocation allocateByMemory(ContainerId containerId,
+                                          Resource resource) {
+    int maxWeightNumaIndex = 0;
+    int maxAvailableWeightNumaIndex = -1;
+    float maxWeight = -1;
+    float maxAvailableWeight = -1;
+    for (int index = 0; index < numaNodesList.size(); index++) {
+      NumaNodeResource numaNode = numaNodesList.get(index);
+      long mem = numaNode.availableMemory();
+      long cpu = numaNode.availableCpus();
+      float weight = mem * this.memoryWeight + cpu * this.memoryCpuRatio * (1-this.memoryWeight);
+      if (weight > maxWeight) {
+        maxWeight = weight;
+        maxWeightNumaIndex = index;
+      }
+      if (numaNode.isResourcesAvailable(resource) && weight > maxAvailableWeight) {
+        maxAvailableWeight = weight;
+        maxAvailableWeightNumaIndex = index;
+      }
+    }
+
+    if (maxAvailableWeightNumaIndex != -1) {
+      NumaNodeResource maxMemNumaNode = numaNodesList.get(maxAvailableWeightNumaIndex);
+      LOG.info("Assigning NUMA node(mem:" + maxMemNumaNode.availableMemory()
+              + ", cpu:" + maxMemNumaNode.availableCpus() + ") " + maxMemNumaNode.getNodeId()
+              + " for container(" + resource + ") " + containerId);
+      maxMemNumaNode.assignResources(resource, containerId);
+      return new NumaResourceAllocation(maxMemNumaNode.getNodeId(),
+              resource.getMemorySize(), maxMemNumaNode.getNodeId(), resource.getVirtualCores());
+    }
+
+    // there is no single node matched the container memory request, check more numa nodes
+    NumaResourceAllocation assignedNumaNodeInfo = new NumaResourceAllocation();
+    long memreq = resource.getMemorySize();
+    int cpusreq = resource.getVirtualCores();
+    for (int index = 0; index < numaNodesList.size(); index++) {
+      // check from the numa id with max available memory
+      NumaNodeResource numaNode = numaNodesList
+              .get((maxWeightNumaIndex + index) % numaNodesList.size());
+      if (memreq != 0) {
+        long memrem = numaNode.assignAvailableMemory(memreq, containerId);
+        assignedNumaNodeInfo.addMemoryNode(numaNode.getNodeId(), memreq - memrem);
+        memreq = memrem;
+      }
+      if (cpusreq != 0 ) {
+        int cpusrem = numaNode.assignAvailableCpus(cpusreq, containerId);
+        assignedNumaNodeInfo.addCpuNode(numaNode.getNodeId(), cpusreq - cpusrem);
+        cpusreq = cpusrem;
+      }
+      if (memreq == 0 && cpusreq == 0) {
+        break;
+      }
+    }
+    if (memreq != 0 || cpusreq != 0) {
+      LOG.info("There is no available resource(mem:" + resource.getMemorySize() + ",cpu:"
+              + resource.getVirtualCores() + ") in numa nodes for " + containerId);
+      releaseNumaResource(containerId);
+      return null;
+    }
+
+    LOG.info("Assigning multiple NUMA nodes ("
+            + StringUtils.join(",", assignedNumaNodeInfo.getMemNodes())
+            + ") for memory, ("
+            + StringUtils.join(",", assignedNumaNodeInfo.getCpuNodes())
+            + ") for cpus for " + containerId);
     return assignedNumaNodeInfo;
   }
 
