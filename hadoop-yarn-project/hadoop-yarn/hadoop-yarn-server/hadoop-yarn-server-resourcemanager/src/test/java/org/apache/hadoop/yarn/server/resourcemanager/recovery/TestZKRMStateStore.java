@@ -28,6 +28,9 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.ha.HAServiceProtocol;
 import org.apache.hadoop.ha.HAServiceProtocol.StateChangeRequestInfo;
 import org.apache.hadoop.io.Text;
+import org.apache.hadoop.metrics2.MetricsRecord;
+import org.apache.hadoop.metrics2.impl.MetricsCollectorImpl;
+import org.apache.hadoop.metrics2.impl.MetricsRecords;
 import org.apache.hadoop.security.token.delegation.DelegationKey;
 import org.apache.hadoop.service.Service;
 import org.apache.hadoop.yarn.api.records.ApplicationAttemptId;
@@ -514,5 +517,69 @@ public class TestZKRMStateStore extends RMStateStoreTestBase {
       Assert.fail("NoNodeException should not happen.");
     }
     store.close();
+  }
+
+  @Test
+  public void testMetricsInited() throws Exception {
+    TestZKRMStateStoreTester zkTester = new TestZKRMStateStoreTester();
+    Configuration conf = new YarnConfiguration();
+
+    MetricsCollectorImpl collector = new MetricsCollectorImpl();
+    ZKRMStateStoreOpDurations opDurations =
+            ((ZKRMStateStore) zkTester.getRMStateStore()).opDurations;
+
+    long anyDuration = 10;
+    opDurations.addLoadStateCallDuration(anyDuration);
+    opDurations.addStoreApplicationStateCallDuration(anyDuration);
+    opDurations.addUpdateApplicationStateCallDuration(anyDuration);
+    opDurations.addRemoveApplicationStateCallDuration(anyDuration);
+    opDurations.addLoadApplicationStateCallDuration(anyDuration);
+
+
+    Thread.sleep(110);
+
+    opDurations.getMetrics(collector, true);
+    assertEquals("Incorrect number of perf metrics", 1,
+            collector.getRecords().size());
+    MetricsRecord record = collector.getRecords().get(0);
+    MetricsRecords.assertTag(record,
+            ZKRMStateStoreOpDurations.RECORD_INFO.name(),
+            "ZKRMStateStoreOpDurations");
+
+    double expectAvgTime = anyDuration;
+    MetricsRecords.assertMetric(record,
+            "LoadStateCallAvgTime", expectAvgTime);
+    MetricsRecords.assertMetric(record,
+            "StoreApplicationStateCallAvgTime", expectAvgTime);
+    MetricsRecords.assertMetric(record,
+            "UpdateApplicationStateCallAvgTime", expectAvgTime);
+    MetricsRecords.assertMetric(record,
+            "RemoveApplicationStateCallAvgTime", expectAvgTime);
+    MetricsRecords.assertMetric(record,
+            "LoadApplicationStateCallAvgTime", expectAvgTime);
+
+    double expectIMaxTime = anyDuration;
+    MetricsRecords.assertMetric(record,
+            "LoadStateCallIMaxTime", expectIMaxTime);
+    MetricsRecords.assertMetric(record,
+            "StoreApplicationStateCallIMaxTime", expectIMaxTime);
+    MetricsRecords.assertMetric(record,
+            "UpdateApplicationStateCallIMaxTime", expectIMaxTime);
+    MetricsRecords.assertMetric(record,
+            "RemoveApplicationStateCallIMaxTime", expectIMaxTime);
+    MetricsRecords.assertMetric(record,
+            "LoadApplicationStateCallIMaxTime", expectIMaxTime);
+
+    double expectMaxTime = anyDuration;
+    MetricsRecords.assertMetric(record,
+            "LoadStateCallMaxTime", expectMaxTime);
+    MetricsRecords.assertMetric(record,
+            "StoreApplicationStateCallMaxTime", expectMaxTime);
+    MetricsRecords.assertMetric(record,
+            "UpdateApplicationStateCallMaxTime", expectMaxTime);
+    MetricsRecords.assertMetric(record,
+            "RemoveApplicationStateCallMaxTime", expectMaxTime);
+    MetricsRecords.assertMetric(record,
+            "LoadApplicationStateCallMaxTime", expectMaxTime);
   }
 }

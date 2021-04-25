@@ -313,6 +313,7 @@ public class AMRMTokenSecretManager extends
   }
 
   public void recover(RMState state) {
+    LOG.info("recovering AMRMTokenSecretManager.");
     if (state.getAMRMTokenSecretManagerState() != null) {
       // recover the current master key
       MasterKey currentKey =

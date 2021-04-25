@@ -31,6 +31,7 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.io.IOUtils;
 import org.apache.hadoop.security.token.delegation.DelegationKey;
 import org.apache.hadoop.util.ZKUtil;
+import org.apache.hadoop.util.curator.ZKCuratorManager;
 import org.apache.hadoop.yarn.api.records.ApplicationAttemptId;
 import org.apache.hadoop.yarn.api.records.ApplicationId;
 import org.apache.hadoop.yarn.api.records.ReservationId;
@@ -56,7 +57,9 @@ import org.apache.hadoop.yarn.server.resourcemanager.recovery.records.impl.pb.AM
 import org.apache.hadoop.yarn.server.resourcemanager.recovery.records.impl.pb.ApplicationAttemptStateDataPBImpl;
 import org.apache.hadoop.yarn.server.resourcemanager.recovery.records.impl.pb.ApplicationStateDataPBImpl;
 import org.apache.hadoop.yarn.server.resourcemanager.recovery.records.impl.pb.EpochPBImpl;
+import org.apache.hadoop.yarn.util.Clock;
 import org.apache.hadoop.yarn.util.ConverterUtils;
+import org.apache.hadoop.yarn.util.SystemClock;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.ZooDefs;
 import org.apache.zookeeper.data.ACL;
@@ -154,6 +157,10 @@ public class ZKRMStateStore extends RMStateStore {
   private Thread verifyActiveStatusThread;
   private int zkSessionTimeout;
 
+  private volatile Clock clock;
+  @VisibleForTesting
+  protected ZKRMStateStoreOpDurations opDurations;
+
   /** ACL and auth info */
   private List<ACL> zkAcl;
   @VisibleForTesting
@@ -209,6 +216,10 @@ public class ZKRMStateStore extends RMStateStore {
     rmAppRoot = getNodePath(zkRootNodePath, RM_APP_ROOT);
     zkSessionTimeout = conf.getInt(YarnConfiguration.RM_ZK_TIMEOUT_MS,
         YarnConfiguration.DEFAULT_RM_ZK_TIMEOUT_MS);
+
+    opDurations = ZKRMStateStoreOpDurations.getInstance(true);
+    zkAcl = ZKCuratorManager.getZKAcls(conf);
+    clock = new SystemClock();
 
     zkAcl = RMZKUtils.getZKAcls(conf);
     if (HAUtil.isHAEnabled(conf)) {
@@ -359,6 +370,8 @@ public class ZKRMStateStore extends RMStateStore {
 
   @Override
   public synchronized RMState loadState() throws Exception {
+    LOG.info("Load state from the state store started");
+    long start = clock.getTime();
     RMState rmState = new RMState();
     // recover DelegationTokenSecretManager
     loadRMDTSecretManagerState(rmState);
@@ -368,10 +381,13 @@ public class ZKRMStateStore extends RMStateStore {
     loadAMRMTokenSecretManagerState(rmState);
     // recover reservation state
     loadReservationSystemState(rmState);
+    opDurations.addLoadStateCallDuration(clock.getTime() - start);
+    LOG.info("Load state from the state store ended");
     return rmState;
   }
 
   private void loadReservationSystemState(RMState rmState) throws Exception {
+    LOG.info("Loading AMRMTokenSecretManagerState");
     List<String> planNodes = getChildren(reservationRoot);
     for (String planName : planNodes) {
       if (LOG.isDebugEnabled()) {
@@ -418,12 +434,14 @@ public class ZKRMStateStore extends RMStateStore {
 
   private synchronized void loadRMDTSecretManagerState(RMState rmState)
       throws Exception {
+    LOG.info("Loading RMDTSecretManagerState");
     loadRMDelegationKeyState(rmState);
     loadRMSequentialNumberState(rmState);
     loadRMDelegationTokenState(rmState);
   }
 
   private void loadRMDelegationKeyState(RMState rmState) throws Exception {
+    LOG.info("Loading RMDelegationKeyState");
     List<String> childNodes =
         getChildren(dtMasterKeysRootPath);
     for (String childNodeName : childNodes) {
@@ -455,6 +473,7 @@ public class ZKRMStateStore extends RMStateStore {
   }
 
   private void loadRMSequentialNumberState(RMState rmState) throws Exception {
+    LOG.info("Loading RMSequentialNumberState");
     byte[] seqData = getData(dtSequenceNumberPath);
     if (seqData != null) {
       ByteArrayInputStream seqIs = new ByteArrayInputStream(seqData);
@@ -469,6 +488,7 @@ public class ZKRMStateStore extends RMStateStore {
   }
 
   private void loadRMDelegationTokenState(RMState rmState) throws Exception {
+    LOG.info("Loading RMDelegationTokenState");
     List<String> childNodes =
         getChildren(delegationTokensRootPath);
     for (String childNodeName : childNodes) {
@@ -506,8 +526,10 @@ public class ZKRMStateStore extends RMStateStore {
   }
 
   private synchronized void loadRMAppState(RMState rmState) throws Exception {
+    LOG.info("Loading RMAppState");
     List<String> childNodes = getChildren(rmAppRoot);
     for (String childNodeName : childNodes) {
+      long start  = clock.getTime();;
       String childNodePath = getNodePath(rmAppRoot, childNodeName);
       byte[] childData = getData(childNodePath);
       if (childNodeName.startsWith(ApplicationId.appIdStrPrefix)) {
@@ -529,6 +551,10 @@ public class ZKRMStateStore extends RMStateStore {
       } else {
         LOG.info("Unknown child node with name: " + childNodeName);
       }
+      if (LOG.isDebugEnabled()) {
+        LOG.debug("Loaded application" + childNodeName+" ,used "+(clock.getTime()-start)+" ms");
+      }
+      opDurations.addLoadApplicationStateCallDuration(clock.getTime() - start);
     }
   }
 
@@ -555,6 +581,7 @@ public class ZKRMStateStore extends RMStateStore {
   @Override
   public synchronized void storeApplicationStateInternal(ApplicationId appId,
       ApplicationStateData appStateDataPB) throws Exception {
+    long start = clock.getTime();
     String nodeCreatePath = getNodePath(rmAppRoot, appId.toString());
 
     if (LOG.isDebugEnabled()) {
@@ -564,11 +591,13 @@ public class ZKRMStateStore extends RMStateStore {
     safeCreate(nodeCreatePath, appStateData, zkAcl,
         CreateMode.PERSISTENT);
 
+    opDurations.addStoreApplicationStateCallDuration(clock.getTime() - start);
   }
 
   @Override
   public synchronized void updateApplicationStateInternal(ApplicationId appId,
       ApplicationStateData appStateDataPB) throws Exception {
+    long start = clock.getTime();
     String nodeUpdatePath = getNodePath(rmAppRoot, appId.toString());
 
     if (LOG.isDebugEnabled()) {
@@ -585,6 +614,7 @@ public class ZKRMStateStore extends RMStateStore {
       LOG.debug(appId + " znode didn't exist. Created a new znode to"
           + " update the application state.");
     }
+    opDurations.addUpdateApplicationStateCallDuration(clock.getTime() - start);
   }
 
   @Override
@@ -634,6 +664,7 @@ public class ZKRMStateStore extends RMStateStore {
   public synchronized void removeApplicationStateInternal(
       ApplicationStateData  appState)
       throws Exception {
+    long start = clock.getTime();
     String appId = appState.getApplicationSubmissionContext().getApplicationId()
         .toString();
     String appIdRemovePath = getNodePath(rmAppRoot, appId);
@@ -648,6 +679,7 @@ public class ZKRMStateStore extends RMStateStore {
       safeDelete(attemptRemovePath);
     }
     safeDelete(appIdRemovePath);
+    opDurations.addRemoveApplicationStateCallDuration(clock.getTime() - start);
   }
 
   @Override
