@@ -30,7 +30,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.LinkedList;
 
+import com.tencent.tdw.security.utils.StringUtils;
+import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.classification.InterfaceAudience.LimitedPrivate;
@@ -158,6 +161,9 @@ public class FairScheduler extends
 
   @VisibleForTesting
   Thread schedulingThread;
+  @VisibleForTesting
+  Thread prioritySchedulingThread;
+
   // timeout to join when we stop this service
   protected final long THREAD_JOIN_TIMEOUT_MS = 1000;
 
@@ -193,7 +199,10 @@ public class FairScheduler extends
   protected boolean sizeBasedWeight; // Give larger weights to larger jobs
   protected WeightAdjuster weightAdjuster; // Can be null for no weight adjuster
   protected boolean continuousSchedulingEnabled; // Continuous Scheduling enabled or not
+  protected boolean prioritySchedulingEnable;
+  protected boolean nodeUpdateTriggerPrioritySchedulingEnable;
   protected int continuousSchedulingSleepMs; // Sleep time for each pass in continuous scheduling
+  protected int prioritySchedulingSleepMs;
   private Comparator<NodeId> nodeAvailableResourceComparator =
           new NodeAvailableResourceComparator(); // Node available resource comparator
   protected double nodeLocalityThreshold; // Cluster threshold for node locality
@@ -344,6 +353,26 @@ public class FairScheduler extends
         try {
           continuousSchedulingAttempt();
           Thread.sleep(getContinuousSchedulingSleepMs());
+        } catch (InterruptedException e) {
+          LOG.warn("Continuous scheduling thread interrupted. Exiting.", e);
+          return;
+        }
+      }
+    }
+  }
+
+  /**
+   * Thread which attempts scheduling resources continuously for Priority Nodes,
+   * asynchronous to the node heartbeats.
+   */
+  private class PrioritySchedulingThread extends Thread {
+
+    @Override
+    public void run() {
+      while (!Thread.currentThread().isInterrupted()) {
+        try {
+          prioritySchedulingAttempt();
+          Thread.sleep(getPrioritySchedulingSleepMs());
         } catch (InterruptedException e) {
           LOG.warn("Continuous scheduling thread interrupted. Exiting.", e);
           return;
@@ -627,6 +656,10 @@ public class FairScheduler extends
 
   public int getContinuousSchedulingSleepMs() {
     return continuousSchedulingSleepMs;
+  }
+
+  public int getPrioritySchedulingSleepMs() {
+    return prioritySchedulingSleepMs;
   }
 
   public Clock getClock() {
@@ -1132,6 +1165,14 @@ public class FairScheduler extends
       attemptScheduling(node);
     }
 
+    if(nodeUpdateTriggerPrioritySchedulingEnable) {
+      try {
+        prioritySchedulingAttempt();
+      } catch (InterruptedException e) {
+        LOG.error("nodeupdate trigger priority Scheduling error： " + e.getMessage());
+      }
+    }
+
     // Updating node resource utilization
     node.setAggregatedContainersUtilization(
         nm.getAggregatedContainersUtilization());
@@ -1183,6 +1224,54 @@ public class FairScheduler extends
 
     long duration = getClock().getTime() - start;
     fsOpDurations.addContinuousSchedulingRunDuration(duration);
+  }
+
+  void prioritySchedulingAttempt() throws InterruptedException {
+    List<NodeId> nodeIdList = new ArrayList<NodeId>(nodes.keySet());
+
+    //node priority schedulering
+    //add priority node in the front of nodeIdList
+    Set<String> prioritySchedulingRMNodes = rmContext.getPrioritySchedulingRMNodes();
+    List<NodeId> newNodeIdList = new LinkedList<NodeId>();
+    Iterator<NodeId> iterator = nodeIdList.iterator();
+    if(CollectionUtils.isNotEmpty(prioritySchedulingRMNodes)){
+      while(iterator.hasNext()){
+        NodeId nodeId = iterator.next();
+        if(!StringUtils.isBlank(nodeId.getHost())){
+          if(prioritySchedulingRMNodes.contains(nodeId.getHost())){
+            newNodeIdList.add(nodeId);
+            iterator.remove();
+          }
+        }
+      }
+    }
+    //newNodeIdList.addAll(nodeIdList);
+    nodeIdList = newNodeIdList;
+
+    if (LOG.isDebugEnabled()) {
+      LOG.debug("Priority Scheduling Nodes Size: " + nodeIdList.size());
+    }
+
+    // iterate priority nodes
+    for (NodeId nodeId : nodeIdList) {
+      FSSchedulerNode node = getFSSchedulerNode(nodeId);
+      try {
+        if (node != null && Resources.fitsIn(minimumAllocation,
+                node.getAvailableResource())) {
+          attemptScheduling(node);
+        }
+      } catch (Throwable ex) {
+        LOG.error("Error while attempting scheduling for node " + node +
+                ": " + ex.toString(), ex);
+        if ((ex instanceof YarnRuntimeException) &&
+                (ex.getCause() instanceof InterruptedException)) {
+          // AsyncDispatcher translates InterruptedException to
+          // YarnRuntimeException with cause InterruptedException.
+          // Need to throw InterruptedException to stop schedulingThread.
+          throw (InterruptedException)ex.getCause();
+        }
+      }
+    }
   }
 
   /** Sort nodes by available resource */
@@ -1541,8 +1630,13 @@ public class FairScheduler extends
       incrAllocation = this.conf.getIncrementAllocation();
       updateReservationThreshold();
       continuousSchedulingEnabled = this.conf.isContinuousSchedulingEnabled();
+      prioritySchedulingEnable = this.conf.isPrioritySchedulingEnable();
+      nodeUpdateTriggerPrioritySchedulingEnable =
+          this.conf.isNodeUpdateTrigerPrioritySchedulingEnable();
       continuousSchedulingSleepMs =
           this.conf.getContinuousSchedulingSleepMs();
+      prioritySchedulingSleepMs =
+          this.conf.getPrioritySchedulingSleepMs();
       nodeLocalityThreshold = this.conf.getLocalityThresholdNode();
       rackLocalityThreshold = this.conf.getLocalityThresholdRack();
       nodeLocalityDelayMs = this.conf.getLocalityDelayNodeMs();
@@ -1594,6 +1688,13 @@ public class FairScheduler extends
         schedulingThread.setName("FairSchedulerContinuousScheduling");
         schedulingThread.setDaemon(true);
       }
+
+      if (prioritySchedulingEnable) {
+        // start priority scheduling thread
+        prioritySchedulingThread = new PrioritySchedulingThread();
+        prioritySchedulingThread.setName("FairSchedulerPriorityScheduling");
+        prioritySchedulingThread.setDaemon(true);
+      }
     } finally {
       unlock();
     }
@@ -1626,6 +1727,10 @@ public class FairScheduler extends
       Preconditions.checkNotNull(schedulingThread, "schedulingThread is null");
       schedulingThread.start();
     }
+    if (prioritySchedulingEnable) {
+      Preconditions.checkNotNull(prioritySchedulingThread, "prioritySchedulingEnable is null");
+      prioritySchedulingThread.start();
+    }
     allocsLoader.start();
   }
 
@@ -1653,6 +1758,12 @@ public class FairScheduler extends
         if (schedulingThread != null) {
           schedulingThread.interrupt();
           schedulingThread.join(THREAD_JOIN_TIMEOUT_MS);
+        }
+      }
+      if (prioritySchedulingEnable) {
+        if (prioritySchedulingThread != null) {
+          prioritySchedulingThread.interrupt();
+          prioritySchedulingThread.join(THREAD_JOIN_TIMEOUT_MS);
         }
       }
       if (allocsLoader != null) {

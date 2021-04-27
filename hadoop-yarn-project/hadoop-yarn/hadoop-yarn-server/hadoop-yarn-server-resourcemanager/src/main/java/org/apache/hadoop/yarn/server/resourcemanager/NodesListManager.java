@@ -28,6 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 import java.util.Iterator;
 
+import org.apache.commons.lang.StringUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.conf.Configuration;
@@ -104,6 +105,7 @@ public class NodesListManager extends CompositeService implements
           createHostsFileReader(this.includesFile, this.excludesFile);
       setDecomissionedNMs();
       setDisableSchedulingNMs();
+      enablePrioritySchedulingNMsWithPrecheck();
       printConfiguredHosts();
     } catch (YarnException ex) {
       disableHostsFileReader(ex);
@@ -209,6 +211,16 @@ public class NodesListManager extends CompositeService implements
     }
     updateInactiveNodes();
     setDisableSchedulingNMs();
+    enablePrioritySchedulingNMsWithPrecheck();
+  }
+
+  private void enablePrioritySchedulingNMsWithPrecheck() throws IOException{
+    boolean prioritySchedulingEnable =
+        conf.getBoolean(YarnConfiguration.RM_NODES_PRIORITY_SCHEDULING_ENABLE,
+            YarnConfiguration.DEFAULT_RM_NODES_PRIORITY_SCHEDULING_ENABLE);
+    if(prioritySchedulingEnable){
+      setPrioritySchedulingNMs();
+    }
   }
 
   private void refreshHostsReader(Configuration yarnConf) throws IOException,
@@ -242,13 +254,31 @@ public class NodesListManager extends CompositeService implements
     String disableSchedulingFile = conf.get(YarnConfiguration.RM_NODES_DISABLE_SCHEDULING_FILE_PATH,
             YarnConfiguration.DEFAULT_RM_NODES_DISABLE_SCHEDULING_FILE_PATH);
     Set<String> set = new HashSet<>();
-    HostsFileReader.readFileToSet("disableSchedulingFile", disableSchedulingFile, set);
+    if(!StringUtils.isBlank(disableSchedulingFile)){
+      HostsFileReader.readFileToSet("disableSchedulingFile", disableSchedulingFile, set);
+    }
     if (LOG.isDebugEnabled()) {
       for (String host : set) {
         LOG.info("Add " + host + " to disable scheduling list");
       }
     }
     rmContext.setDisabledSchedulingRMNodes(set);
+  }
+
+  private void setPrioritySchedulingNMs() throws IOException {
+    String prioritySchedulingFile = conf.get(
+        YarnConfiguration.RM_NODES_PRIORITY_SCHEDULING_FILE_PATH,
+            YarnConfiguration.DEFAULT_RM_NODES_PRIORITY_SCHEDULING_FILE_PATH);
+    Set<String> set = new HashSet<>();
+    if(!StringUtils.isBlank(prioritySchedulingFile)){
+      HostsFileReader.readFileToSet("prioritySchedulingFile", prioritySchedulingFile, set);
+    }
+    if (LOG.isDebugEnabled()) {
+      for (String host : set) {
+        LOG.info("Add " + host + " to priority scheduling list");
+      }
+    }
+    rmContext.setPrioritySchedulingRMNodes(set);
   }
 
   @VisibleForTesting
