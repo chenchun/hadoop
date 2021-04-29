@@ -401,13 +401,14 @@ public class FSLeafQueue extends FSQueue {
     Resource totalAssigned = Resources.none();
     int index = 0;
     for (FSAppAttempt sched : apps) {
+      String name = sched.getName();
       index++;
       if (sched.isRemoved()) {
-        LOG.debug(sched.getName() + " has been removed, skip assign container for it.");
+        LOG.debug(name + " has been removed, skip assign container for it.");
         continue;
       }
       if (!sched.isNeedResource()) {
-        LOG.debug(sched.getName() + " does not need resource, skip assign container for it.");
+        LOG.debug(name + " does not need resource, skip assign container for it.");
         continue;
       }
       if (SchedulerAppUtils.isPlaceBlacklisted(sched, node, LOG)) {
@@ -415,15 +416,15 @@ public class FSLeafQueue extends FSQueue {
       }
       if (maxAssignForSameApp > 0) {
         int max = 0;
-        if (assignedContainersForApp.containsKey(sched.getName())) {
-          max = assignedContainersForApp.get(sched.getName());
+        if (assignedContainersForApp.containsKey(name)) {
+          max = assignedContainersForApp.get(name);
           if (max > maxAssignForSameApp) {
-            LOG.debug(sched.getName() + " has been allocated too many containers, skip assign container for it.");
+            LOG.debug(name + " has been allocated too many containers, skip assign container for it.");
             continue;
           }
         }
         max += 1;
-        assignedContainersForApp.put(sched.getName(), max);
+        assignedContainersForApp.put(name, max);
       }
 
       Resource assigned = sched.assignContainer(node);
