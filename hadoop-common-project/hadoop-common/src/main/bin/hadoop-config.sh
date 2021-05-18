@@ -59,6 +59,8 @@ HADOOP_COMMON_LIB_JARS_DIR=${HADOOP_COMMON_LIB_JARS_DIR:-"share/hadoop/common/li
 HADOOP_COMMON_LIB_NATIVE_DIR=${HADOOP_COMMON_LIB_NATIVE_DIR:-"lib/native"}
 HDFS_DIR=${HDFS_DIR:-"share/hadoop/hdfs"}
 HDFS_LIB_JARS_DIR=${HDFS_LIB_JARS_DIR:-"share/hadoop/hdfs/lib"}
+ODFS_DIR=${ODFS_DIR:-"share/hadoop/odfs"}
+ODFS_LIB_JARS_DIR=${ODFS_LIB_JARS_DIR:-"share/hadoop/odfs/lib"}
 RAID_DIR=${RAID_DIR:-"share/hadoop/raid"}
 RAID_LIB_JARS_DIR=${RAID_LIB_JARS_DIR:-"share/hadoop/raid/lib"}
 YARN_DIR=${YARN_DIR:-"share/hadoop/yarn"}
@@ -290,6 +292,23 @@ if [ -d "$HADOOP_HDFS_HOME/$HDFS_LIB_JARS_DIR" ]; then
 fi
 
 CLASSPATH=${CLASSPATH}:$HADOOP_HDFS_HOME/$HDFS_DIR'/*'
+
+# put odfs in classpath if present
+if [ "$HADOOP_ODFS_HOME" = "" ]; then
+  if [ -d "${HADOOP_PREFIX}/$ODFS_DIR" ]; then
+    export HADOOP_ODFS_HOME=$HADOOP_PREFIX
+  fi
+fi
+
+if [ -d "$HADOOP_ODFS_HOME/$ODFS_DIR/webapps" ]; then
+  CLASSPATH=${CLASSPATH}:$HADOOP_ODFS_HOME/$ODFS_DIR
+fi
+
+if [ -d "$HADOOP_ODFS_HOME/$ODFS_LIB_JARS_DIR" ]; then
+  CLASSPATH=${CLASSPATH}:$HADOOP_ODFS_HOME/$ODFS_LIB_JARS_DIR'/*'
+fi
+
+CLASSPATH=${CLASSPATH}:$HADOOP_ODFS_HOME/$ODFS_DIR'/*'
 
 # put raid in classpath if present
 if [ "$HADOOP_RAID_HOME" = "" ]; then
