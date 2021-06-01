@@ -106,7 +106,7 @@ public class ResourceHandlerModule {
   }
 
   private static CGroupsCpuSetResourceHandlerImpl getcGroupsCpuSetResourceHandler(
-          Configuration conf) throws ResourceHandlerException {
+          Configuration conf, Context nmContext) throws ResourceHandlerException {
     boolean cgroupsCpuSetEnabled =
             conf.getBoolean(YarnConfiguration.NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET,
                     YarnConfiguration.DEFAULT_NM_RESOURCE_LIMITED_PHYSICAL_CPU_SET);
@@ -116,7 +116,7 @@ public class ResourceHandlerModule {
           if (cGroupsCpuSetResourceHandler == null) {
             LOG.debug("Creating new cgroups cpuset handler");
             cGroupsCpuSetResourceHandler =
-                    new CGroupsCpuSetResourceHandlerImpl(getCGroupsHandler(conf));
+                    new CGroupsCpuSetResourceHandlerImpl(getCGroupsHandler(conf), nmContext);
             return cGroupsCpuSetResourceHandler;
           }
         }
@@ -231,7 +231,7 @@ public class ResourceHandlerModule {
     addHandlerIfNotNull(handlerList, getDiskResourceHandler(conf));
     addHandlerIfNotNull(handlerList, getMemoryResourceHandler(conf));
     addHandlerIfNotNull(handlerList, getcGroupsCpuResourceHandler(conf));
-    addHandlerIfNotNull(handlerList, getcGroupsCpuSetResourceHandler(conf));
+    addHandlerIfNotNull(handlerList, getcGroupsCpuSetResourceHandler(conf, nmContext));
     addHandlerIfNotNull(handlerList, getNumaResourceHandler(conf, nmContext));
     resourceHandlerChain = new ResourceHandlerChain(handlerList);
   }
