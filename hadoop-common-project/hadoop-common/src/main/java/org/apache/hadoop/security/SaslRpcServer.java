@@ -53,6 +53,7 @@ import com.tencent.tdw.security.authentication.service.SecureServiceFactory;
 import com.tencent.tdw.security.authentication.tauth.AuthServer;
 import com.tencent.tdw.security.authentication.tauth.ServerAuthResult;
 import com.tencent.tdw.security.netbeans.AuthTicket;
+import com.tencent.tdw.security.netbeans.ClientAuthenticator;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -525,7 +526,9 @@ public class SaslRpcServer {
       AuthServer authServer = AuthServer.getDefault();
       ServerAuthResult ret = authServer.auth(new AuthTicket(token.getSmkId(),
           token.getServiceTicket(), token.getAuthenticator()));
-      return Tuple.of(ret.getTicket().getSessionKey(), ret.getAuthenticator().getPrinciple());
+      ClientAuthenticator authenticator = ret.getAuthenticator();
+      String user = authenticator.getProxyUser() !=  null ? authenticator.getProxyUser() : authenticator.getPrinciple();
+      return Tuple.of(ret.getTicket().getSessionKey(), user);
     }
 
     @Override

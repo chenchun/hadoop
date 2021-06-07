@@ -300,7 +300,12 @@ public class SaslRpcClient {
         if (version == TAuthConst.VERSION) {
           saslCallback = new TAuthSaslClient.DefaultTAuthSaslCallbackHandler(principal.getName(), serverAddr, protocolName);
         } else if (version == TqAuthConst.VERSION) {
-          saslCallback = new TqAuthClientCallbackHandler(principal.getName(), credential.getLocalKeyManager(), protocolName);
+          String realUser = null;
+          if(ugi.getRealUser() != null) {
+            realUser = ugi.getRealUser().getUserName();
+          }
+          saslCallback = new TqAuthClientCallbackHandler(ugi.getUserName(),
+              realUser, credential.getLocalKeyManager(), protocolName);
         }
         break;
       }
@@ -765,12 +770,14 @@ public class SaslRpcClient {
   }
 
   private class TqAuthClientCallbackHandler extends TqClientCallbackHandler {
-    private final String userName;
+    private final String user;
+    private final String realUser;
     private final LocalKeyManager localKeyManager;
     private final String protocolName;
 
-    public TqAuthClientCallbackHandler(String userName, LocalKeyManager localKeyManager, String protocolName) {
-      this.userName = userName;
+    public TqAuthClientCallbackHandler(String user, String realUser, LocalKeyManager localKeyManager, String protocolName) {
+      this.user = user;
+      this.realUser = realUser;
       this.localKeyManager = localKeyManager;
       this.protocolName = protocolName;
     }
@@ -778,22 +785,24 @@ public class SaslRpcClient {
     @Override
     protected Tuple<byte[], byte[]> processChallenge(String target) throws Exception {
       Ticket ticket = null;
+      String authenticationUser = realUser != null ? realUser : user;
+      String proxyUser = realUser != null ? user : null;
       try {
         if (target != null && !TqSaslServer.DEFAULT_SERVER_NAME.equals(target)) {
-          AuthClient2 authClient = new AuthClient2(userName, localKeyManager);
-          ticket = authClient.ask(ServiceTarget.valueOf(target));
+          AuthClient2 authClient = new AuthClient2(authenticationUser, localKeyManager);
+          ticket = authClient.ask(ServiceTarget.valueOf(target), proxyUser);
         }
       } catch (Exception e) {
         LOG.error("Failed ask ticket for " + target + ", will try address and protocol index service", e);
       }
       if (ticket == null) {
-        AuthClient authClient = new AuthClient(userName, localKeyManager);
+        AuthClient authClient = new AuthClient(authenticationUser, localKeyManager);
         ticket = authClient.ask(new AppServerInfo(serverAddr.getAddress().getHostAddress(),
-            serverAddr.getPort(), protocolName));
+            serverAddr.getPort(), protocolName), proxyUser);
       }
       AuthTicket authTicket = ticket.getAuthTicket();
       if (LOG.isDebugEnabled()) {
-        LOG.debug("Got ticket for " + userName);
+        LOG.debug("Got ticket for " + authenticationUser);
       }
       return Tuple.of(ticket.getSessionTicket().getSessionKey(),
           new TqTicketResponseToken(authTicket.getEncryptedAuthenticator()
@@ -803,7 +812,7 @@ public class SaslRpcClient {
 
     @Override
     protected String getUserName() {
-      return userName;
+      return user;
     }
 
     @Override
