@@ -28,6 +28,7 @@ import java.util.concurrent.locks.ReentrantReadWriteLock.WriteLock;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.security.Credentials;
 import org.apache.hadoop.yarn.api.records.ApplicationAccessType;
 import org.apache.hadoop.yarn.api.records.ApplicationId;
@@ -75,6 +76,8 @@ public class ApplicationImpl implements Application {
   private static final Log LOG = LogFactory.getLog(ApplicationImpl.class);
 
   private LogAggregationContext logAggregationContext;
+
+  private volatile Path luckyLogdir = null;
 
   Map<ContainerId, Container> containers =
       new ConcurrentHashMap<>();
@@ -503,5 +506,17 @@ public class ApplicationImpl implements Application {
     } finally {
       this.readLock.unlock();
     }
+  }
+
+  public Path getLuckyLogdir() {
+    return this.luckyLogdir;
+  }
+
+  public void setLuckyLogdir(Path luckyLogdir) {
+    this.luckyLogdir = luckyLogdir;
+  }
+
+  public WriteLock getWriteLock() {
+    return this.writeLock;
   }
 }

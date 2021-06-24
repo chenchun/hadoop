@@ -823,6 +823,9 @@ public class YarnConfiguration extends Configuration {
   public static final String NM_LOG_DIRS = NM_PREFIX + "log-dirs";
   public static final String DEFAULT_NM_LOG_DIRS = "/tmp/logs";
 
+  public static final String NM_LOG_DIRS_CREATE_ALL_DISABLE = NM_LOG_DIRS + ".create-all.disable";
+  public static final boolean DEFAULT_NM_LOG_DIRS_CREATE_ALL_DISABLE = false;
+
   public static final String NM_RESOURCEMANAGER_MINIMUM_VERSION =
       NM_PREFIX + "resourcemanager.minimum.version";
   public static final String DEFAULT_NM_RESOURCEMANAGER_MINIMUM_VERSION = "NONE";

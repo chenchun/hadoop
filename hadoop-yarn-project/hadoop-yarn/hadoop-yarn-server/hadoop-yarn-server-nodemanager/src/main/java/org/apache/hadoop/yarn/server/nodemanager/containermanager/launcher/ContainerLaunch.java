@@ -43,6 +43,7 @@ import org.apache.hadoop.fs.FileUtil;
 import org.apache.hadoop.fs.LocalDirAllocator;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.security.Credentials;
+import org.apache.hadoop.util.DiskChecker;
 import org.apache.hadoop.util.Shell;
 import org.apache.hadoop.util.StringUtils;
 import org.apache.hadoop.yarn.api.ApplicationConstants;
@@ -109,6 +110,8 @@ public class ContainerLaunch implements Callable<Integer> {
 
   private final LocalDirsHandlerService dirsHandler;
 
+  private boolean logDirsCreateAllDisable = false;
+
   public ContainerLaunch(Context context, Configuration configuration,
       Dispatcher dispatcher, ContainerExecutor exec, Application app,
       Container container, LocalDirsHandlerService dirsHandler,
@@ -127,6 +130,9 @@ public class ContainerLaunch implements Callable<Integer> {
     this.maxKillWaitTime =
         conf.getLong(YarnConfiguration.NM_PROCESS_KILL_WAIT_MS,
             YarnConfiguration.DEFAULT_NM_PROCESS_KILL_WAIT_MS);
+    this.logDirsCreateAllDisable =
+        conf.getBoolean(YarnConfiguration.NM_LOG_DIRS_CREATE_ALL_DISABLE,
+            YarnConfiguration.DEFAULT_NM_LOG_DIRS_CREATE_ALL_DISABLE);
   }
 
   @VisibleForTesting
@@ -185,8 +191,35 @@ public class ContainerLaunch implements Callable<Integer> {
       String appIdStr = app.getAppId().toString();
       String relativeContainerLogDir = ContainerLaunch
           .getRelativeContainerLogDir(appIdStr, containerIdStr);
-      Path containerLogDir =
-          dirsHandler.getLogPathForWrite(relativeContainerLogDir, false);
+      Path containerLogDir;
+      if(logDirsCreateAllDisable){
+        app.getWriteLock().lock();
+        try{
+          if(app.getLuckyLogdir() == null){
+            containerLogDir =
+                dirsHandler.getLogPathForWrite(relativeContainerLogDir, false);
+            app.setLuckyLogdir(containerLogDir.getParent());
+          }else {
+            Path luckyLogdir = app.getLuckyLogdir();
+            containerLogDir = new Path(luckyLogdir, containerID.toString());
+            try {
+              DiskChecker.checkDir(new File(luckyLogdir.getParent().toUri().getPath()));
+            }catch (DiskChecker.DiskErrorException e){
+              // TODO: Check dirs multiple
+              LOG.error(containerLogDir+" is ioError, and retry a new path, Error:"+e.getMessage());
+              containerLogDir =
+                  dirsHandler.getLogPathForWrite(relativeContainerLogDir, false);
+              app.setLuckyLogdir(containerLogDir.getParent());
+            }
+          }
+        }finally {
+          app.getWriteLock().unlock();
+        }
+      }else {
+        containerLogDir =
+            dirsHandler.getLogPathForWrite(relativeContainerLogDir, false);
+      }
+
       for (String str : command) {
         // TODO: Should we instead work via symlinks without this grammar?
         newCmds.add(expandEnvironment(str, containerLogDir));
@@ -243,6 +276,15 @@ public class ContainerLaunch implements Callable<Integer> {
         ret = ContainerExitStatus.DISKS_FAILED;
         throw new IOException("Most of the disks failed. "
             + dirsHandler.getDisksHealthReport(false));
+      }
+
+      if(logDirsCreateAllDisable){
+        containerLogDirs = new ArrayList<>();
+        containerLogDirs.add(containerLogDir.toString());
+        logDirs = new ArrayList<>();
+        //will create the single logDir
+        //in container-executor.c by launch_container_as_user method
+        logDirs.add(containerLogDir.getParent().getParent().toString());
       }
 
       List<Path> appDirs = new ArrayList<Path>(localDirs.size());
