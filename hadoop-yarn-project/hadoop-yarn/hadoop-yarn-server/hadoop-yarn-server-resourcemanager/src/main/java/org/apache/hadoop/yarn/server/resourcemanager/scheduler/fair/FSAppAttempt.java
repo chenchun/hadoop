@@ -89,6 +89,7 @@ public class FSAppAttempt extends SchedulerApplicationAttempt
   private List<NodeId> blacklistNodeIds = new ArrayList<NodeId>();
 
   private boolean isRemoved = false;
+  private static final DecimalFormat df = new DecimalFormat();
 
   /**
    * Delay scheduling: We often want to prioritize scheduling of node-local
@@ -531,7 +532,6 @@ public class FSAppAttempt extends SchedulerApplicationAttempt
               (int)Math.ceil(
                       totalAvailNodes * scheduler.getReservableNodesRatio());
       if (existingReservations >= numAllowedReservations) {
-        DecimalFormat df = new DecimalFormat();
         df.setMaximumFractionDigits(2);
         if (LOG.isDebugEnabled()) {
           LOG.debug("Reservation Exceeds Allowed number of nodes:" +
