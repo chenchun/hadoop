@@ -1231,14 +1231,19 @@ public class FairScheduler extends
       if (!nodes.containsKey(nodeID)) {
         // The node might have just been removed while this thread was waiting
         // on the synchronized lock before it entered this synchronized method
-        LOG.info("Skipping scheduling as the node " + nodeID +
-                " has been removed");
+        if (LOG.isDebugEnabled()) {
+          LOG.debug("Skipping scheduling as the node " + nodeID +
+              " has been removed");
+        }
         return;
       }
 
       Set<String> set = rmContext.getDisabledSchedulingRMNodes();
       if (set.contains(nodeID.getHost())) {
-        LOG.info("Skipping scheduling as the node " + nodeID + " has been disabled scheduling");
+        if (LOG.isDebugEnabled()) {
+          LOG.debug("Skipping scheduling as the node " + nodeID +
+              " has been disabled scheduling");
+        }
         return;
       }
 
