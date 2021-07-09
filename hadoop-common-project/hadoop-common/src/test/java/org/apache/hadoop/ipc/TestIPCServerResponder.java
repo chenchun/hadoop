@@ -73,7 +73,7 @@ public class TestIPCServerResponder {
     final ConnectionId remoteId = ConnectionId.getConnectionId(address, null,
         null, 0, null, conf);
     return client.call(RpcKind.RPC_BUILTIN, param, remoteId,
-        RPC.RPC_SERVICE_CLASS_DEFAULT, null);
+        RPC.RPC_SERVICE_CLASS_DEFAULT, null, null);
   }
 
   private static class TestServer extends Server {

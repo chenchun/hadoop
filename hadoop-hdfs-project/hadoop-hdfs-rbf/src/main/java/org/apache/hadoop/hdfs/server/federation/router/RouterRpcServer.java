@@ -1374,6 +1374,17 @@ public class RouterRpcServer extends AbstractService implements ClientProtocol,
     return clientProto.listOpenFiles(prevId);
   }
 
+  @Override // ClientProtocol
+  public void msync() throws IOException {
+    clientProto.msync();
+  }
+
+  @Override // ClientProtocol
+  public HAServiceProtocol.HAServiceState getHAServiceState()
+      throws IOException {
+    return clientProto.getHAServiceState();
+  }
+
   @Override // NamenodeProtocol
   public BlocksWithLocations getBlocks(DatanodeInfo datanode, long size)
       throws IOException {

@@ -21,26 +21,6 @@ import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_ENCRYPT_DATA_TRANSFER_KEY
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_REPLICATION_DEFAULT;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_REPLICATION_KEY;
 
-import com.google.common.base.Strings;
-import com.tencent.mdfs.entity.OpType;
-import com.tencent.mdfs.entity.RouteInfo;
-import com.tencent.mdfs.nnproxy.context.ContextUtil;
-import com.tencent.mdfs.nnproxy.security.RouterSecurityManager;
-import com.tencent.mdfs.router.RouteServiceManager;
-import com.tencent.mdfs.router.RouteUtil;
-import com.tencent.mdfs.util.ClientNnCacheUtil;
-import com.tencent.mdfs.util.LocalCache;
-import com.tencent.mdfs.util.MMUtil;
-import com.tencent.mdfs.util.ThreadLocalUtil;
-import com.tencent.mdfs.util.VnnConfigUtil;
-import com.tencent.mdfs.util.VnnLogUtil;
-import com.tencent.mdfs.util.VnnPathUtil;
-import com.tencent.mdfs.exception.MigHadoopException;
-import com.tencent.mdfs.exception.MigNotRetryableException;
-import com.tencent.mdfs.exception.MigNotSupportProxyMethodException;
-import com.tencent.mdfs.exception.MigPermissionDenyException;
-import com.tencent.mdfs.exception.MigRouterException;
-import com.tencent.mdfs.util.StringUtil;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -53,7 +33,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+
 import javax.net.SocketFactory;
+
 import org.apache.commons.collections.map.LRUMap;
 import org.apache.commons.lang.StringUtils;
 import org.apache.hadoop.conf.Configuration;
@@ -75,6 +57,7 @@ import org.apache.hadoop.fs.permission.AclEntry;
 import org.apache.hadoop.fs.permission.AclStatus;
 import org.apache.hadoop.fs.permission.FsAction;
 import org.apache.hadoop.fs.permission.FsPermission;
+import org.apache.hadoop.ha.HAServiceProtocol.HAServiceState;
 import org.apache.hadoop.hdfs.AddBlockFlag;
 import org.apache.hadoop.hdfs.NameNodeProxies;
 import org.apache.hadoop.hdfs.client.HdfsClientConfigKeys;
@@ -106,6 +89,7 @@ import org.apache.hadoop.hdfs.protocolPB.ClientNamenodeProtocolPB;
 import org.apache.hadoop.hdfs.protocolPB.ClientNamenodeProtocolTranslatorPB;
 import org.apache.hadoop.hdfs.security.token.block.DataEncryptionKey;
 import org.apache.hadoop.hdfs.security.token.delegation.DelegationTokenIdentifier;
+import org.apache.hadoop.hdfs.server.namenode.UnsupportedActionException;
 import org.apache.hadoop.hdfs.server.protocol.DatanodeStorageReport;
 import org.apache.hadoop.io.EnumSetWritable;
 import org.apache.hadoop.io.Text;
@@ -121,6 +105,27 @@ import org.apache.hadoop.security.token.Token;
 import org.apache.hadoop.util.DataChecksum;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+
+import com.google.common.base.Strings;
+import com.tencent.mdfs.entity.OpType;
+import com.tencent.mdfs.entity.RouteInfo;
+import com.tencent.mdfs.exception.MigHadoopException;
+import com.tencent.mdfs.exception.MigNotRetryableException;
+import com.tencent.mdfs.exception.MigNotSupportProxyMethodException;
+import com.tencent.mdfs.exception.MigPermissionDenyException;
+import com.tencent.mdfs.exception.MigRouterException;
+import com.tencent.mdfs.nnproxy.context.ContextUtil;
+import com.tencent.mdfs.nnproxy.security.RouterSecurityManager;
+import com.tencent.mdfs.router.RouteServiceManager;
+import com.tencent.mdfs.router.RouteUtil;
+import com.tencent.mdfs.util.ClientNnCacheUtil;
+import com.tencent.mdfs.util.LocalCache;
+import com.tencent.mdfs.util.MMUtil;
+import com.tencent.mdfs.util.StringUtil;
+import com.tencent.mdfs.util.ThreadLocalUtil;
+import com.tencent.mdfs.util.VnnConfigUtil;
+import com.tencent.mdfs.util.VnnLogUtil;
+import com.tencent.mdfs.util.VnnPathUtil;
 
 
 /**
@@ -1233,35 +1238,51 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
   @Override
   public AddErasureCodingPolicyResponse[] addErasureCodingPolicies(
       ErasureCodingPolicy[] policies) throws IOException {
-    // just for compilation pass.
-    return null;
+    throw new UnsupportedActionException("MDFS NameNode "
+        + "does not support EC.");
   }
 
   @Override
   public void enableErasureCodingPolicy(String ecPolicyName)
       throws IOException {
-    // just for compilation pass.
+    throw new UnsupportedActionException("MDFS NameNode "
+        + "does not support EC.");
   }
 
   @Override
   public ErasureCodingPolicy getErasureCodingPolicy(String src)
       throws IOException {
-    // just for compilation pass.
-    return null;
+    throw new UnsupportedActionException("MDFS NameNode "
+        + "does not support EC.");
   }
 
   public void setErasureCodingPolicy(String src, String ecPolicyName)
       throws IOException {
-    // just for compilation pass.
+    throw new UnsupportedActionException("MDFS NameNode "
+        + "does not support EC.");
   }
 
   @Override
   public void reloadPathReflectionPolicies() throws IOException {
-    // just for compilation pass.
+    throw new UnsupportedActionException("MDFS NameNode "
+        + "does not support path reflection.");
   }
 
   @Override
   public void dumpPathReflectionPolicies(String filename) throws IOException {
-    // just for compilation pass.
+    throw new UnsupportedActionException("MDFS NameNode "
+        + "does not support path reflection.");
+  }
+
+  @Override
+  public void msync() throws IOException {
+    throw new UnsupportedActionException("MDFS NameNode "
+        + "does not support msync.");
+  }
+
+  @Override
+  public HAServiceState getHAServiceState() throws IOException {
+    throw new UnsupportedActionException("MDFS NameNode "
+        + "does not support getHAServiceState.");
   }
 }

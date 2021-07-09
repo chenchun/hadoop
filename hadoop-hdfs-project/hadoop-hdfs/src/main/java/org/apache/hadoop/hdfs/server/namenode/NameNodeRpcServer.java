@@ -2526,27 +2526,30 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   @Override
   public AddErasureCodingPolicyResponse[] addErasureCodingPolicies(
       ErasureCodingPolicy[] policies) throws IOException {
-    // just for compilation pass.
-    return null;
+    throw new UnsupportedActionException("TqHadoop 2.8.5 NameNode "
+        + "does not support EC.");
+
   }
 
   @Override
   public void enableErasureCodingPolicy(String ecPolicyName)
       throws IOException {
-    // just for compilation pass.
+    throw new UnsupportedActionException("TqHadoop 2.8.5 NameNode "
+        + "does not support EC.");
   }
 
   @Override
   public ErasureCodingPolicy getErasureCodingPolicy(String src)
       throws IOException {
-    // just for compilation pass.
-    return null;
+    throw new UnsupportedActionException("TqHadoop 2.8.5 NameNode "
+        + "does not support EC.");
   }
 
   @Override
   public void setErasureCodingPolicy(String src, String ecPolicyName)
       throws IOException {
-    // just for compilation pass.
+    throw new UnsupportedActionException("TqHadoop 2.8.5 NameNode "
+        + "does not support EC.");
   }
 
   @Override
@@ -2594,5 +2597,17 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     checkNNStartup();
     namesystem.checkSuperuserPrivilege();
     return Lists.newArrayList(nn.getReconfigurableProperties());
+  }
+
+  @Override // ClientProtocol
+  public void msync() throws IOException {
+    throw new UnsupportedActionException("TqHadoop 2.8.5 NameNode "
+        + "does not support msync.");
+  }
+
+  @Override // ClientProtocol
+  public HAServiceState getHAServiceState() throws IOException {
+    checkNNStartup();
+    return nn.getServiceStatus().getState();
   }
 }

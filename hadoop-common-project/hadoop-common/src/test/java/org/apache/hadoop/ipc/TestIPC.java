@@ -144,7 +144,7 @@ public class TestIPC {
     final LongWritable param = new LongWritable(RANDOM.nextLong());
     final ConnectionId remoteId = getConnectionId(addr, MIN_SLEEP_TIME, conf);
     return client.call(RPC.RpcKind.RPC_BUILTIN, param, remoteId, serviceClass,
-        null);
+        null, null);
   }
 
   static LongWritable call(Client client, long param, InetSocketAddress addr,
@@ -157,7 +157,7 @@ public class TestIPC {
           throws IOException {
     final ConnectionId remoteId = getConnectionId(addr, rpcTimeout, conf);
     return (LongWritable)client.call(RPC.RpcKind.RPC_BUILTIN, param, remoteId,
-        RPC.RPC_SERVICE_CLASS_DEFAULT, null);
+        RPC.RPC_SERVICE_CLASS_DEFAULT, null, null);
   }
 
   static class TestServer extends Server {
