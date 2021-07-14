@@ -45,6 +45,8 @@ import org.apache.hadoop.fs.permission.FsPermission;
 import org.apache.hadoop.util.DiskChecker;
 
 import com.google.common.annotations.VisibleForTesting;
+import org.apache.hadoop.yarn.server.nodemanager.containermanager.localizer.ContainerLocalizer;
+import org.apache.hadoop.yarn.server.nodemanager.containermanager.localizer.ResourceLocalizationService;
 
 /**
  * Manages a list of local storage directories.
@@ -52,6 +54,7 @@ import com.google.common.annotations.VisibleForTesting;
 public class DirectoryCollection {
   private static final Log LOG = LogFactory.getLog(DirectoryCollection.class);
 
+  private boolean isLocalDir = false;
   /**
    * The enum defines disk failure type.
    */
@@ -172,6 +175,33 @@ public class DirectoryCollection {
       float utilizationPercentageCutOffHigh,
       float utilizationPercentageCutOffLow,
       long utilizationSpaceCutOff) {
+    this(dirs, utilizationPercentageCutOffHigh, utilizationPercentageCutOffLow, utilizationSpaceCutOff, false);
+  }
+
+  /**
+   * Create collection for the directories specified. Users must specify the
+   * maximum percentage of disk utilization allowed and the minimum amount of
+   * free space that must be available for the dir to be used. If either check
+   * fails the dir is removed from the good dirs list.
+   *
+   * @param dirs
+   *          directories to be monitored
+   * @param utilizationPercentageCutOffHigh
+   *          percentage of disk that can be used before the dir is taken out of
+   *          the good dirs list
+   * @param utilizationPercentageCutOffLow
+   *          percentage of disk that can be used when the dir is moved from
+   *          the bad dirs list to the good dirs list
+   * @param utilizationSpaceCutOff
+   *          minimum space, in MB, that must be available on the disk for the
+   *          dir to be marked as good
+   * @param isLocalDir true stands for the local directory, false for not
+   */
+  public DirectoryCollection(String[] dirs,
+      float utilizationPercentageCutOffHigh,
+      float utilizationPercentageCutOffLow,
+      long utilizationSpaceCutOff,
+      boolean isLocalDir) {
     localDirs = new CopyOnWriteArrayList<>(dirs);
     errorDirs = new CopyOnWriteArrayList<>();
     fullDirs = new CopyOnWriteArrayList<>();
@@ -189,6 +219,7 @@ public class DirectoryCollection {
 
     dirsChangeListeners = Collections.newSetFromMap(
         new ConcurrentHashMap<DirsChangeListener, Boolean>());
+    this.isLocalDir = isLocalDir;
   }
 
   void registerDirsChangeListener(
@@ -396,6 +427,11 @@ public class DirectoryCollection {
       try {
         File testDir = new File(dir);
         DiskChecker.checkDir(testDir);
+
+        if(isLocalDir){
+          checkSubdirsOfLocalDirs(dir);
+        }
+
         float diskUtilizationPercentageCutoff = goodDirs.contains(dir) ?
             diskUtilizationPercentageCutoffHigh : diskUtilizationPercentageCutoffLow;
         if (isDiskUsageOverPercentageLimit(testDir,
@@ -424,6 +460,32 @@ public class DirectoryCollection {
       }
     }
     return ret;
+  }
+
+  void checkSubdirsOfLocalDirs(String localdir) throws DiskChecker.DiskErrorException {
+
+    if(!localdir.endsWith(Path.SEPARATOR)){
+      localdir = localdir+Path.SEPARATOR;
+    }
+
+    File testFileCacheDir = new File(localdir + ContainerLocalizer.FILECACHE);
+    if(!testFileCacheDir.exists()) {
+      LOG.error("Directory " + testFileCacheDir.toString() + " is not exits");
+      throw new DiskChecker.DiskErrorException("filecache path is not exits"
+              + testFileCacheDir.toString());
+    }
+    File testUserCacheDir = new File(localdir + ContainerLocalizer.USERCACHE);
+    if(!testFileCacheDir.exists()) {
+      LOG.error("Directory " + testUserCacheDir.toString() + " is not exits");
+      throw new DiskChecker.DiskErrorException("usercache path is not exits"
+              + testUserCacheDir.toString());
+    }
+    File testNMPrivateDir = new File(localdir + ResourceLocalizationService.NM_PRIVATE_DIR);
+    if(!testNMPrivateDir.exists()) {
+      LOG.error("Directory " + testNMPrivateDir.toString() + " is not exits.");
+      throw new DiskChecker.DiskErrorException("nmPrivate path is not exits, "
+              + testNMPrivateDir.toString());
+    }
   }
 
   /**
