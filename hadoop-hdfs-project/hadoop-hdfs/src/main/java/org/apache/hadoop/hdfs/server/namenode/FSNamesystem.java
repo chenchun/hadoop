@@ -329,6 +329,7 @@ import com.google.common.util.concurrent.ThreadFactoryBuilder;
 public class FSNamesystem implements Namesystem, FSNamesystemMBean,
   NameNodeMXBean {
   public static final Log LOG = LogFactory.getLog(FSNamesystem.class);
+  public static final Log RenewLeaseLOG = LogFactory.getLog("RenewLease");
   private final MetricsRegistry registry = new MetricsRegistry("FSNamesystem");
   @Metric final MutableRatesWithAggregation detailedLockHoldTimeMetrics =
       registry.newRatesWithAggregation("detailedLockHoldTimeMetrics");
@@ -3702,6 +3703,9 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
       leaseManager.renewLease(holder);
     } finally {
       readUnlock("renewLease");
+    }
+    if (RenewLeaseLOG.isDebugEnabled()) {
+      logAuditEvent(true, "renewLease", holder);
     }
   }
 
