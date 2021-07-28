@@ -199,6 +199,8 @@ public interface HdfsClientConfigKeys {
       "dfs.data.transfer.client.tcpnodelay";
   boolean DFS_DATA_TRANSFER_CLIENT_TCPNODELAY_DEFAULT = true;
 
+  String DFS_CLIENT_FORBIDDEN_CLUSTERS = "dfs.client.forbidden.clusters";
+
   /**
    * These are deprecated config keys to client code.
    */
