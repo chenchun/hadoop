@@ -22,7 +22,7 @@ public class AuditLogUtil {
     public final static String CMD_MKDIRS = "mkdirs";
     public final static String CMD_APPEND = "append";
 
-    private static final Logger logger = LogManager.getLogger("audit");
+    private static final Logger logger = LogManager.getLogger("vnnaudit");
 
     private static final ThreadPoolExecutor pool = new ThreadPoolExecutor(5,
             5,

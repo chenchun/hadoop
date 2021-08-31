@@ -42,7 +42,11 @@ public class ClientNnCacheUtil {
     try {
       String value = VnnDCacheUtil.selectByKey(key);
       if (value == null) {
-        VnnLogUtil.warn("select null " + key);
+        if (clientNNMap.containsKey(key)) {
+          return clientNNMap.get(key);
+        } else {
+          VnnLogUtil.warn("select null " + key);
+        }
       }
       return string2Set(value);
     }catch (Throwable e){

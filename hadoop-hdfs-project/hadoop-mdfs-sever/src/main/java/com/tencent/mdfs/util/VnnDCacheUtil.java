@@ -8,6 +8,7 @@ import com.qq.cloud.component.dcache.client.kv.HessianDataCoder;
 import com.qq.cloud.component.dcache.client.kv.RawCachedData;
 import com.qq.cloud.taf.client.CommunicatorFactory;
 import com.qq.cloud.taf.common.support.Holder;
+import com.qq.cloud.taf.server.config.ConfigurationManager;
 import com.qq.thessian.io.Hessian2Input;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
@@ -30,10 +31,7 @@ public class VnnDCacheUtil {
 
     static ProxyPrx pro = null;
     static {
-        pro = CommunicatorFactory.getInstance().getCommunicator(
-            com.qq.cloud.taf.server.config.ConfigurationManager.getInstance().getserverConfig()
-                .getCommunicatorConfig().getLocator()).
-            stringToProxy(ProxyPrx.class,
+        pro = CommunicatorFactory.getInstance().getCommunicator(SeerUtil.getLocator()).stringToProxy(ProxyPrx.class,
                 VnnConfigUtil.get(DCACHE_OBJECT_NAME, DCACHE_OBJECT_NAME_DEFAULT));
     }
 
@@ -42,6 +40,7 @@ public class VnnDCacheUtil {
             VnnLogUtil.debug("select key:"+key );
             Holder<byte[]> holder = new Holder();
             Holder<Byte> version = new Holder();
+
             int rst = pro.getStringWithVerBS(VnnConfigUtil.get( DCACHE_MODULE_NAME,DCACHE_MODULE_NAME_DEFAULT),key.getBytes(UTF_8),holder,version);
             VnnLogUtil.debug("select key: "+key + " result"+rst );
 
@@ -70,6 +69,7 @@ public class VnnDCacheUtil {
         }
         return null;
     }
+
     public static void saveKey(String key,String value){
         VnnLogUtil.debug("key:"+key + "---->value:"+value);
         if(key == null || value == null || key.trim().length() == 0){
@@ -80,9 +80,11 @@ public class VnnDCacheUtil {
         try {
             RawCachedData rawData = dataCoder.encode(value);
             byte[] data = rawData.getData();
-            pro.setStringExBS(VnnConfigUtil.get(DCACHE_MODULE_NAME, DCACHE_MODULE_NAME_DEFAULT), key.getBytes(UTF_8), data,(byte)0,true,
-                VnnConfigUtil.getIntValue(DCACHE_EXPIRE_TIME_CLIENTNN,DCACHE_EXPIRE_TIME_CLIENTNN_DEFAULT));
-            VnnLogUtil.debug("key:"+key + "---->value:"+value + "save success." + " expire time:"+
+            int expireTimeSecond = ((int)System.currentTimeMillis()/1000) + DCACHE_EXPIRE_TIME_CLIENTNN_DEFAULT;
+
+            int ret = pro.setStringExBS(VnnConfigUtil.get(DCACHE_MODULE_NAME, DCACHE_MODULE_NAME_DEFAULT),
+                    key.getBytes(UTF_8), data,(byte)0,true, expireTimeSecond);
+            VnnLogUtil.debug("save ret:"+ret+", key:"+key + "---->value:"+value + "save success." + " expire time:"+
                 VnnConfigUtil.getIntValue(DCACHE_EXPIRE_TIME_CLIENTNN,DCACHE_EXPIRE_TIME_CLIENTNN_DEFAULT));
         }catch (Exception e){
             logger.error("save failed:{}",e);

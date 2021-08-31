@@ -21,6 +21,29 @@ import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_ENCRYPT_DATA_TRANSFER_KEY
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_REPLICATION_DEFAULT;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_REPLICATION_KEY;
 
+import com.google.common.base.Strings;
+import com.tencent.mdfs.entity.OpType;
+import com.tencent.mdfs.entity.RouteInfo;
+import com.tencent.mdfs.nnproxy.conn.ConnectionContext;
+import com.tencent.mdfs.nnproxy.conn.ConnectionManager;
+import com.tencent.mdfs.nnproxy.context.ContextUtil;
+import com.tencent.mdfs.nnproxy.context.RpcContextUtils;
+import com.tencent.mdfs.nnproxy.security.RouterSecurityManager;
+import com.tencent.mdfs.router.RouteServiceManager;
+import com.tencent.mdfs.router.RouteUtil;
+import com.tencent.mdfs.util.ClientNnCacheUtil;
+import com.tencent.mdfs.util.LocalCache;
+import com.tencent.mdfs.util.MMUtil;
+import com.tencent.mdfs.util.ThreadLocalUtil;
+import com.tencent.mdfs.util.VnnConfigUtil;
+import com.tencent.mdfs.util.VnnLogUtil;
+import com.tencent.mdfs.util.VnnPathUtil;
+import com.tencent.mdfs.exception.MigHadoopException;
+import com.tencent.mdfs.exception.MigNotRetryableException;
+import com.tencent.mdfs.exception.MigNotSupportProxyMethodException;
+import com.tencent.mdfs.exception.MigPermissionDenyException;
+import com.tencent.mdfs.exception.MigRouterException;
+import com.tencent.mdfs.util.StringUtil;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -33,7 +56,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-
 import javax.net.SocketFactory;
 
 import org.apache.commons.collections.map.LRUMap;
@@ -59,7 +81,9 @@ import org.apache.hadoop.fs.permission.FsAction;
 import org.apache.hadoop.fs.permission.FsPermission;
 import org.apache.hadoop.ha.HAServiceProtocol.HAServiceState;
 import org.apache.hadoop.hdfs.AddBlockFlag;
+import org.apache.hadoop.hdfs.DFSUtilClient;
 import org.apache.hadoop.hdfs.NameNodeProxies;
+import org.apache.hadoop.hdfs.NameNodeProxiesClient.ProxyAndInfo;
 import org.apache.hadoop.hdfs.client.HdfsClientConfigKeys;
 import org.apache.hadoop.hdfs.inotify.EventBatchList;
 import org.apache.hadoop.hdfs.protocol.AddErasureCodingPolicyResponse;
@@ -137,30 +161,40 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
   private final ClientProtocol clientProtocol;
   private final Configuration conf;
   private final ConcurrentHashMap<String, ClientProtocol> oldClientCache = new ConcurrentHashMap<>();
-  private final ConcurrentHashMap<String, ClientProtocol> clientCache = new ConcurrentHashMap<>();
+  //private final ConcurrentHashMap<String, ClientProtocol> clientCache = new ConcurrentHashMap<>();
   public final RouterSecurityManager securityManager;
+  private final ConnectionManager connectionManager;
 
-  //没有路径参数的方法通过clientname 缓存nn 地址
+  //The method without path parameter finds the nn address by clientname
   private final Map<String,String> clientNNMap = Collections.synchronizedMap(new LRUMap(100000));
   private final List<String> noProxyVersion = new ArrayList<>();
 
 
-  public MigServerSideClientProtocolImpl(final Configuration conf, RouterSecurityManager securityManager) throws IOException {
+  public MigServerSideClientProtocolImpl(final Configuration conf, RouterSecurityManager securityManager, ConnectionManager connectionManager) throws IOException {
     this.conf = conf;
     this.clientProtocol = NameNodeProxies.createProxy(conf, FileSystem.getDefaultUri(conf),
         ClientProtocol.class).getProxy();
     this.securityManager = securityManager;
+    this.connectionManager = connectionManager;
     String versionsStr = VnnConfigUtil.get(PCG_OLD_VERSION);
     if(versionsStr != null){
       noProxyVersion.addAll(Arrays.asList(versionsStr.split(",")));
     }
+
     VnnLogUtil.log("MigServerSideClientProtocolImpl init ok");
 
   }
 
-  //chose write nnAddr for one rpc request
-  //如果是2.7.3不走认证，如果是2.8.5走认证
-  private ClientProtocol getClientProtocol(String addr) {
+
+  /**
+   * chose write nnAddr for one rpc request
+   * If it is 2.7.3, do not go for certification,
+   * if it is 2.8.5, go for certification
+   * @param routeInfo rout infomation
+   * @param addr path address
+   * @return
+   */
+  private ClientProtocol getClientProtocol(RouteInfo routeInfo, String addr) {
 
     if (StringUtils.isEmpty(addr)) {
       LOGGER.error("getClientProtocol  addr is null " + addr);
@@ -168,8 +202,8 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
     }
 
     ClientProtocol ret = null;
-    ContextUtil.setRealNNIp(addr);
-    //这里需要动态，万一有升级的，不能继续用旧的链接
+    RpcContextUtils.setRealNNIp(addr);
+    //Need to be dynamic here, in case there is an upgrade, you cannot continue to use the old link
     if(isPcgOldHadoop(addr)){
       ret = oldClientCache.get(addr);
       if(ret != null){
@@ -177,20 +211,19 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
         return ret;
       }
-    }else{
-      ret = clientCache.get(addr);
-      if(ret != null){
-        LOGGER.debug("get from new cache :{} ", addr);
-
-        return ret;
-      }
     }
-    //这里不走代理，直接访问
+    //No proxy here, visit directly
     if (isPcgOldHadoop(addr)) {
       LOGGER.debug("is pcg old:{} ", addr);
       URI nameNodeUri = URI.create(HdfsConstants.HDFS_URI_SCHEME + "://" + addr);
       try {
-        ret = NameNodeProxies.createProxy(conf, nameNodeUri, ClientProtocol.class).getProxy();
+        //ret = NameNodeProxies.createProxy(conf, nameNodeUri, ClientProtocol.class).getProxy();
+        UserGroupInformation connUGI = UserGroupInformation.createRemoteUser("mqq");
+        ProxyAndInfo<ClientProtocol> nonHAProxy = NameNodeProxies
+                .createNonHAProxy(conf, DFSUtilClient.getNNAddress(nameNodeUri),
+                        ClientProtocol.class, connUGI, true,
+                        null);
+        ret = nonHAProxy.getProxy();
       } catch (IOException e) {
         e.printStackTrace();
         VnnLogUtil.err("NameNodeProxies.createProxy error" + e);
@@ -217,25 +250,37 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
       UserGroupInformation ugi =  getRemoteUser();
       LOGGER.debug("remoteUser:"+ugi.getUserName());
       UserGroupInformation connUGI = ugi;
-      if (UserGroupInformation.isSecurityEnabled()) {
-        UserGroupInformation routerUser = UserGroupInformation.getLoginUser();
-        connUGI = UserGroupInformation.createProxyUser(
-            ugi.getUserName(), routerUser);
-        LOGGER.debug("routerUser:"+routerUser.getUserName());
+      //All requests proxied to outside the old pcg cluster
+      // are forced to be specified as the user set by VNN_SET_FORCE_USER
+      String forceUser =  System.getenv("VNN_SET_FORCE_USER");
+      if (StringUtils.isNotBlank(forceUser)) {
+        forceUser = StringUtils.deleteWhitespace(forceUser);
       }
-      ClientNamenodeProtocolPB proxy = RPC.getProtocolProxy(ClientNamenodeProtocolPB.class,
-          RPC.getProtocolVersion(ClientNamenodeProtocolPB.class), socket, connUGI,
-          conf, factory, RPC.getRpcTimeout(conf), defaultPolicy, null).getProxy();
-      ret = new ClientNamenodeProtocolTranslatorPB(proxy);
+      if (StringUtils.isNotBlank(forceUser)) {
+        connUGI = UserGroupInformation.createRemoteUser(forceUser);
+      } else {
+        if (UserGroupInformation.isSecurityEnabled()) {
+          UserGroupInformation routerUser = UserGroupInformation.getLoginUser();
+          connUGI = UserGroupInformation.createProxyUser(
+                  ugi.getUserName(), routerUser);
+          LOGGER.debug("routerUser:"+routerUser.getUserName());
+        }
+      }
+      ConnectionContext connection = this.connectionManager.getConnection(
+              connUGI, addr, ClientProtocol.class);
+      ProxyAndInfo<?> client = connection.getClient();
+      final ClientProtocol proxy = (ClientProtocol)client.getProxy();
+      return proxy;
+//      ClientNamenodeProtocolPB proxy = RPC.getProtocolProxy(ClientNamenodeProtocolPB.class,
+//          RPC.getProtocolVersion(ClientNamenodeProtocolPB.class), socket, connUGI,
+//          conf, factory, RPC.getRpcTimeout(conf), defaultPolicy, null).getProxy();
+//      ret = new ClientNamenodeProtocolTranslatorPB(proxy);
 
       //URI nameNodeUri = URI.create(HdfsConstants.HDFS_URI_SCHEME + "://" + addr);
       //ret = NameNodeProxies.createProxy(conf, nameNodeUri, ClientProtocol.class).getProxy();
     } catch (IOException e) {
       e.printStackTrace();
       VnnLogUtil.err("NameNodeProxies.createProxy error" + e);
-    }
-    if (ret != null) {
-      clientCache.put(addr, ret);
     }
     //fixme
     return ret;
@@ -248,7 +293,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
     String version = null;
     if(addr.indexOf(":") > -1){
       String ip = addr.split(":")[0];
-      //从配置读取哪些版本是不走代理的
+      //Which versions are read from the configuration without proxying
       version = LocalCache.nnVersion.get(ip);
       LOGGER.debug("version:{},{}",version,ip);
     }else {
@@ -311,7 +356,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
   @Override
   public LocatedBlocks getBlockLocations(String src, long offset, long length) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.READ);
-    LocatedBlocks blocks = getClientProtocol(routeInfo.addr)
+    LocatedBlocks blocks = getClientProtocol(routeInfo, routeInfo.addr)
         .getBlockLocations(routeInfo.realPath, offset, length);
     return blocks;
   }
@@ -329,7 +374,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
       throw new MigHadoopException(
           "can not get nn addr for getServerDefaults method tag: " + ContextUtil.getContextTag());
     }
-    return getClientProtocol(routeInfo.addr).getServerDefaults();
+    return getClientProtocol(routeInfo, routeInfo.addr).getServerDefaults();
   }
 
   private FsServerDefaults getDefaults() throws IOException {
@@ -363,7 +408,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
     RouteInfo routeInfo = null;
     HdfsFileStatus ret = null;
     routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
-    ret = getClientProtocol(routeInfo.addr).create(routeInfo.realPath, masked, clientName, flag,
+    ret = getClientProtocol(routeInfo, routeInfo.addr).create(routeInfo.realPath, masked, clientName, flag,
         createParent, replication, blockSize, supportedVersions);
     ClientNnCacheUtil.save(clientName,routeInfo.addr);
 
@@ -377,7 +422,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
       throws IOException {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
-    LastBlockWithStatus ret = getClientProtocol(routeInfo.addr).append(routeInfo.realPath, clientName, flag);
+    LastBlockWithStatus ret = getClientProtocol(routeInfo, routeInfo.addr).append(routeInfo.realPath, clientName, flag);
     ClientNnCacheUtil.save(clientName,routeInfo.addr);
     return ret;
   }
@@ -388,13 +433,13 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
 
-    return getClientProtocol(routeInfo.addr).setReplication(routeInfo.realPath, replication);
+    return getClientProtocol(routeInfo, routeInfo.addr).setReplication(routeInfo.realPath, replication);
   }
 
   @Override
   public BlockStoragePolicy[] getStoragePolicies() throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ, true);
-    return getClientProtocol(routeInfo.addr).getStoragePolicies();
+    return getClientProtocol(routeInfo, routeInfo.addr).getStoragePolicies();
   }
 
   @Override
@@ -402,19 +447,19 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE, true);
 
-    getClientProtocol(routeInfo.addr).setStoragePolicy(routeInfo.realPath, policyName);
+    getClientProtocol(routeInfo, routeInfo.addr).setStoragePolicy(routeInfo.realPath, policyName);
   }
 
   @Override
   public void unsetStoragePolicy(String src) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE, true);
-    getClientProtocol(routeInfo.addr).unsetStoragePolicy(src);
+    getClientProtocol(routeInfo, routeInfo.addr).unsetStoragePolicy(src);
   }
 
   @Override
   public BlockStoragePolicy getStoragePolicy(String path) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(path, OpType.READ, true);
-    return getClientProtocol(routeInfo.addr).getStoragePolicy(path);
+    return getClientProtocol(routeInfo, routeInfo.addr).getStoragePolicy(path);
   }
 
   @Override
@@ -422,7 +467,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
 
-    getClientProtocol(routeInfo.addr).setPermission(routeInfo.realPath, permission);
+    getClientProtocol(routeInfo, routeInfo.addr).setPermission(routeInfo.realPath, permission);
   }
 
   @Override
@@ -430,7 +475,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
 
-    getClientProtocol(routeInfo.addr).setOwner(routeInfo.realPath, username, groupname);
+    getClientProtocol(routeInfo, routeInfo.addr).setOwner(routeInfo.realPath, username, groupname);
   }
 
   @Override
@@ -439,7 +484,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
 
-    getClientProtocol(routeInfo.addr).abandonBlock(b, fileId, routeInfo.realPath, holder);
+    getClientProtocol(routeInfo, routeInfo.addr).abandonBlock(b, fileId, routeInfo.realPath, holder);
   }
 
   @Override
@@ -451,7 +496,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
 
-    LocatedBlock block = getClientProtocol(routeInfo.addr)
+    LocatedBlock block = getClientProtocol(routeInfo, routeInfo.addr)
         .addBlock(routeInfo.realPath, clientName, previous, excludeNodes,
             fileId, favoredNodes, addBlockFlags);
 
@@ -467,7 +512,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
 
-    return getClientProtocol(routeInfo.addr).getAdditionalDatanode(routeInfo.realPath, fileId,
+    return getClientProtocol(routeInfo, routeInfo.addr).getAdditionalDatanode(routeInfo.realPath, fileId,
         blk, existings, existingStorageIDs, excludes, numAdditionalNodes, clientName);
   }
 
@@ -475,7 +520,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
   public boolean complete(String src, String clientName, ExtendedBlock last, long fileId)
       throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
-    boolean ret = getClientProtocol(routeInfo.addr).complete(routeInfo.realPath, clientName, last, fileId);
+    boolean ret = getClientProtocol(routeInfo, routeInfo.addr).complete(routeInfo.realPath, clientName, last, fileId);
     if(ret){
       clientNNMap.remove(clientName);
     }
@@ -493,7 +538,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
           + ContextUtil.getContextTag());
     }
 
-    getClientProtocol(routeInfo.addr).reportBadBlocks(blocks);
+    getClientProtocol(routeInfo, routeInfo.addr).reportBadBlocks(blocks);
 
   }
 
@@ -522,7 +567,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
         }*/
     checkProtectDir(routeInfo.realPath);
 
-    boolean ret = getClientProtocol(routeInfo.addr).rename(routeInfo.realPath, dest);
+    boolean ret = getClientProtocol(routeInfo, routeInfo.addr).rename(routeInfo.realPath, dest);
 
     if (VnnConfigUtil.isDebugOn()) {
       VnnLogUtil.log("rename from  " + src + " ==> realPath " + routeInfo.realPath +
@@ -549,7 +594,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
         VnnLogUtil.err(msg);
         throw new MigRouterException(msg);
       }
-      getClientProtocol(trgRouteInfo.realPath).concat(trg, srcs);
+      getClientProtocol(trgRouteInfo, trgRouteInfo.realPath).concat(trg, srcs);
     }
   }
 
@@ -572,14 +617,14 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
       VnnLogUtil.debug("rename " + src + " ==> " + dest + " final==>" + routeInfo.addr + dest);
     }
     checkProtectDir(routeInfo.realPath);
-    getClientProtocol(routeInfo.addr).rename2(routeInfo.realPath, dest, options);
+    getClientProtocol(routeInfo, routeInfo.addr).rename2(routeInfo.realPath, dest, options);
   }
 
   @Override
   public boolean truncate(String src, long newLength, String clientName)
       throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
-    return getClientProtocol(routeInfo.addr).truncate(routeInfo.realPath, newLength, clientName);
+    return getClientProtocol(routeInfo, routeInfo.addr).truncate(routeInfo.realPath, newLength, clientName);
   }
 
   @Override
@@ -588,28 +633,28 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
     checkProtectDir(routeInfo.realPath);
 
-    return getClientProtocol(routeInfo.addr).delete(routeInfo.realPath, recursive);
+    return getClientProtocol(routeInfo, routeInfo.addr).delete(routeInfo.realPath, recursive);
   }
 
   @Override
   public boolean mkdirs(String src, FsPermission masked, boolean createParent)
       throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
-    return getClientProtocol(routeInfo.addr).mkdirs(routeInfo.realPath, masked, createParent);
+    return getClientProtocol(routeInfo, routeInfo.addr).mkdirs(routeInfo.realPath, masked, createParent);
   }
 
   @Override
   public DirectoryListing getListing(String src, byte[] startAfter, boolean needLocation)
       throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.READ);
-    return getClientProtocol(routeInfo.addr)
+    return getClientProtocol(routeInfo, routeInfo.addr)
         .getListing(routeInfo.realPath, startAfter, needLocation);
   }
 
   @Override
   public SnapshottableDirectoryStatus[] getSnapshottableDirListing() throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    return getClientProtocol(routeInfo.addr).getSnapshottableDirListing();
+    return getClientProtocol(routeInfo, routeInfo.addr).getSnapshottableDirListing();
   }
 
   @Override
@@ -627,7 +672,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
         }
         VnnLogUtil.log("renewLease "+clientName+" "+nn);
         if (!StringUtil.isEmpty(nn)) {
-          getClientProtocol(nn).renewLease(clientName);
+          getClientProtocol(null, nn).renewLease(clientName);
         }
       }
       return;
@@ -654,7 +699,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
       for (String nn : nnList) {
         try {
-          getClientProtocol(nn).renewLease(clientName);
+          getClientProtocol(null, nn).renewLease(clientName);
         } catch (Exception e) {
           e.printStackTrace();
           VnnLogUtil.err("renewLease error " + clientName + " " + nn + " " + e);
@@ -668,7 +713,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
         throw new MigHadoopException("can not get nn addr for renewLease method tag: "
             + ContextUtil.getContextTag());
       }
-      getClientProtocol(routeInfo.addr).renewLease(clientName);
+      getClientProtocol(routeInfo, routeInfo.addr).renewLease(clientName);
     }
   }
 
@@ -676,7 +721,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
   @Override
   public boolean recoverLease(String src, String clientName) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
-    return getClientProtocol(routeInfo.addr).recoverLease(routeInfo.realPath, clientName);
+    return getClientProtocol(routeInfo, routeInfo.addr).recoverLease(routeInfo.realPath, clientName);
   }
 
   @Override
@@ -694,7 +739,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
     }
 
     if (routeInfo != null) {
-      return getClientProtocol(routeInfo.addr).getStats();
+      return getClientProtocol(routeInfo, routeInfo.addr).getStats();
     }
     throw new MigNotSupportProxyMethodException("getStats");
   }
@@ -703,14 +748,14 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
   public DatanodeInfo[] getDatanodeReport(HdfsConstants.DatanodeReportType type)
       throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ, true);
-    return getClientProtocol(routeInfo.addr).getDatanodeReport(type);
+    return getClientProtocol(routeInfo, routeInfo.addr).getDatanodeReport(type);
   }
 
   @Override
   public DatanodeStorageReport[] getDatanodeStorageReport(HdfsConstants.DatanodeReportType type)
       throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ, true);
-    return getClientProtocol(routeInfo.addr).getDatanodeStorageReport(type);
+    return getClientProtocol(routeInfo, routeInfo.addr).getDatanodeStorageReport(type);
   }
 
   @Override
@@ -718,7 +763,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(filename, OpType.READ);
 
-    return getClientProtocol(routeInfo.addr).getPreferredBlockSize(routeInfo.realPath);
+    return getClientProtocol(routeInfo, routeInfo.addr).getPreferredBlockSize(routeInfo.realPath);
   }
 
   @Override
@@ -736,62 +781,62 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
           "can not get nn addr for getServerDefaults method tag: " + ContextUtil.getContextTag());
     }
 
-    return getClientProtocol(routeInfo.addr).setSafeMode(action, isChecked);
+    return getClientProtocol(routeInfo, routeInfo.addr).setSafeMode(action, isChecked);
   }
 
   @Override
   public void saveNamespace() throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    getClientProtocol(routeInfo.addr).saveNamespace();
+    getClientProtocol(routeInfo, routeInfo.addr).saveNamespace();
   }
 
   @Override
   public long rollEdits() throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    return getClientProtocol(routeInfo.addr).rollEdits();
+    return getClientProtocol(routeInfo, routeInfo.addr).rollEdits();
   }
 
   @Override
   public boolean restoreFailedStorage(String arg) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    return getClientProtocol(routeInfo.addr).restoreFailedStorage(arg);
+    return getClientProtocol(routeInfo, routeInfo.addr).restoreFailedStorage(arg);
   }
 
   @Override
   public void refreshNodes() throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ, true);
-    getClientProtocol(routeInfo.addr).refreshNodes();
+    getClientProtocol(routeInfo, routeInfo.addr).refreshNodes();
   }
 
   @Override
   public void finalizeUpgrade() throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    getClientProtocol(routeInfo.addr).finalizeUpgrade();
+    getClientProtocol(routeInfo, routeInfo.addr).finalizeUpgrade();
   }
 
   @Override
   public RollingUpgradeInfo rollingUpgrade(HdfsConstants.RollingUpgradeAction action)
       throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    return getClientProtocol(routeInfo.addr).rollingUpgrade(action);
+    return getClientProtocol(routeInfo, routeInfo.addr).rollingUpgrade(action);
   }
 
   @Override
   public CorruptFileBlocks listCorruptFileBlocks(String path, String cookie) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    return getClientProtocol(routeInfo.addr).listCorruptFileBlocks(path, cookie);
+    return getClientProtocol(routeInfo, routeInfo.addr).listCorruptFileBlocks(path, cookie);
   }
 
   @Override
   public void metaSave(String filename) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    getClientProtocol(routeInfo.addr).metaSave(filename);
+    getClientProtocol(routeInfo, routeInfo.addr).metaSave(filename);
   }
 
   @Override
   public void setBalancerBandwidth(long bandwidth) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ, true);
-    getClientProtocol(routeInfo.addr).setBalancerBandwidth(bandwidth);
+    getClientProtocol(routeInfo, routeInfo.addr).setBalancerBandwidth(bandwidth);
   }
 
   @Override
@@ -800,7 +845,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.READ);
 
-    return getClientProtocol(routeInfo.addr).getFileInfo(routeInfo.realPath);
+    return getClientProtocol(routeInfo, routeInfo.addr).getFileInfo(routeInfo.realPath);
   }
 
   @Override
@@ -809,7 +854,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.READ);
 
-    return getClientProtocol(routeInfo.addr).isFileClosed(routeInfo.realPath);
+    return getClientProtocol(routeInfo, routeInfo.addr).isFileClosed(routeInfo.realPath);
   }
 
   @Override
@@ -818,7 +863,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.READ);
 
-    return getClientProtocol(routeInfo.addr).getFileLinkInfo(routeInfo.realPath);
+    return getClientProtocol(routeInfo, routeInfo.addr).getFileLinkInfo(routeInfo.realPath);
   }
 
   @Override
@@ -827,7 +872,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(path, OpType.READ);
 
-    return getClientProtocol(routeInfo.addr).getContentSummary(routeInfo.realPath);
+    return getClientProtocol(routeInfo, routeInfo.addr).getContentSummary(routeInfo.realPath);
   }
 
   @Override
@@ -836,7 +881,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(path, OpType.WRITE);
 
-    getClientProtocol(routeInfo.addr).setQuota(routeInfo.realPath,
+    getClientProtocol(routeInfo, routeInfo.addr).setQuota(routeInfo.realPath,
         namespaceQuota, storagespaceQuota, type);
   }
 
@@ -846,7 +891,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
 
-    getClientProtocol(routeInfo.addr).fsync(routeInfo.realPath,
+    getClientProtocol(routeInfo, routeInfo.addr).fsync(routeInfo.realPath,
         inodeId, client, lastBlockLength);
   }
 
@@ -855,7 +900,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
       throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
 
-    getClientProtocol(routeInfo.addr).setTimes(routeInfo.realPath, mtime, atime);
+    getClientProtocol(routeInfo, routeInfo.addr).setTimes(routeInfo.realPath, mtime, atime);
   }
 
   @Override
@@ -864,7 +909,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(target, OpType.WRITE);
 
-    getClientProtocol(routeInfo.addr)
+    getClientProtocol(routeInfo, routeInfo.addr)
         .createSymlink(routeInfo.realPath, link, dirPerm, createParent);
   }
 
@@ -874,7 +919,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(path, OpType.READ);
 
-    return getClientProtocol(routeInfo.addr).getLinkTarget(routeInfo.realPath);
+    return getClientProtocol(routeInfo, routeInfo.addr).getLinkTarget(routeInfo.realPath);
   }
 
   @Override
@@ -892,7 +937,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
         }
         VnnLogUtil.log("updateBlockForPipeline "+clientName+" "+nn);
         if (!StringUtil.isEmpty(nn)) {
-          return getClientProtocol(nn).updateBlockForPipeline(block, clientName);
+          return getClientProtocol(null, nn).updateBlockForPipeline(block, clientName);
         }
       }
     }
@@ -904,7 +949,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
 
-    return getClientProtocol(routeInfo.addr).updateBlockForPipeline(block, clientName);
+    return getClientProtocol(routeInfo, routeInfo.addr).updateBlockForPipeline(block, clientName);
   }
 
   //added by chunxiao
@@ -913,7 +958,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
 
-    return getClientProtocol(routeInfo.addr).updateBlockForPipeline(block, clientName);
+    return getClientProtocol(routeInfo, routeInfo.addr).updateBlockForPipeline(block, clientName);
   }
 
   @Override
@@ -932,7 +977,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
         }
         VnnLogUtil.log("updatePipeline "+clientName+" "+nn);
         if (!StringUtil.isEmpty(nn)) {
-          getClientProtocol(nn)
+          getClientProtocol(null, nn)
               .updatePipeline(clientName, oldBlock, newBlock, newNodes, newStorageIDs);
         }
       }
@@ -943,7 +988,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
       VnnLogUtil.log("updatePipeline == >getCurrentPath ==> " + src);
     }
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
-    getClientProtocol(routeInfo.addr).updatePipeline(clientName, oldBlock,
+    getClientProtocol(routeInfo, routeInfo.addr).updatePipeline(clientName, oldBlock,
         newBlock, newNodes, newStorageIDs);
 
   }
@@ -955,7 +1000,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
 
-    getClientProtocol(routeInfo.addr).updatePipeline(clientName, oldBlock,
+    getClientProtocol(routeInfo, routeInfo.addr).updatePipeline(clientName, oldBlock,
         newBlock, newNodes, newStorageIDs);
 
   }
@@ -978,46 +1023,46 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
   @Override
   public DataEncryptionKey getDataEncryptionKey() throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    return getClientProtocol(routeInfo.addr).getDataEncryptionKey();
+    return getClientProtocol(routeInfo, routeInfo.addr).getDataEncryptionKey();
   }
 
   @Override
   public String createSnapshot(String snapshotRoot, String snapshotName) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    return getClientProtocol(routeInfo.addr).createSnapshot(snapshotRoot, snapshotName);
+    return getClientProtocol(routeInfo, routeInfo.addr).createSnapshot(snapshotRoot, snapshotName);
   }
 
   @Override
   public void deleteSnapshot(String snapshotRoot, String snapshotName) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    getClientProtocol(routeInfo.addr).deleteSnapshot(snapshotRoot, snapshotName);
+    getClientProtocol(routeInfo, routeInfo.addr).deleteSnapshot(snapshotRoot, snapshotName);
   }
 
   @Override
   public void renameSnapshot(String snapshotRoot, String snapshotOldName, String snapshotNewName)
       throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    getClientProtocol(routeInfo.addr)
+    getClientProtocol(routeInfo, routeInfo.addr)
         .renameSnapshot(snapshotRoot, snapshotOldName, snapshotNewName);
   }
 
   @Override
   public void allowSnapshot(String snapshotRoot) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    getClientProtocol(routeInfo.addr).allowSnapshot(snapshotRoot);
+    getClientProtocol(routeInfo, routeInfo.addr).allowSnapshot(snapshotRoot);
   }
 
   @Override
   public void disallowSnapshot(String snapshotRoot) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    getClientProtocol(routeInfo.addr).disallowSnapshot(snapshotRoot);
+    getClientProtocol(routeInfo, routeInfo.addr).disallowSnapshot(snapshotRoot);
   }
 
   @Override
   public SnapshotDiffReport getSnapshotDiffReport(String snapshotRoot, String fromSnapshot,
       String toSnapshot) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    return getClientProtocol(routeInfo.addr)
+    return getClientProtocol(routeInfo, routeInfo.addr)
         .getSnapshotDiffReport(snapshotRoot, fromSnapshot, toSnapshot);
   }
 
@@ -1025,94 +1070,94 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
   public long addCacheDirective(CacheDirectiveInfo directive, EnumSet<CacheFlag> flags)
       throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    return getClientProtocol(routeInfo.addr).addCacheDirective(directive, flags);
+    return getClientProtocol(routeInfo, routeInfo.addr).addCacheDirective(directive, flags);
   }
 
   @Override
   public void modifyCacheDirective(CacheDirectiveInfo directive, EnumSet<CacheFlag> flags)
       throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    getClientProtocol(routeInfo.addr).modifyCacheDirective(directive, flags);
+    getClientProtocol(routeInfo, routeInfo.addr).modifyCacheDirective(directive, flags);
   }
 
   @Override
   public void removeCacheDirective(long id) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    getClientProtocol(routeInfo.addr).removeCacheDirective(id);
+    getClientProtocol(routeInfo, routeInfo.addr).removeCacheDirective(id);
   }
 
   @Override
   public BatchedRemoteIterator.BatchedEntries<CacheDirectiveEntry> listCacheDirectives(long prevId,
       CacheDirectiveInfo filter) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    return getClientProtocol(routeInfo.addr).listCacheDirectives(prevId, filter);
+    return getClientProtocol(routeInfo, routeInfo.addr).listCacheDirectives(prevId, filter);
   }
 
   @Override
   public void addCachePool(CachePoolInfo info) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    getClientProtocol(routeInfo.addr).addCachePool(info);
+    getClientProtocol(routeInfo, routeInfo.addr).addCachePool(info);
   }
 
   @Override
   public void modifyCachePool(CachePoolInfo req) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    getClientProtocol(routeInfo.addr).modifyCachePool(req);
+    getClientProtocol(routeInfo, routeInfo.addr).modifyCachePool(req);
   }
 
   @Override
   public void removeCachePool(String pool) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    getClientProtocol(routeInfo.addr).removeCachePool(pool);
+    getClientProtocol(routeInfo, routeInfo.addr).removeCachePool(pool);
   }
 
   @Override
   public BatchedRemoteIterator.BatchedEntries<CachePoolEntry> listCachePools(String prevPool)
       throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    return getClientProtocol(routeInfo.addr).listCachePools(prevPool);
+    return getClientProtocol(routeInfo, routeInfo.addr).listCachePools(prevPool);
   }
 
   @Override
   public void modifyAclEntries(String src, List<AclEntry> aclSpec) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
-    getClientProtocol(routeInfo.addr).modifyAclEntries(src, aclSpec);
+    getClientProtocol(routeInfo, routeInfo.addr).modifyAclEntries(src, aclSpec);
   }
 
   @Override
   public void removeAclEntries(String src, List<AclEntry> aclSpec) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.READ);
-    getClientProtocol(routeInfo.addr).removeAclEntries(src, aclSpec);
+    getClientProtocol(routeInfo, routeInfo.addr).removeAclEntries(src, aclSpec);
   }
 
   @Override
   public void removeDefaultAcl(String src) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.READ);
-    getClientProtocol(routeInfo.addr).removeDefaultAcl(src);
+    getClientProtocol(routeInfo, routeInfo.addr).removeDefaultAcl(src);
   }
 
   @Override
   public void removeAcl(String src) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.READ);
-    getClientProtocol(routeInfo.addr).removeAcl(src);
+    getClientProtocol(routeInfo, routeInfo.addr).removeAcl(src);
   }
 
   @Override
   public void setAcl(String src, List<AclEntry> aclSpec) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.READ);
-    getClientProtocol(routeInfo.addr).setAcl(src, aclSpec);
+    getClientProtocol(routeInfo, routeInfo.addr).setAcl(src, aclSpec);
   }
 
   @Override
   public AclStatus getAclStatus(String src) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.READ);
-    return getClientProtocol(routeInfo.addr).getAclStatus(src);
+    return getClientProtocol(routeInfo, routeInfo.addr).getAclStatus(src);
   }
 
   @Override
   public void createEncryptionZone(String src, String keyName) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.READ);
-    getClientProtocol(routeInfo.addr).createEncryptionZone(src, keyName);
+    getClientProtocol(routeInfo, routeInfo.addr).createEncryptionZone(src, keyName);
   }
 
   @Override
@@ -1124,7 +1169,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     EncryptionZone ret = null;
     try {
-      ret = getClientProtocol(routeInfo.addr).getEZForPath(routeInfo.realPath);
+      ret = getClientProtocol(routeInfo, routeInfo.addr).getEZForPath(routeInfo.realPath);
 
     } catch (RemoteException e) {
 
@@ -1148,7 +1193,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
   public BatchedRemoteIterator.BatchedEntries<EncryptionZone> listEncryptionZones(long prevId)
       throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    return getClientProtocol(routeInfo.addr).listEncryptionZones(prevId);
+    return getClientProtocol(routeInfo, routeInfo.addr).listEncryptionZones(prevId);
   }
 
   @Override
@@ -1156,7 +1201,7 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
 
-    getClientProtocol(routeInfo.addr).setXAttr(routeInfo.realPath, xAttr, flag);
+    getClientProtocol(routeInfo, routeInfo.addr).setXAttr(routeInfo.realPath, xAttr, flag);
   }
 
   @Override
@@ -1164,21 +1209,21 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.READ);
 
-    return getClientProtocol(routeInfo.addr).getXAttrs(routeInfo.realPath, xAttrs);
+    return getClientProtocol(routeInfo, routeInfo.addr).getXAttrs(routeInfo.realPath, xAttrs);
   }
 
   @Override
   public List<XAttr> listXAttrs(String src) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.READ);
 
-    return getClientProtocol(routeInfo.addr).listXAttrs(routeInfo.realPath);
+    return getClientProtocol(routeInfo, routeInfo.addr).listXAttrs(routeInfo.realPath);
   }
 
   @Override
   public void removeXAttr(String src, XAttr xAttr) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(src, OpType.WRITE);
 
-    getClientProtocol(routeInfo.addr).removeXAttr(routeInfo.realPath, xAttr);
+    getClientProtocol(routeInfo, routeInfo.addr).removeXAttr(routeInfo.realPath, xAttr);
   }
 
   @Override
@@ -1186,31 +1231,31 @@ public class MigServerSideClientProtocolImpl implements ClientProtocol {
 
     RouteInfo routeInfo = checkPermissionAndGetRoute(path, OpType.READ);
 
-    getClientProtocol(routeInfo.addr).checkAccess(routeInfo.realPath, mode);
+    getClientProtocol(routeInfo, routeInfo.addr).checkAccess(routeInfo.realPath, mode);
   }
 
   @Override
   public long getCurrentEditLogTxid() throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    return getClientProtocol(routeInfo.addr).getCurrentEditLogTxid();
+    return getClientProtocol(routeInfo, routeInfo.addr).getCurrentEditLogTxid();
   }
 
   @Override
   public EventBatchList getEditsFromTxid(long txid) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    return getClientProtocol(routeInfo.addr).getEditsFromTxid(txid);
+    return getClientProtocol(routeInfo, routeInfo.addr).getEditsFromTxid(txid);
   }
 
   @Override
   public QuotaUsage getQuotaUsage(String path) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    return getClientProtocol(routeInfo.addr).getQuotaUsage(path);
+    return getClientProtocol(routeInfo, routeInfo.addr).getQuotaUsage(path);
   }
 
   @Override
   public BatchedEntries<OpenFileEntry> listOpenFiles(long prevId) throws IOException {
     RouteInfo routeInfo = checkPermissionAndGetRoute(null, OpType.READ);
-    return getClientProtocol(routeInfo.addr).listOpenFiles(prevId);
+    return getClientProtocol(routeInfo, routeInfo.addr).listOpenFiles(prevId);
   }
 
   //@Override

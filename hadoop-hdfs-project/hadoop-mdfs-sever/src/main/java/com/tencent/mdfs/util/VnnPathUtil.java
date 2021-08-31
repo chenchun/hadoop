@@ -18,6 +18,7 @@ import org.apache.commons.lang.StringUtils;
 import org.apache.directory.api.util.Strings;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hdfs.DFSUtil;
+import org.apache.hadoop.ipc.Server;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -108,7 +109,8 @@ public class VnnPathUtil {
         }
 
 
-        LOGGER.info("resolveLogicPath " + file + "==>" + result + " from " +  ContextUtil.getRemoteIp() );
+        LOGGER.info("resolveLogicPath " + file + "==>" + result + " from " + Server
+                .getRemoteAddress() );
 
 
 

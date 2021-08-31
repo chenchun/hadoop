@@ -8,6 +8,7 @@ import com.tencent.mdfs.util.VnnConfigUtil;
 import com.tencent.mdfs.util.VnnLogUtil;
 import com.tencent.mdfs.config.Constants;
 import com.tencent.mdfs.config.MigDFSConfigKeys;
+import java.util.HashMap;
 import java.util.Map;
 
 
@@ -17,6 +18,8 @@ import java.util.Map;
 public class ContextUtil {
 
   //private static final Logger LOGGER = LogManager.getLogger("VnnLogUtil");
+
+
 
 
   public static boolean isOldSchema() {
@@ -101,13 +104,7 @@ public class ContextUtil {
     }
   }
 
-  public static void setRealNNIp(String addr) {
-    updateContext("callee", addr);
-  }
 
-  public static String getRealNNIp() {
-    return getContextByKey("callee");
-  }
 
   public static String getContextTag() {
     String value = null;

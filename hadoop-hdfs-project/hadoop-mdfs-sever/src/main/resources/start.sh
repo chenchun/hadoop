@@ -5,6 +5,7 @@ JAVA=${JAVA_HOME}/bin/java
 GC_LOG_FILE=/data/home/mdfs/mdfs.gc
 
 HEAP_OPTS="-Xmx4096m"
+export VNN_DOMAIN=test
 
 VERSION=2.8.5-tq-0.1.0
 
@@ -26,4 +27,5 @@ JVM_OPTS="-XX:+UseConcMarkSweepGC
 
 JVM_OPTS="${HEAP_OPTS} ${JVM_OPTS}"
 
-${JAVA} -jar hadoop-mdfs-server-${VERSION}.jar ${JVM_OPTS}  "$@" &
+#${JAVA} -jar hadoop-mdfs-server-${VERSION}.jar ${JVM_OPTS}  "$@" &
+nohup ${JAVA} -cp ${CLASSPATH}:${jarsLocation}/hadoop-mdfs-server-${VERSION}.jar ${JVM_OPTS} com.tencent.mdfs.Mdfs  "$@" &

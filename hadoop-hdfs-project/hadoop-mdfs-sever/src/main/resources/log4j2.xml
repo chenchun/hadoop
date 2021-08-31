@@ -66,7 +66,7 @@
     <Root level="info">
       <AppenderRef ref="AsyncAppender"/>
     </Root>
-    <Logger name="audit" level="info" additivity="false">
+    <Logger name="vnnaudit" level="info" additivity="false">
       <AppenderRef ref="AuditAsyncAppender"/>
     </Logger>
     <Logger name="path" level="info" additivity="false">

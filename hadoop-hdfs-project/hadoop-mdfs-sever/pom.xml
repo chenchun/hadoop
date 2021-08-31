@@ -122,6 +122,7 @@
       </exclusions>
     </dependency>
 
+
     <dependency>
       <groupId>qq-central</groupId>
       <artifactId>seer-client</artifactId>
@@ -143,7 +144,12 @@
           <groupId>qq-central</groupId>
         </exclusion>
       </exclusions>
+    </dependency>
 
+    <dependency>
+      <groupId>com.tencent.teg.monitor</groupId>
+      <artifactId>java-sdk</artifactId>
+      <version>1.0.3</version>
     </dependency>
 
   </dependencies>

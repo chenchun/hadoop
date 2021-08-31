@@ -7,6 +7,8 @@ import static com.tencent.mdfs.config.Config.CONFIG_METRIC_VNN_SERVER_MONITOR;
 import static com.tencent.mdfs.config.Config.CONFIG_METRIC_VNN_SERVER_MONITOR_DEFAULT;
 import static com.tencent.mdfs.config.Config.CONFIG_METRIC_VNN_VNN2NN_MONITOR;
 import static com.tencent.mdfs.config.Config.CONFIG_METRIC_VNN_VNN2NN_MONITOR_DEFAULT;
+import static com.tencent.mdfs.config.Config.CONFIG_METRIC_VNN_CONNPOOL_MONITOR;
+import static com.tencent.mdfs.config.Config.CONFIG_METRIC_VNN_CONNPOOL_MONITOR_DEFAULT;
 
 
 import com.qq.cloud.taf.server.config.ConfigurationManager;
@@ -344,6 +346,11 @@ public class VnnConfigUtil {
                 CONFIG_METRIC_VNN_SERVER_MONITOR_DEFAULT);
     }
 
+    public static String getConnPoolMonitorName() {
+        return getStringValue(metrics, CONFIG_METRIC_VNN_CONNPOOL_MONITOR,
+                CONFIG_METRIC_VNN_CONNPOOL_MONITOR_DEFAULT);
+    }
+
     public static String getVnn2NNMonitorName() {
         return getStringValue(metrics, CONFIG_METRIC_VNN_VNN2NN_MONITOR,
                 CONFIG_METRIC_VNN_VNN2NN_MONITOR_DEFAULT);
@@ -408,8 +415,7 @@ public class VnnConfigUtil {
     }
 
     public static String getDMQLocator() {
-        return ConfigurationManager.getInstance().getserverConfig()
-                .getCommunicatorConfig().getLocator();
+        return SeerUtil.getLocator();
     }
 
     public static String getDMQObjName() {

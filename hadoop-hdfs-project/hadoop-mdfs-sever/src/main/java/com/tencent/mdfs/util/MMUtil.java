@@ -4,6 +4,7 @@ import com.qq.cloud.taf.server.config.ConfigurationManager;
 import com.qq.fz.ppreport.PPLogStatApi;
 import com.qq.mig.hadoop.metric.client.TafMetricClientManager;
 import com.tencent.mdfs.nnproxy.context.ContextUtil;
+import com.tencent.mdfs.nnproxy.context.RpcContextUtils;
 import java.util.Arrays;
 import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.ThreadFactory;
@@ -58,7 +59,7 @@ public class MMUtil {
             final String[] keys = new String[]{
                     ContextUtil.getRemoteIp(),
                     TafConfigUtil.getCalleeIp(),
-                    ContextUtil.getRealNNIp(),
+                    RpcContextUtils.getRealNNIp(),
                     ContextUtil.getCaller(),
                     TafServerConfigUtil.getSetName(),
                     serverName,
@@ -105,8 +106,9 @@ public class MMUtil {
 
                 final String[] keys = new String[]{
                         TafConfigUtil.getCalleeIp(),
-                        ConfigurationManager.getInstance().getserverConfig().getServerName()
+                        System.getenv("HOSTNAME")
                 };
+//                ConfigurationManager.getInstance().getserverConfig().getServerName()
 
                 float values[] = new float[]{
                         1,status==0?1:0,time,dirsSize

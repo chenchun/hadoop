@@ -18,7 +18,9 @@ public class Config {
 
     public static final String CONFIG_METRIC_VNN_SERVER_MONITOR = "config.metric.vnn.server.monitor";
     public static final String CONFIG_METRIC_VNN_VNN2NN_MONITOR = "config.metric.vnn.vnn2nn.monitor";
+    public static final String CONFIG_METRIC_VNN_CONNPOOL_MONITOR = "config.metric.vnn.connpool.monitor";
     public static final String CONFIG_METRIC_VNN_SERVER_MONITOR_DEFAULT = "metric_vnn_server_server";
+    public static final String CONFIG_METRIC_VNN_CONNPOOL_MONITOR_DEFAULT = "metric_vnn_server_connpools";
     public static final String CONFIG_METRIC_VNN_VNN2NN_MONITOR_DEFAULT = "metric_vnn_server_vnn2nn";
 
 
