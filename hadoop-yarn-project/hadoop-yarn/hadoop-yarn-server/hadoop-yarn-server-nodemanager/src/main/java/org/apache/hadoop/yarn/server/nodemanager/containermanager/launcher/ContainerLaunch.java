@@ -663,6 +663,8 @@ public class ContainerLaunch implements Callable<Integer> {
 
     public abstract void env(String key, String value) throws IOException;
 
+    public abstract void fdLimit(int fdLimit) throws IOException;
+
     public final void symlink(Path src, Path dst) throws IOException {
       if (!src.isAbsolute()) {
         throw new IOException("Source must be absolute");
@@ -758,6 +760,11 @@ public class ContainerLaunch implements Callable<Integer> {
     }
 
     @Override
+    public void fdLimit(int fdLimit) throws IOException {
+      line("ulimit -n ", String.valueOf(fdLimit));
+    }
+
+    @Override
     public void copyDebugInformation(Path src, Path dest) throws IOException {
       line("# Creating copy of launch script");
       line("cp \"", src.toUri().getPath(), "\" \"", dest.toUri().getPath(),
@@ -832,6 +839,11 @@ public class ContainerLaunch implements Callable<Integer> {
       lineWithLenCheck(String.format("@if not exist \"%s\" mkdir \"%s\"",
           path.toString(), path.toString()));
       errorCheck();
+    }
+
+    @Override
+    public void fdLimit(int fdLimit) throws IOException {
+      //do noting
     }
 
     @Override
