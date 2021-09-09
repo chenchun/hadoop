@@ -37,7 +37,8 @@ public interface CGroupsHandler {
     NET_CLS("net_cls"),
     BLKIO("blkio"),
     MEMORY("memory"),
-    CPUSET("cpuset");
+    CPUSET("cpuset"),
+    PIDS("pids");
 
     private final String name;
 
@@ -68,6 +69,8 @@ public interface CGroupsHandler {
 
   String CGROUP_CPUSET_CPUS = "cpus";
   String CGROUP_CPUSET_MEMS = "mems";
+
+  String CGROUP_PIDS_MAX = "max";
 
   /**
    * Mounts a cgroup controller

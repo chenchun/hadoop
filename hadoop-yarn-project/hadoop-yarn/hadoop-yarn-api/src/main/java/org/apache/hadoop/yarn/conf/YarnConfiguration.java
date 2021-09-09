@@ -1474,6 +1474,12 @@ public class YarnConfiguration extends Configuration {
       + "linux-container.max-fd-limit";
   public static final int DEFAULT_NM_LINUX_CONTAINER_MAX_FD_LIMIT = 3000;
 
+  public static final String NM_LINUX_CONTAINER_THREAD_LIMIT_ENABLED = NM_PREFIX
+      + "linux-container.thread-limit.enable";
+  public static final boolean DEFAULT_NM_LINUX_CONTAINER_THREAD_LIMIT_ENABLED = false;
+  public static final String NM_LINUX_CONTAINER_MAX_THREAD_LIMIT = NM_PREFIX
+      + "linux-container.max-thread-limit";
+  public static final int DEFAULT_NM_LINUX_CONTAINER_MAX_THREAD_LIMIT = 3000;
   /**
    * Indicates if memory and CPU limits will be set for the Windows Job
    * Object for the containers launched by the default container executor.
@@ -2683,6 +2689,17 @@ public class YarnConfiguration extends Configuration {
   public static boolean numaAwarenessEnabled(Configuration conf) {
     return conf.getBoolean(NM_NUMA_AWARENESS_ENABLED,
         DEFAULT_NM_NUMA_AWARENESS_ENABLED);
+  }
+
+  /**
+   * Returns whether the Thread limit is enabled.
+   *
+   * @param conf the configuration
+   * @return whether the NUMA awareness is enabled.
+   */
+  public static boolean threadLimtEnabled(Configuration conf) {
+    return conf.getBoolean(NM_LINUX_CONTAINER_THREAD_LIMIT_ENABLED,
+        DEFAULT_NM_LINUX_CONTAINER_THREAD_LIMIT_ENABLED);
   }
 
   /* For debugging. mp configurations to system output as XML format. */

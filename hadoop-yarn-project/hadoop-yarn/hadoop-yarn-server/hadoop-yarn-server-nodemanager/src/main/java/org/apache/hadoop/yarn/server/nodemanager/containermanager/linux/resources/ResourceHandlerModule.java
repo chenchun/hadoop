@@ -216,6 +216,15 @@ public class ResourceHandlerModule {
     return null;
   }
 
+  private static ResourceHandler
+    getPidsResourceHandler(
+      Configuration conf) throws ResourceHandlerException{
+    if (YarnConfiguration.threadLimtEnabled(conf)) {
+      return new CGroupsPidsResourceHandlerImpl(getCGroupsHandler(conf));
+    }
+    return null;
+  }
+
   private static void addHandlerIfNotNull(List<ResourceHandler> handlerList,
       ResourceHandler handler) {
     if (handler != null) {
@@ -233,6 +242,7 @@ public class ResourceHandlerModule {
     addHandlerIfNotNull(handlerList, getcGroupsCpuResourceHandler(conf));
     addHandlerIfNotNull(handlerList, getcGroupsCpuSetResourceHandler(conf, nmContext));
     addHandlerIfNotNull(handlerList, getNumaResourceHandler(conf, nmContext));
+    addHandlerIfNotNull(handlerList, getPidsResourceHandler(conf));
     resourceHandlerChain = new ResourceHandlerChain(handlerList);
   }
 
