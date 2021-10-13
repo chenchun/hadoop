@@ -35,6 +35,8 @@ import org.apache.hadoop.yarn.conf.HAUtil;
 import org.apache.hadoop.yarn.conf.YarnConfiguration;
 import org.apache.hadoop.yarn.exceptions.YarnRuntimeException;
 import org.apache.hadoop.yarn.proto.YarnServerResourceManagerServiceProtos;
+import org.apache.hadoop.yarn.util.Clock;
+import org.apache.hadoop.yarn.util.SystemClock;
 import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.data.ACL;
 
@@ -66,9 +68,12 @@ public class ActiveStandbyElectorBasedElectorService extends AbstractService
   @VisibleForTesting
   final Object zkDisconnectLock = new Object();
 
+  private volatile Clock clock;
+
   ActiveStandbyElectorBasedElectorService(RMContext rmContext) {
     super(ActiveStandbyElectorBasedElectorService.class.getName());
     this.rmContext = rmContext;
+    clock = new SystemClock();
   }
 
   @Override
@@ -136,10 +141,15 @@ public class ActiveStandbyElectorBasedElectorService extends AbstractService
 
   @Override
   public void becomeActive() throws ServiceFailedException {
+    long start = clock.getTime();
     cancelDisconnectTimer();
 
     try {
       rmContext.getRMAdminService().transitionToActive(req);
+
+      ClusterMetrics clusterMetrics = ClusterMetrics.getMetrics();
+      clusterMetrics.transitionToActiveDuration.setExtended(true);
+      clusterMetrics.addTransitionToActiveDuration(clock.getTime() - start);
     } catch (Exception e) {
       throw new ServiceFailedException("RM could not transition to Active", e);
     }
@@ -147,10 +157,15 @@ public class ActiveStandbyElectorBasedElectorService extends AbstractService
 
   @Override
   public void becomeStandby() {
+    long start = clock.getTime();
     cancelDisconnectTimer();
 
     try {
       rmContext.getRMAdminService().transitionToStandby(req);
+
+      ClusterMetrics clusterMetrics = ClusterMetrics.getMetrics();
+      clusterMetrics.transitionToStandbyDuration.setExtended(true);
+      ClusterMetrics.getMetrics().addTransitionToActiveDuration(clock.getTime() - start);
     } catch (Exception e) {
       LOG.error("RM could not transition to Standby", e);
     }

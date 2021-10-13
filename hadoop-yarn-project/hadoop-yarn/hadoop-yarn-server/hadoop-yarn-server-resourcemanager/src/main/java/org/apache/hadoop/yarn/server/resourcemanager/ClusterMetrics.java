@@ -33,6 +33,7 @@ import org.apache.hadoop.metrics2.lib.DefaultMetricsSystem;
 import org.apache.hadoop.metrics2.lib.MetricsRegistry;
 import org.apache.hadoop.metrics2.lib.MutableGaugeInt;
 import org.apache.hadoop.metrics2.lib.MutableRate;
+import org.apache.hadoop.metrics2.lib.MutableGaugeLong;
 import com.google.common.annotations.VisibleForTesting;
 
 @InterfaceAudience.Private
@@ -53,6 +54,10 @@ public class ClusterMetrics {
   @Metric("# of Containers assigned in last second") MutableGaugeInt numContainerAssignedPerSecond;
   @Metric("# rm queue size") MutableGaugeInt rmQueueSize;
   @Metric("# scheduler queue size") MutableGaugeInt schedulerQueueSize;
+  @Metric("# of rm transition to standby") MutableRate transitionToStandbyDuration;
+  @Metric("# of rm transition to active") MutableRate transitionToActiveDuration;
+  @Metric("# of cumulative lost NMs") MutableGaugeLong cumulativeNumLostNMs;
+  @Metric("# of cumulative unhealthy NMs") MutableGaugeInt cumulativeNumUnhealthyNMs;
 
   private static final MetricsInfo RECORD_INFO = info("ClusterMetrics",
   "Metrics for the Yarn Cluster");
@@ -62,7 +67,7 @@ public class ClusterMetrics {
 
   private volatile long numContainersAssigned = 0;
   private long numContainersAssignedLast = 0;
-  
+
   public ClusterMetrics() {
     Timer timer = new Timer(true);
     TimerTask task = new TimerTask() {
@@ -149,6 +154,7 @@ public class ClusterMetrics {
   }
 
   public void incrNumLostNMs() {
+    cumulativeNumLostNMs.incr();
     numLostNMs.incr();
   }
   
@@ -162,6 +168,7 @@ public class ClusterMetrics {
   }
 
   public void incrNumUnhealthyNMs() {
+    cumulativeNumUnhealthyNMs.incr();
     numUnhealthyNMs.incr();
   }
   
@@ -233,5 +240,21 @@ public class ClusterMetrics {
 
   public int getSchedulerQueueSize() {
     return schedulerQueueSize.value();
+  }
+
+  public void addTransitionToStandbyDuration(long delay) {
+    transitionToStandbyDuration.add(delay);
+  }
+
+  public void addTransitionToActiveDuration(long delay) {
+    transitionToActiveDuration.add(delay);
+  }
+
+  public long getCumulativeNumLostNMs() {
+    return cumulativeNumLostNMs.value();
+  }
+
+  public long getUmulativeNumUnhealthyNMs() {
+    return cumulativeNumUnhealthyNMs.value();
   }
 }
