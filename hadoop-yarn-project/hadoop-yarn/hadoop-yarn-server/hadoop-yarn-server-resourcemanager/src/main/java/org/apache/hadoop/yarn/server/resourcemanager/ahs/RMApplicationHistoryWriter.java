@@ -240,7 +240,8 @@ public class RMApplicationHistoryWriter extends CompositeService {
           ApplicationFinishData.newInstance(app.getApplicationId(),
             app.getFinishTime(), app.getDiagnostics().toString(),
             app.getFinalApplicationStatus(),
-            RMServerUtils.createApplicationState(finalState))));
+            RMServerUtils.createApplicationState(finalState),
+              app.getLaunchTime())));
     }
   }
 

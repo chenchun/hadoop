@@ -160,7 +160,7 @@ public class FileSystemApplicationHistoryStore extends AbstractService
       ApplicationHistoryData historyData =
           ApplicationHistoryData.newInstance(appId, null, null, null, null,
             Long.MIN_VALUE, Long.MIN_VALUE, Long.MAX_VALUE, null,
-            FinalApplicationStatus.UNDEFINED, null);
+            FinalApplicationStatus.UNDEFINED, null, Long.MIN_VALUE);
       while ((!readStartData || !readFinishData) && hfReader.hasNext()) {
         HistoryFileReader.Entry entry = hfReader.next();
         if (entry.key.id.equals(appId.toString())) {
@@ -604,6 +604,7 @@ public class FileSystemApplicationHistoryStore extends AbstractService
 
   private static void mergeApplicationHistoryData(
       ApplicationHistoryData historyData, ApplicationFinishData finishData) {
+    historyData.setLaunchTime(finishData.getLaunchTime());
     historyData.setFinishTime(finishData.getFinishTime());
     historyData.setDiagnosticsInfo(finishData.getDiagnosticsInfo());
     historyData.setFinalApplicationStatus(finishData
