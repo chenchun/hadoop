@@ -979,8 +979,10 @@ public class FSAppAttempt extends SchedulerApplicationAttempt
     if (isOverAMShareLimit()) {
     if (isWaitingForAMContainer()) {
       List<ResourceRequest> ask = appSchedulingInfo.getAllResourceRequests();
-      updateAMDiagnosticMsg(ask.get(0).getCapability(), " exceeds maximum "
-              + "AM resource allowed).");
+      if(!ask.isEmpty()){
+        updateAMDiagnosticMsg(ask.get(0).getCapability(), " exceeds maximum "
+                + "AM resource allowed).");
+      }
     }
 
     if (LOG.isDebugEnabled()) {
