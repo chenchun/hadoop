@@ -1943,6 +1943,13 @@ public class YarnConfiguration extends Configuration {
   public static final String
       DEFAULT_FS_APPLICATION_HISTORY_STORE_COMPRESSION_TYPE = "none";
 
+  @Private
+  public static final String APPLICATION_HISTORY_WRITER_DELAY_CLEAN_MS =
+      APPLICATION_HISTORY_PREFIX + "writer.delay.clean.ms";
+  @Private
+  public static final long DEFAULT_APPLICATION_HISTORY_WRITER_DELAY_CLEAN_MS =
+      60*1000;
+
   /** The setting that controls whether timeline service is enabled or not. */
   public static final String TIMELINE_SERVICE_ENABLED =
       TIMELINE_SERVICE_PREFIX + "enabled";
