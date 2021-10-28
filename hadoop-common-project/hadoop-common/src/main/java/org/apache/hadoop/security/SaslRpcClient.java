@@ -32,6 +32,7 @@ import java.security.Security;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
 import javax.security.auth.callback.Callback;
@@ -109,6 +110,8 @@ public class SaslRpcClient {
   private SaslClient saslClient;
   private SaslPropertiesResolver saslPropsResolver;
   private AuthMethod authMethod;
+
+  private AtomicBoolean fallBackAuthUser = new AtomicBoolean(false);
   
   private static final RpcRequestHeaderProto saslHeader = ProtoUtil
       .makeRpcRequestHeader(RpcKind.RPC_PROTOCOL_BUFFER,
@@ -204,6 +207,14 @@ public class SaslRpcClient {
           " authentication for protocol " + protocol.getSimpleName());
     }
     return selectedAuthType;
+  }
+
+  /**
+   * In order to be compatible with old version of tauth sasl mode,
+   * fallback using auth user instead of ugi user.
+   */
+  public void fallbackToAuthUser() {
+    this.fallBackAuthUser.set(true);
   }
   
 
@@ -787,6 +798,7 @@ public class SaslRpcClient {
       Ticket ticket = null;
       String authenticationUser = realUser != null ? realUser : user;
       String proxyUser = realUser != null ? user : null;
+      LOG.debug("user " + user + ", realUser " + realUser + " target: " + target);
       try {
         if (target != null && !TqSaslServer.DEFAULT_SERVER_NAME.equals(target)) {
           AuthClient2 authClient = new AuthClient2(authenticationUser, localKeyManager);
@@ -812,12 +824,12 @@ public class SaslRpcClient {
 
     @Override
     protected String getUserName() {
+      // using auth user instead.
+      if (fallBackAuthUser.get() && realUser != null) {
+        LOG.debug("using real user " + realUser);
+        return realUser;
+      }
       return user;
-    }
-
-    @Override
-    protected String getAuthUserName() {
-      return realUser != null ? realUser : user;
     }
 
     @Override
