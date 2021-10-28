@@ -119,6 +119,11 @@ public class MockContainer implements Container {
   }
 
   @Override
+  public String localizationCountersAsString() {
+    return "";
+  }
+
+  @Override
   public void handle(ContainerEvent event) {
   }
 

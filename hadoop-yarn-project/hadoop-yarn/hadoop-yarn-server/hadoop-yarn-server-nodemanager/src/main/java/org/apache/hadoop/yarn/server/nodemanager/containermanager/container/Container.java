@@ -57,6 +57,16 @@ public interface Container extends EventHandler<ContainerEvent> {
 
   String toString();
 
+  /**
+   * Vector of localization counters to be passed from NM to application
+   * container via environment variable {@code $LOCALIZATION_COUNTERS}. See
+   * {@link org.apache.hadoop.yarn.api.ApplicationConstants.Environment#LOCALIZATION_COUNTERS}
+   *
+   * @return coma-separated counter values
+   */
+  String localizationCountersAsString();
+
+
   boolean isRecovering();
 
   /**
