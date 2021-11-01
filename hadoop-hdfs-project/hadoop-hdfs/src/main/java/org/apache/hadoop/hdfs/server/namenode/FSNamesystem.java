@@ -409,6 +409,11 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
   private final String supergroup;
   private final boolean standbyShouldCheckpoint;
 
+  private final int pendingDeletionCountThreshold;
+  private final long sleepTimeForPendingDeletion;
+  private final boolean pendingDeletionSleepEnabled;
+
+
   /** Interval between each check of lease to release. */
   private final long leaseRecheckIntervalMs;
   /** Maximum time the lock is hold to release lease. */
@@ -830,6 +835,25 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
       LOG.info("Append Enabled: " + supportAppends);
 
       this.dtpReplaceDatanodeOnFailure = ReplaceDatanodeOnFailure.get(conf);
+
+      this.pendingDeletionCountThreshold = conf.getInt(
+              DFSConfigKeys.DFS_NAMENODE_BLOCK_DELETION_PENDING_THRESHOLD,
+              DFSConfigKeys.DFS_NAMENODE_BLOCK_DELETION_PENDING_THRESHOLD_DEFAULT);
+      Preconditions.checkArgument(this.pendingDeletionCountThreshold > 0,
+              DFSConfigKeys.DFS_NAMENODE_BLOCK_DELETION_PENDING_THRESHOLD +
+                      " must be a positive integer."
+      );
+      this.sleepTimeForPendingDeletion =
+              conf.getTimeDuration(DFSConfigKeys.DFS_NAMENODE_BLOCK_DELETION_SLEEP_TIME,
+                      DFSConfigKeys.DFS_NAMENODE_BLOCK_DELETION_SLEEP_TIME_DEFAULT,
+                      TimeUnit.MILLISECONDS);
+      Preconditions.checkArgument(this.sleepTimeForPendingDeletion > 0,
+              DFSConfigKeys.DFS_NAMENODE_BLOCK_DELETION_SLEEP_TIME +
+                      " must be a positive integer."
+      );
+
+      this.pendingDeletionSleepEnabled = conf.getBoolean(DFSConfigKeys.DFS_NAMENODE_BLOCK_DELETION_SLEEP_ENABLED,
+              DFSConfigKeys.DFS_NAMENODE_BLOCK_DELETION_SLEEP_ENABLED_DEFAULT);
       
       this.standbyShouldCheckpoint = conf.getBoolean(
           DFS_HA_STANDBY_CHECKPOINTS_KEY, DFS_HA_STANDBY_CHECKPOINTS_DEFAULT);
@@ -2945,6 +2969,16 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
         }
       } finally {
         writeUnlock("removeBlocks");
+        if (pendingDeletionSleepEnabled && blockManager.getPendingDeletionBlocksCount()
+                > pendingDeletionCountThreshold) {
+          try {
+            LOG.info("remove blocks too fast, sleep " + sleepTimeForPendingDeletion + " ms");
+            Thread.sleep(sleepTimeForPendingDeletion);
+          } catch (Exception e){
+            LOG.error("Sleep for pending too many " +
+                    "deletion blocks with exception", e);
+          }
+        }
       }
     }
   }
