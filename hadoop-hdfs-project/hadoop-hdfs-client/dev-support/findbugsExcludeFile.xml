@@ -59,4 +59,9 @@
     <Field name="cachingStrategy" />
     <Bug pattern="IS2_INCONSISTENT_SYNC" />
   </Match>
+  <Match>
+    <Class name="org.apache.hadoop.hdfs.server.datanode.DirectoryScanner" />
+    <Method name="reconcile" />
+    <Bug pattern="SWL_SLEEP_WITH_LOCK_HELD" />
+  </Match>
 </FindBugsFilter>
