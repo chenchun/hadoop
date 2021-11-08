@@ -20,6 +20,7 @@ package org.apache.hadoop.yarn.server.resourcemanager.webapp;
 
 import java.io.IOException;
 import java.lang.reflect.UndeclaredThrowableException;
+import java.net.InetAddress;
 import java.nio.ByteBuffer;
 import java.security.AccessControlException;
 import java.security.Principal;
@@ -992,6 +993,12 @@ public class RMWebServices {
                 if (diagnostic != null) {
                  req.setDiagnostics(diagnostic);
                 }
+                InetAddress remoteInetAddress = null;
+                if(null != hsr.getRemoteHost()) {
+                  remoteInetAddress = InetAddress.getByName(hsr.getRemoteHost());
+                }
+                RMAuditLogger.logSuccess(userName, AuditConstants.KILL_APP_REQUEST,
+                    "RMWebService", app.getApplicationId(), remoteInetAddress);
                 return rm.getClientRMService().forceKillApplication(req);
               }
             });
