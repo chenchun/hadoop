@@ -144,10 +144,4 @@ public abstract class SysInfo {
    */
   public abstract long getStorageBytesWritten();
 
-  /**
-   * Obtain cpu set
-   *
-   * @return cpu set
-   */
-  public abstract HashMap<Integer, ArrayList<Integer>> getCpuSets();
 }

@@ -244,11 +244,4 @@ public class SysInfoWindows extends SysInfo {
     return storageBytesWritten;
   }
 
-  /** get cpu set */
-  @Override
-  public HashMap<Integer, ArrayList<Integer>> getCpuSets() {
-    // TODO: implemente it if needed
-    return null;
-  }
-
 }

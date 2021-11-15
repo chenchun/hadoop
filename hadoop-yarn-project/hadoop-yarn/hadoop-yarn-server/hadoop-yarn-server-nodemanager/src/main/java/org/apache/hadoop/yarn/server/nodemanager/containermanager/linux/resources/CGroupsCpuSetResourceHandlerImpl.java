@@ -124,7 +124,7 @@ public class CGroupsCpuSetResourceHandlerImpl implements CpuResourceHandler {
       // cap overall usage to the number of cores allocated to YARN
       yarnProcessors = (lxplugin.getNumProcessors() * NodeManagerHardwareUtils.getNodeCpuPercentage(conf)) / 100.0f;
 
-      HashMap<Integer, ArrayList<Integer>> systemProcessors = lxplugin.getCpuSets();
+      HashMap<Integer, ArrayList<Integer>> systemProcessors = numaResourceAllocator.getCpuSets();
       setRestrictCpus(systemProcessors, reservedCpuMap, (int) yarnProcessors);
     } else {
       cpusets = totalCpus;

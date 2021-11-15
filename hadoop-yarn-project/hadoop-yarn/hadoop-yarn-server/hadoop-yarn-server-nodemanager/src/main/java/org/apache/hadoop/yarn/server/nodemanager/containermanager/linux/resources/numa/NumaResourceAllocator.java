@@ -75,6 +75,7 @@ public class NumaResourceAllocator {
 
   private List<NumaNodeResource> numaNodesList = new ArrayList<>();
   private Map<String, NumaNodeResource> numaNodeIdVsResource = new HashMap<>();
+  private HashMap<Integer, ArrayList<Integer>> systemProcessors = new HashMap<>();
   private int currentAssignNode;
   private boolean allocateBasedMemory;
   private int memoryCpuRatio = 0;
@@ -173,11 +174,27 @@ public class NumaResourceAllocator {
       Matcher matcherNodeCPUs = patternNodeCPUs.matcher(line);
       if (matcherNodeCPUs.find()) {
         String cpusStr = matcherNodeCPUs.group(1);
-        cpus = cpusStr.split(SPACE).length;
+        String cpusStrArray[] = cpusStr.split(SPACE);
+        cpus = cpusStrArray.length;
+        //parse numa
+        ArrayList<Integer> nodeCpuList = new ArrayList<>();
+        for(String cpu :cpusStrArray){
+          nodeCpuList.add(Integer.parseInt(cpu));
+        }
+        systemProcessors.put(Integer.parseInt(nodeId), nodeCpuList);
         break;
       }
     }
     return cpus;
+  }
+
+  /**
+   * Obtain cpu set
+   *
+   * @return cpu set
+   */
+  public HashMap<Integer, ArrayList<Integer>> getCpuSets() {
+    return this.systemProcessors;
   }
 
   private long parseMemory(String[] outputLines, String nodeId)

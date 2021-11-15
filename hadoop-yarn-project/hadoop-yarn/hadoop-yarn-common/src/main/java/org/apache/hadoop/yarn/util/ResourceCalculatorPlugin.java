@@ -115,15 +115,6 @@ public class ResourceCalculatorPlugin extends Configured {
   }
 
   /**
-   * Obtain cpu set
-   *
-   * @return cpu set
-   */
-  public HashMap<Integer, ArrayList<Integer>> getCpuSets() {
-    return sys.getCpuSets();
-  }
-
-  /**
    * Obtain the cumulative CPU time since the system is on.
    *
    * @return cumulative CPU time in milliseconds
