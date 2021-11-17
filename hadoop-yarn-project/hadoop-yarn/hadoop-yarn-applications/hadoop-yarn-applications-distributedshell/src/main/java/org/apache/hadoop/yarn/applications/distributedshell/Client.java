@@ -288,6 +288,8 @@ public class Client {
             + " will be allocated, \"\" means containers"
             + " can be allocated anywhere, if you don't specify the option,"
             + " default node_label_expression of queue will be used.");
+    opts.addOption("defaultFS", true, "eg: hdfs://xxx");
+    opts.addOption("rmPrincipal", true, "eg: gaiaadmin");
   }
 
   /**
@@ -334,6 +336,18 @@ public class Client {
     if (cliParser.hasOption("debug")) {
       debugFlag = true;
 
+    }
+
+    if (cliParser.hasOption("defaultFS")) {
+      String defaultFS = cliParser.getOptionValue("defaultFS", "");
+      LOG.info("defaultFS ："+defaultFS);
+      conf.set("fs.defaultFS",defaultFS);
+    }
+
+    if (cliParser.hasOption("rmPrincipal")) {
+      String rmPrincipal = cliParser.getOptionValue("rmPrincipal", "");
+      LOG.info("rmPrincipal ："+rmPrincipal);
+      conf.set(YarnConfiguration.RM_PRINCIPAL,rmPrincipal);
     }
 
     if (cliParser.hasOption("keep_containers_across_application_attempts")) {
