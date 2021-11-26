@@ -86,7 +86,9 @@ public class RMApplicationHistoryWriter extends CompositeService {
   protected synchronized void serviceInit(Configuration conf) throws Exception {
     historyServiceEnabled =
         conf.getBoolean(YarnConfiguration.APPLICATION_HISTORY_ENABLED,
-          YarnConfiguration.DEFAULT_APPLICATION_HISTORY_ENABLED);
+          YarnConfiguration.DEFAULT_APPLICATION_HISTORY_ENABLED ||
+        conf.getBoolean(YarnConfiguration.RM_APPLICATION_METRICS_PUBLISHER_ENABLED,
+            YarnConfiguration.DEFAULT_RM_APPLICATION_METRICS_PUBLISHER_ENABLED));
     if (conf.get(YarnConfiguration.APPLICATION_HISTORY_STORE) == null ||
         conf.get(YarnConfiguration.APPLICATION_HISTORY_STORE).length() == 0 ||
         conf.get(YarnConfiguration.APPLICATION_HISTORY_STORE).equals(
