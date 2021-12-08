@@ -24,6 +24,7 @@ import java.util.concurrent.ConcurrentMap;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.ha.HAServiceProtocol.HAServiceState;
+import org.apache.hadoop.util.LRUConcurrentHashMapCache;
 import org.apache.hadoop.yarn.api.records.ApplicationId;
 import org.apache.hadoop.yarn.api.records.NodeId;
 import org.apache.hadoop.yarn.conf.ConfigurationProvider;
@@ -65,6 +66,10 @@ public interface RMContext {
   ConcurrentMap<ApplicationId, ByteBuffer> getSystemCredentialsForApps();
 
   ConcurrentMap<NodeId, RMNode> getInactiveRMNodes();
+
+  LRUConcurrentHashMapCache<NodeId, Long> getLatestLostNodes();
+
+  LRUConcurrentHashMapCache<NodeId, Long> getLatestUnhealthyNodes();
 
   Set<String> getDisabledSchedulingRMNodes();
 

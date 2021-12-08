@@ -33,8 +33,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
 import java.util.Set;
+import java.util.Iterator;
+import java.util.Map.Entry;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 import javax.servlet.http.HttpServletRequest;
@@ -72,6 +74,7 @@ import org.apache.hadoop.security.token.SecretManager.InvalidToken;
 import org.apache.hadoop.security.token.Token;
 import org.apache.hadoop.security.token.TokenIdentifier;
 import org.apache.hadoop.security.token.delegation.web.DelegationTokenAuthenticationHandler;
+import org.apache.hadoop.util.LRUConcurrentHashMapCache;
 import org.apache.hadoop.util.StringUtils;
 import org.apache.hadoop.yarn.api.protocolrecords.CancelDelegationTokenRequest;
 import org.apache.hadoop.yarn.api.protocolrecords.CancelDelegationTokenResponse;
@@ -152,6 +155,8 @@ import org.apache.hadoop.yarn.webapp.util.WebAppUtils;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 @Singleton
 @Path("/ws/v1/cluster")
@@ -2273,4 +2278,56 @@ public class RMWebServices {
     }
     return sb.toString();
   }
+
+  @GET
+  @Path("/nodes/lost/")
+  @Produces({MediaType.APPLICATION_JSON})
+  public String latestLostNodes(@Context HttpServletRequest hsr) {
+    init();
+    if (!(rm.getResourceScheduler() instanceof FairScheduler)) {
+      return "only supportted for SFairScheduler";
+    }
+
+    ConcurrentHashMap<NodeId, Long> latestLostNodes = rm.getRMContext().getLatestLostNodes().getMap();
+    Iterator<Entry<NodeId, Long>> latestLostNodesIt = latestLostNodes.entrySet().iterator();
+    JSONObject jsonObject = new JSONObject();
+    while (latestLostNodesIt.hasNext()) {
+      Map.Entry<NodeId, Long> entry = (Map.Entry) latestLostNodesIt.next();
+      NodeId nodeId = entry.getKey();
+      Long lostNodeNum = entry.getValue();
+      try {
+        jsonObject.append(nodeId.getHost(), lostNodeNum);
+      } catch (JSONException e) {
+        LOG.error("parse latestLostNodes error: "+e.getCause());
+      }
+    }
+
+    return jsonObject.toString();
+  }
+
+  @GET
+  @Path("/nodes/unhealthy/")
+  @Produces({MediaType.APPLICATION_JSON})
+  public String latestUnhealthyNodes(@Context HttpServletRequest hsr) {
+    init();
+    if (!(rm.getResourceScheduler() instanceof FairScheduler)) {
+      return "only supportted for SFairScheduler";
+    }
+
+    ConcurrentHashMap<NodeId, Long> latestUnhealthyNodes = rm.getRMContext().getLatestUnhealthyNodes().getMap();
+    Iterator<Entry<NodeId, Long>> latestLostNodesIt = latestUnhealthyNodes.entrySet().iterator();
+    JSONObject jsonObject = new JSONObject();
+    while (latestLostNodesIt.hasNext()) {
+      Map.Entry<NodeId, Long> entry = latestLostNodesIt.next();
+      NodeId nodeId = entry.getKey();
+      Long lostNodeNum = entry.getValue();
+      try {
+        jsonObject.append(nodeId.getHost(), lostNodeNum);
+      } catch (JSONException e) {
+        LOG.error("parse latestUnhealthyNodes error: "+e.getCause());
+      }
+    }
+    return jsonObject.toString();
+  }
+
 }

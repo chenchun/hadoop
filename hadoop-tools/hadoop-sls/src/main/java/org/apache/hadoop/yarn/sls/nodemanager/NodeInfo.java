@@ -212,6 +212,16 @@ public class NodeInfo {
     public void setPhysicalResource(Resource physicalResource) {
 
     }
+
+    @Override
+    public long getAccumulateLostNum() {
+      return 0L;
+    }
+
+    @Override
+    public long getAccumulateUnhealthyNum() {
+      return 0L;
+    }
   }
 
   public static RMNode newNodeInfo(String rackName, String hostName,

@@ -224,6 +224,12 @@
       <artifactId>jersey-test-framework-grizzly2</artifactId>
       <scope>test</scope>
     </dependency>
+      <dependency>
+          <groupId>org.json</groupId>
+          <artifactId>json</artifactId>
+          <version>20070829</version>
+          <scope>compile</scope>
+      </dependency>
   </dependencies>
 
   <build>

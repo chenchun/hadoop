@@ -180,4 +180,9 @@ public interface RMNode {
   long getUntrackedTimeStamp();
 
   void setUntrackedTimeStamp(long timeStamp);
+
+  long getAccumulateLostNum();
+
+  long getAccumulateUnhealthyNum();
+
 }

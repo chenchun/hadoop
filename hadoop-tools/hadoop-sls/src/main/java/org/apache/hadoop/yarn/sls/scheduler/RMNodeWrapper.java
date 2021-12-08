@@ -202,4 +202,14 @@ public class RMNodeWrapper implements RMNode {
   public void setPhysicalResource(Resource physicalResource) {
 
   }
+
+  @Override
+  public long getAccumulateLostNum() {
+    return 0;
+  }
+
+  @Override
+  public long getAccumulateUnhealthyNum() {
+    return 0;
+  }
 }

@@ -28,6 +28,7 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.classification.InterfaceAudience.Private;
 import org.apache.hadoop.classification.InterfaceStability.Unstable;
+import org.apache.hadoop.util.LRUConcurrentHashMapCache;
 import org.apache.hadoop.yarn.api.records.ApplicationId;
 import org.apache.hadoop.yarn.api.records.NodeId;
 import org.apache.hadoop.yarn.conf.YarnConfiguration;
@@ -74,6 +75,11 @@ public class RMActiveServiceContext {
 
   private final ConcurrentMap<NodeId, RMNode> inactiveNodes =
       new ConcurrentHashMap<NodeId, RMNode>();
+
+  private final LRUConcurrentHashMapCache<NodeId, Long> latestLostNodes =
+      new LRUConcurrentHashMapCache<NodeId, Long>(100);
+  private final LRUConcurrentHashMapCache<NodeId, Long> latestUnhealthyNodes =
+      new LRUConcurrentHashMapCache<NodeId, Long>(100);
 
   private Set<String> disabledSchedulingNodes =
       new HashSet<>();
@@ -428,6 +434,18 @@ public class RMActiveServiceContext {
   @Unstable
   public RMDelegatedNodeLabelsUpdater getRMDelegatedNodeLabelsUpdater() {
     return rmDelegatedNodeLabelsUpdater;
+  }
+
+  @Private
+  @Unstable
+  public LRUConcurrentHashMapCache<NodeId, Long> getLatestLostNodes() {
+    return this.latestLostNodes;
+  }
+
+  @Private
+  @Unstable
+  public LRUConcurrentHashMapCache<NodeId, Long> getLatestUnhealthyNodes() {
+    return this.latestUnhealthyNodes;
   }
 
   @Private

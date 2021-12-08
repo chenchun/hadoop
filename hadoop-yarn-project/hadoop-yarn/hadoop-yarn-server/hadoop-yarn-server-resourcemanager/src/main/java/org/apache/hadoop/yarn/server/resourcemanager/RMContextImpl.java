@@ -27,6 +27,7 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.classification.InterfaceStability.Unstable;
 import org.apache.hadoop.ha.HAServiceProtocol;
 import org.apache.hadoop.ha.HAServiceProtocol.HAServiceState;
+import org.apache.hadoop.util.LRUConcurrentHashMapCache;
 import org.apache.hadoop.yarn.LocalConfigurationProvider;
 import org.apache.hadoop.yarn.api.records.ApplicationId;
 import org.apache.hadoop.yarn.api.records.NodeId;
@@ -165,6 +166,16 @@ public class RMContextImpl implements RMContext {
   @Override
   public ConcurrentMap<NodeId, RMNode> getInactiveRMNodes() {
     return activeServiceContext.getInactiveRMNodes();
+  }
+
+  @Override
+  public LRUConcurrentHashMapCache<NodeId, Long> getLatestLostNodes() {
+    return activeServiceContext.getLatestLostNodes();
+  }
+
+  @Override
+  public LRUConcurrentHashMapCache<NodeId, Long> getLatestUnhealthyNodes() {
+    return activeServiceContext.getLatestUnhealthyNodes();
   }
 
   @Override

@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock.ReadLock;
@@ -122,6 +123,9 @@ public class RMNodeImpl implements RMNode, EventHandler<RMNodeEvent> {
   private String healthReport;
   private long lastHealthReportTime;
   private String nodeManagerVersion;
+
+  private AtomicLong accumulateLostNum = new AtomicLong(0);
+  private AtomicLong accumulateUnhealthyNum = new AtomicLong(0);
 
   private long timeStamp;
   /* Aggregated resource utilization for the containers. */
@@ -1033,6 +1037,10 @@ public class RMNodeImpl implements RMNode, EventHandler<RMNodeEvent> {
 
     @Override
     public void transition(RMNodeImpl rmNode, RMNodeEvent event) {
+      if(NodeState.LOST.equals(finalState)
+          && RMNodeEventType.EXPIRE.equals(event.getType())){
+        rmNode.incAccumulateLostNum();
+      }
       RMNodeImpl.deactivateNode(rmNode, finalState);
     }
   }
@@ -1181,6 +1189,7 @@ public class RMNodeImpl implements RMNode, EventHandler<RMNodeEvent> {
         if (isNodeDecommissioning) {
           return NodeState.DECOMMISSIONING;
         } else {
+          rmNode.incAccumulateUnhealthyNum();
           reportNodeUnusable(rmNode, NodeState.UNHEALTHY);
           return NodeState.UNHEALTHY;
         }
@@ -1467,5 +1476,25 @@ public class RMNodeImpl implements RMNode, EventHandler<RMNodeEvent> {
   @Override
   public void setPhysicalResource(Resource physicalResource) {
     this.physicalResource = physicalResource;
+  }
+
+  @Override
+  public long getAccumulateLostNum() {
+    return accumulateLostNum.get();
+  }
+
+  public void incAccumulateLostNum() {
+    this.accumulateLostNum.getAndIncrement();
+    this.context.getLatestLostNodes().put(nodeId, accumulateLostNum.get());
+  }
+
+  @Override
+  public long getAccumulateUnhealthyNum() {
+    return accumulateUnhealthyNum.get();
+  }
+
+  public void incAccumulateUnhealthyNum() {
+    this.accumulateUnhealthyNum.getAndIncrement();
+    this.context.getLatestUnhealthyNodes().put(nodeId, accumulateUnhealthyNum.get());
   }
 }

@@ -54,6 +54,8 @@ public class NodeInfo {
   protected ResourceUtilizationInfo resourceUtilization;
   private float memUtilization;
   private float cpuUtilization;
+  protected long accumulateLostNum;
+  protected long accumulateUnhealthyNum;
 
   public NodeInfo() {
   } // JAXB needs this
@@ -95,6 +97,8 @@ public class NodeInfo {
     this.lastHealthUpdate = ni.getLastHealthReportTime();
     this.healthReport = String.valueOf(ni.getHealthReport());
     this.version = ni.getNodeManagerVersion();
+    this.accumulateLostNum = ni.getAccumulateLostNum();
+    this.accumulateUnhealthyNum = ni.getAccumulateUnhealthyNum();
     
     // add labels
     Set<String> labelSet = ni.getNodeLabels();
@@ -181,5 +185,13 @@ public class NodeInfo {
 
   public void setVcoreUtilization(float util) {
     this.cpuUtilization = util;
+  }
+
+  public long getAccumulateLostNum() {
+    return accumulateLostNum;
+  }
+
+  public long getAccumulateUnhealthyNum() {
+    return accumulateUnhealthyNum;
   }
 }

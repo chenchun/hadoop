@@ -277,6 +277,16 @@ public class MockNodes {
     public void setPhysicalResource(Resource physicalResource) {
 
     }
+
+    @Override
+    public long getAccumulateLostNum() {
+      return 0L;
+    }
+
+    @Override
+    public long getAccumulateUnhealthyNum() {
+      return 0l;
+    }
   };
 
   private static RMNode buildRMNode(int rack, final Resource perNode,
