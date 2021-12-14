@@ -89,11 +89,6 @@ public class TdwFileSystemApplicationHistoryStore extends AbstractService
   private ConcurrentMap<ApplicationId, HistoryFileWriter> outstandingWriters =
       new ConcurrentHashMap<ApplicationId, HistoryFileWriter>();
 
-  private ConcurrentMap<ApplicationId, Long> writersToCleanMap =
-      new ConcurrentHashMap<ApplicationId, Long>();
-  private ScheduledExecutorService executor;
-  long delayWriterCleanMs;
-
   public TdwFileSystemApplicationHistoryStore() {
     super(TdwFileSystemApplicationHistoryStore.class.getName());
   }
@@ -109,8 +104,6 @@ public class TdwFileSystemApplicationHistoryStore extends AbstractService
         new Path(conf.get(YarnConfiguration.FS_APPLICATION_HISTORY_STORE_URI,
             conf.get("hadoop.tmp.dir") + "/yarn/timeline/generic-history"));
     rootDirPath = new Path(fsWorkingPath, ROOT_DIR_NAME);
-    delayWriterCleanMs = conf.getLong(YarnConfiguration.APPLICATION_HISTORY_WRITER_DELAY_CLEAN_MS,
-        YarnConfiguration.DEFAULT_APPLICATION_HISTORY_WRITER_DELAY_CLEAN_MS);
     try {
       fs = getFileSystem(fsWorkingPath, conf);
       fs.setWriteChecksum(false);
@@ -119,10 +112,6 @@ public class TdwFileSystemApplicationHistoryStore extends AbstractService
         fs.mkdirs(rootDirPath);
         fs.setPermission(rootDirPath, ROOT_DIR_UMASK);
       }
-      executor = Executors.newScheduledThreadPool(1);
-      Thread delayWriterCleanerThread = new Thread(new DelayWriterCleaner());
-      delayWriterCleanerThread.setName("FileSystemApplicationHistoryStore delay writer cleaner Thread");
-      executor.schedule(delayWriterCleanerThread,1000, TimeUnit.MILLISECONDS);
     } catch (IOException e) {
       LOG.error("Error when initializing FileSystemHistoryStorage", e);
       throw e;
@@ -138,9 +127,6 @@ public class TdwFileSystemApplicationHistoryStore extends AbstractService
         entry.getValue().close();
       }
       outstandingWriters.clear();
-      if(!executor.isShutdown()){
-        executor.shutdownNow();
-      }
     } finally {
       IOUtils.cleanup(LOG, fs);
     }
@@ -525,16 +511,21 @@ public class TdwFileSystemApplicationHistoryStore extends AbstractService
       hfWriter.writeHistoryData(new HistoryDataKey(appFinish.getApplicationId()
         .toString(), FINISH_DATA_SUFFIX),
         ((ApplicationFinishDataPBImpl) appFinish).getProto().toByteArray());
+      Path tmpHistoryFile = hfWriter.getHistoryFile();
+      File source = new File(tmpHistoryFile.toString().replace("file:", ""));
+      Files.move(source.toPath(), source.toPath().
+          resolveSibling(appFinish.getApplicationId().toString()), REPLACE_EXISTING);
       if (LOG.isDebugEnabled()) {
         LOG.debug("Finish information of application "
                 + appFinish.getApplicationId() + " is written");
       }
-      writersToCleanMap.putIfAbsent(appFinish.getApplicationId(), System.currentTimeMillis());
     } catch (IOException e) {
       LOG.error("Error when writing finish information of application "
           + appFinish.getApplicationId(), e);
       throw e;
     } finally {
+      hfWriter.close();
+      outstandingWriters.remove(appFinish.getApplicationId());
     }
   }
 
@@ -895,37 +886,6 @@ public class TdwFileSystemApplicationHistoryStore extends AbstractService
     public void readFields(DataInput in) throws IOException {
       id = in.readUTF();
       suffix = in.readUTF();
-    }
-  }
-
-  //delay close writer try to wait some containers complete
-  class DelayWriterCleaner implements Runnable{
-    @Override
-    public void run() {
-      while (true) {
-        try {
-          Iterator<Entry<ApplicationId, Long>> writersToCleanMapIt = writersToCleanMap.entrySet().iterator();
-          Path tmpHistoryFile = null;
-          while (writersToCleanMapIt.hasNext()) {
-              Map.Entry<ApplicationId, Long> writersToClean = writersToCleanMapIt.next();
-              ApplicationId applicationId = writersToClean.getKey();
-              long timestamp = writersToClean.getValue();
-              if (System.currentTimeMillis() - timestamp > delayWriterCleanMs) {
-                HistoryFileWriter historyFileWriter = outstandingWriters.get(applicationId);
-                historyFileWriter.close();
-                tmpHistoryFile = historyFileWriter.getHistoryFile();
-                File source = new File(tmpHistoryFile.toString().replace("file:", ""));
-                Files.move(source.toPath(), source.toPath().
-                        resolveSibling(applicationId.toString()), REPLACE_EXISTING);
-                outstandingWriters.remove(applicationId);
-                writersToCleanMap.remove(applicationId);
-              }
-          }
-          Thread.sleep(3*1000);
-        }catch (IOException | InterruptedException e) {
-            LOG.error("rename file error: " + e.getMessage());
-        }
-      }
     }
   }
 }
