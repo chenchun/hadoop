@@ -51,6 +51,7 @@ import org.apache.hadoop.yarn.api.records.NodeState;
 import org.apache.hadoop.yarn.api.records.Resource;
 import org.apache.hadoop.yarn.conf.YarnConfiguration;
 import org.apache.hadoop.yarn.event.AsyncDispatcher;
+import org.apache.hadoop.yarn.event.Dispatcher;
 import org.apache.hadoop.yarn.exceptions.YarnException;
 import org.apache.hadoop.yarn.exceptions.YarnRuntimeException;
 import org.apache.hadoop.yarn.factories.RecordFactory;
@@ -578,7 +579,7 @@ public class ResourceTrackerService extends AbstractService implements
 
     long heartBeatInterval = nextHeartBeatInterval;
     if (throttleHeartBeatEnabled) {
-      int rmQueueSize = ((AsyncDispatcher) rmContext.getDispatcher()).getEventQueueSize();
+      int rmQueueSize = rmContext.getDispatcher().getEventQueueSize();
       if (rmQueueSize >= throttleEventThreshold) {
         heartBeatInterval = (long)(Math.random() * (heartBeatMaxInterval - heartBeatMinInterval))
              + heartBeatMinInterval;

@@ -44,4 +44,6 @@ public interface Dispatcher {
 
   void register(Class<? extends Enum> eventType, EventHandler handler);
 
-}
+  public int getEventQueueSize();
+
+  }

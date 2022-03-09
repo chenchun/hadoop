@@ -104,6 +104,11 @@ public class RMStateStoreTestBase {
     }
 
     @Override
+    public int getEventQueueSize() {
+      return 0;
+    }
+
+    @Override
     public void handle(Event event) {
       if (event instanceof RMAppAttemptEvent) {
         RMAppAttemptEvent rmAppAttemptEvent = (RMAppAttemptEvent) event;

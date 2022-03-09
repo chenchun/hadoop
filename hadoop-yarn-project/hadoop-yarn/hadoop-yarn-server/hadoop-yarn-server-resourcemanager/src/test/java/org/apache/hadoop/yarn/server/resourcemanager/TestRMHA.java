@@ -768,6 +768,11 @@ public class TestRMHA {
       this.eventHandlerCount ++;
     }
 
+    @Override
+    public int getEventQueueSize() {
+      return 0;
+    }
+
     public int getEventHandlerCount() {
       return this.eventHandlerCount;
     }

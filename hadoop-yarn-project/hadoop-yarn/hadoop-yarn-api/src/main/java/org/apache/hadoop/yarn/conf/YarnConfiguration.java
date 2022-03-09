@@ -425,6 +425,12 @@ public class YarnConfiguration extends Configuration {
       RM_PREFIX + "nodemanagers.heartbeat-interval-ms";
   public static final long DEFAULT_RM_NM_HEARTBEAT_INTERVAL_MS = 1000;
 
+  /** Enable/Disable multi thread dispatcher for each eventType. **/
+  public static final String MULTI_THREAD_DISPATCHER_ENABLED =
+      RM_PREFIX + "multi.thread.dispatcher.enabled";
+  public static final boolean
+      DEFAULT_MULTI_THREAD_DISPATCHER_ENABLED = false;
+
   /** Whether throttle NM heratbeat if RM event queue size meets threshold. */
   public static final String RM_THROTTLE_HREARTBEAT_ENABELD =
       RM_PREFIX + "throttle-heartbeat.enabled";

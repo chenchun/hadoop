@@ -377,6 +377,11 @@ public class RMApplicationHistoryWriter extends CompositeService {
       }
     }
 
+    @Override
+    public int getEventQueueSize() {
+      return 0;
+    }
+
     public void setDrainEventsOnStop() {
       for (AsyncDispatcher dispatcher : dispatchers) {
         dispatcher.setDrainEventsOnStop();
@@ -398,7 +403,7 @@ public class RMApplicationHistoryWriter extends CompositeService {
     }
 
     protected AsyncDispatcher createDispatcher() {
-      return new AsyncDispatcher();
+      return new AsyncDispatcher("RM ApplicationHistory dispatcher");
     }
 
   }

@@ -19,6 +19,7 @@
 package org.apache.hadoop.yarn.server.resourcemanager;
 
 import com.google.common.annotations.VisibleForTesting;
+import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.curator.framework.AuthInfo;
@@ -59,6 +60,7 @@ import org.apache.hadoop.yarn.conf.HAUtil;
 import org.apache.hadoop.yarn.conf.YarnConfiguration;
 import org.apache.hadoop.yarn.event.AsyncDispatcher;
 import org.apache.hadoop.yarn.event.Dispatcher;
+import org.apache.hadoop.yarn.event.Event;
 import org.apache.hadoop.yarn.event.EventHandler;
 import org.apache.hadoop.yarn.exceptions.YarnRuntimeException;
 import org.apache.hadoop.yarn.server.resourcemanager.ahs.RMApplicationHistoryWriter;
@@ -120,8 +122,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.Iterator;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
 
 /**
  * The ResourceManager is the main class that is a set of components.
@@ -395,8 +404,83 @@ public class ResourceManager extends CompositeService implements Recoverable {
     return new SchedulerEventDispatcher(this.scheduler);
   }
 
+  /**
+   * Dispatches events using multiple threads,
+   * each eventType with single thread.
+   */
+  @SuppressWarnings({ "rawtypes", "unchecked" })
+  public static class MultiThreadDispatcher extends CompositeService
+      implements Dispatcher {
+
+    private ConcurrentMap<Class<? extends Enum>,
+        AsyncDispatcher> eventTypeDispatcherMap =
+        new ConcurrentHashMap<Class<? extends Enum>, AsyncDispatcher>();
+
+    public MultiThreadDispatcher() {
+      super(ResourceManager.MultiThreadDispatcher.class.getName());
+    }
+
+    @Override
+    public EventHandler<Event> getEventHandler() {
+      return new CompositeEventHandler();
+    }
+
+    @Override
+    public void register(Class<? extends Enum> eventType,
+        EventHandler handler) {
+      if (eventTypeDispatcherMap.get(eventType) == null) {
+        AsyncDispatcher asyncDispatcher = createDispatcher(eventType);
+        eventTypeDispatcherMap.put(eventType, asyncDispatcher);
+        addIfService(asyncDispatcher);
+      }
+      eventTypeDispatcherMap.
+          get(eventType).register(eventType, handler);
+    }
+
+    @Override
+    public int getEventQueueSize() {
+      int eventQueueSize = 0 ;
+      Iterator<AsyncDispatcher> asyncDispatcherIterator = eventTypeDispatcherMap.values().iterator();
+      while (asyncDispatcherIterator.hasNext()) {
+        eventQueueSize += asyncDispatcherIterator.next().getEventQueueSize();
+      }
+      return eventQueueSize;
+    }
+
+    public void setDrainEventsOnStop() {
+      for (AsyncDispatcher dispatcher :
+              eventTypeDispatcherMap.values()) {
+        dispatcher.setDrainEventsOnStop();
+      }
+    }
+
+    private class CompositeEventHandler implements EventHandler<Event> {
+
+      @Override
+      public void handle(Event event) {
+        // Trigger the eventType corresponding handler.
+        eventTypeDispatcherMap.
+            get(event.getType().getDeclaringClass()).
+            getEventHandler().
+            handle(event);
+      }
+    }
+
+    protected AsyncDispatcher
+        createDispatcher(Class<? extends Enum> eventType) {
+      return new AsyncDispatcher("RM Event dispatcher for eventType: "
+          + eventType.getName());
+    }
+  }
+
+  protected Dispatcher createMultiThreadDispatcher() {
+    MultiThreadDispatcher dispatcher =
+        new MultiThreadDispatcher();
+    return dispatcher;
+  }
+
   protected Dispatcher createDispatcher() {
-    return new AsyncDispatcher();
+    return new AsyncDispatcher("RM Event dispatcher");
   }
 
   protected ResourceScheduler createScheduler() {
@@ -674,7 +758,7 @@ public class ResourceManager extends CompositeService implements Recoverable {
       eventQueueMetricTimer = new Timer(true);
       TimerTask task = new TimerTask() {
         public void run() {
-          int rmQueueSize = ((AsyncDispatcher)getRMContext().getDispatcher()).getEventQueueSize();
+          int rmQueueSize = getRMContext().getDispatcher().getEventQueueSize();
           ClusterMetrics.getMetrics().setRmQueueSize(rmQueueSize);
           int schedulerQueueSize = ((SchedulerEventDispatcher)schedulerDispatcher).getEventQueueSize();
           ClusterMetrics.getMetrics().setSchedulerQueueSize(schedulerQueueSize);
@@ -996,9 +1080,19 @@ public class ResourceManager extends CompositeService implements Recoverable {
       EventHandler<RMNodeEvent> {
 
     private final RMContext rmContext;
+    private ThreadPoolExecutor multiHandlerThreadPool;
 
     public NodeEventDispatcher(RMContext rmContext) {
       this.rmContext = rmContext;
+      ThreadFactory threadFactory = new ThreadFactoryBuilder()
+           .setNameFormat("NodeEventHandlerThread #%d")
+           .build();
+      // Thread pool for multi handler.
+      // Different RMNodeImpl has different write lock,
+      // so this can make consuming event faster.
+      multiHandlerThreadPool = new ThreadPoolExecutor(
+         5, 10, 10, TimeUnit.SECONDS,
+          new LinkedBlockingQueue<>(), threadFactory);
     }
 
     @Override
@@ -1007,7 +1101,14 @@ public class ResourceManager extends CompositeService implements Recoverable {
       RMNode node = this.rmContext.getRMNodes().get(nodeId);
       if (node != null) {
         try {
-          ((EventHandler<RMNodeEvent>) node).handle(event);
+          multiHandlerThreadPool.submit(() -> {
+            try {
+              ((EventHandler<RMNodeEvent>) node).handle(event);
+            } catch (Throwable t) {
+              LOG.error("Error in handling event type " + event.getType()
+                  + " for node " + nodeId, t);
+            }
+          });
         } catch (Throwable t) {
           LOG.error("Error in handling event type " + event.getType()
               + " for node " + nodeId, t);
@@ -1403,7 +1504,13 @@ public class ResourceManager extends CompositeService implements Recoverable {
    * Register the handlers for alwaysOn services
    */
   private Dispatcher setupDispatcher() {
-    Dispatcher dispatcher = createDispatcher();
+    Dispatcher dispatcher;
+    if (conf.getBoolean(YarnConfiguration.MULTI_THREAD_DISPATCHER_ENABLED,
+        YarnConfiguration.DEFAULT_MULTI_THREAD_DISPATCHER_ENABLED)) {
+      dispatcher = createMultiThreadDispatcher();
+    } else {
+      dispatcher = createDispatcher();
+    }
     dispatcher.register(RMFatalEventType.class,
         new ResourceManager.RMFatalEventDispatcher());
     return dispatcher;

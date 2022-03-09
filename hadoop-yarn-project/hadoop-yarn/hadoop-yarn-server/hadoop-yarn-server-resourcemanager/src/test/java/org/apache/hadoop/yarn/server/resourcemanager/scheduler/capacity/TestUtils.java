@@ -86,6 +86,12 @@ public class TestUtils {
       public void register(Class<? extends Enum> eventType, 
           EventHandler handler) {
       }
+
+      @Override
+      public int getEventQueueSize() {
+        return 0;
+      }
+
       @Override
       public EventHandler getEventHandler() {
         return handler; 

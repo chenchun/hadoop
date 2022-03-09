@@ -614,6 +614,11 @@ public class SystemMetricsPublisher extends CompositeService {
       }
     }
 
+    @Override
+    public int getEventQueueSize() {
+      return 0;
+    }
+
     public void setDrainEventsOnStop() {
       for (AsyncDispatcher dispatcher : dispatchers) {
         dispatcher.setDrainEventsOnStop();
