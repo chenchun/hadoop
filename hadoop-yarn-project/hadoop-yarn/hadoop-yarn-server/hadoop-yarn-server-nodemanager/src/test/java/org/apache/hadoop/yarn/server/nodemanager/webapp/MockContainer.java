@@ -160,4 +160,9 @@ public class MockContainer implements Container {
   public ResourceMappings getResourceMappings() {
     return null;
   }
+
+  @Override
+  public long getContainerLaunchStartTime() {
+    return 0;
+  }
 }

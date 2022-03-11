@@ -88,6 +88,8 @@ public class NodeManagerMetrics {
   MutableGaugeInt nodeUsedVMemGB;
   @Metric("Current CPU utilization")
   MutableGaugeFloat nodeCpuUtilization;
+  @Metric("# of am containers")
+  MutableGaugeInt numAMContainers;
 
   private JvmMetrics jvmMetrics = null;
 
@@ -339,6 +341,14 @@ public class NodeManagerMetrics {
 
   public void setNodeCpuUtilization(float cpuUtilization) {
     this.nodeCpuUtilization.set(cpuUtilization);
+  }
+
+  public int getNumAmContainers() {
+    return numAMContainers.value();
+  }
+
+  public void setNumAmContainers(int numAMContainers) {
+    this.numAMContainers.set(numAMContainers);
   }
 
   public void runningApplications() {
