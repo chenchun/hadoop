@@ -76,6 +76,8 @@ public class NetUtils {
   /** Base URL of the Hadoop Wiki: {@value} */
   public static final String HADOOP_WIKI = "http://wiki.apache.org/hadoop/";
 
+  public static final boolean PREFER_HOST = StringUtils.getPropOrEnvVar("tq.prefer.host") != null;
+
   /**
    * Resolve host
    */
