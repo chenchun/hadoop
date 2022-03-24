@@ -2513,6 +2513,14 @@ public class YarnConfiguration extends Configuration {
     return conf.getBoolean(NODE_LABELS_ENABLED, DEFAULT_NODE_LABELS_ENABLED);
   }
 
+  public static final String ENABLE_REST_APP_SUBMISSIONS =
+      "yarn.webapp.enable-rest-app-submissions";
+  public static final boolean DEFAULT_ENABLE_REST_APP_SUBMISSIONS = true;
+
+  public static final String ENABLE_REST_APP_KILL =
+      "yarn.webapp.enable-rest-app-kill";
+  public static final boolean DEFAULT_ENABLE_REST_APP_KILL = true;
+
   private static final String NM_NODE_LABELS_PREFIX = NM_PREFIX
       + "node-labels.";
 

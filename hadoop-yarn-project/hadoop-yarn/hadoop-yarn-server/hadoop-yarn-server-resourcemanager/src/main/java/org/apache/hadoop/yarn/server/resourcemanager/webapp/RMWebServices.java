@@ -173,6 +173,8 @@ public class RMWebServices {
 
   @VisibleForTesting
   boolean isCentralizedNodeLabelConfiguration = true;
+  private boolean enableRestAppSubmissions = true;
+  private boolean enableRestAppKill = true;
 
   public final static String DELEGATION_TOKEN_HEADER =
       "Hadoop-YARN-RM-Delegation-Token";
@@ -183,6 +185,12 @@ public class RMWebServices {
     this.conf = conf;
     isCentralizedNodeLabelConfiguration =
         YarnConfiguration.isCentralizedNodeLabelConfiguration(conf);
+    this.enableRestAppSubmissions = conf.getBoolean(
+        YarnConfiguration.ENABLE_REST_APP_SUBMISSIONS,
+        YarnConfiguration.DEFAULT_ENABLE_REST_APP_SUBMISSIONS);
+    this.enableRestAppKill = conf.getBoolean(
+        YarnConfiguration.ENABLE_REST_APP_KILL,
+        YarnConfiguration.DEFAULT_ENABLE_REST_APP_KILL);
   }
 
   RMWebServices(ResourceManager rm, Configuration conf,
@@ -731,7 +739,10 @@ public class RMWebServices {
       @Context HttpServletRequest hsr, @PathParam("appid") String appId)
       throws AuthorizationException, YarnException, InterruptedException,
       IOException {
-
+    if (!enableRestAppKill) {
+      String msg = "App kill via REST is disabled.";
+      return Response.status(Status.FORBIDDEN).entity(msg).build();
+    }
     init();
     UserGroupInformation callerUGI = getCallerUserGroupInformation(hsr, true);
     if (callerUGI == null) {
@@ -1322,6 +1333,10 @@ public class RMWebServices {
   @Produces({ MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML })
   public Response createNewApplication(@Context HttpServletRequest hsr)
       throws AuthorizationException, IOException, InterruptedException {
+    if (!enableRestAppSubmissions) {
+      String msg = "App submission via REST is disabled.";
+      return Response.status(Status.FORBIDDEN).entity(msg).build();
+    }
     init();
     UserGroupInformation callerUGI = getCallerUserGroupInformation(hsr, true);
     if (callerUGI == null) {
@@ -1361,7 +1376,10 @@ public class RMWebServices {
   public Response submitApplication(ApplicationSubmissionContextInfo newApp,
       @Context HttpServletRequest hsr) throws AuthorizationException,
       IOException, InterruptedException {
-
+    if (!enableRestAppSubmissions) {
+      String msg = "App submission via REST is disabled.";
+      return Response.status(Status.FORBIDDEN).entity(msg).build();
+    }
     init();
     UserGroupInformation callerUGI = getCallerUserGroupInformation(hsr, true);
     if (callerUGI == null) {
