@@ -52,6 +52,9 @@ public class CGroupsMemoryResourceHandlerImpl implements MemoryResourceHandler {
   // multiplier to set the soft limit - value should be between 0 and 1
   private float softLimit = 0.0f;
 
+  private int over_mb;
+  private int over_times;
+
   CGroupsMemoryResourceHandlerImpl(CGroupsHandler cGroupsHandler) {
     this.cGroupsHandler = cGroupsHandler;
   }
@@ -94,6 +97,12 @@ public class CGroupsMemoryResourceHandlerImpl implements MemoryResourceHandler {
               + YarnConfiguration.NM_MEMORY_RESOURCE_CGROUPS_SOFT_LIMIT_PERCENTAGE
               + ". Value must be between 0 and 100.");
     }
+    this.over_times = conf.getInt(
+        YarnConfiguration.NM_RESOURCE_MEM_OVER_USAGE_TIMES,
+        YarnConfiguration.DEFAULT_NM_RESOURCE_MEM_OVER_USAGE_TIMES);
+    this.over_mb = conf.getInt(
+        YarnConfiguration.NM_RESOURCE_MEM_OVER_USAGE_MB,
+        YarnConfiguration.DEFAULT_NM_RESOURCE_MEM_OVER_USAGE_MB);
     return null;
   }
 
@@ -118,20 +127,70 @@ public class CGroupsMemoryResourceHandlerImpl implements MemoryResourceHandler {
         (long) (container.getResource().getMemory() * this.softLimit);
     long containerHardLimit = container.getResource().getMemory();
     cGroupsHandler.createCGroup(MEMORY, cgroupId);
-    try {
-      cGroupsHandler.updateCGroupParam(MEMORY, cgroupId,
-          CGroupsHandler.CGROUP_PARAM_MEMORY_HARD_LIMIT_BYTES,
-          String.valueOf(containerHardLimit) + "M");
-      cGroupsHandler.updateCGroupParam(MEMORY, cgroupId,
-          CGroupsHandler.CGROUP_PARAM_MEMORY_SOFT_LIMIT_BYTES,
-          String.valueOf(containerSoftLimit) + "M");
-      cGroupsHandler.updateCGroupParam(MEMORY, cgroupId,
-          CGroupsHandler.CGROUP_PARAM_MEMORY_SWAPPINESS,
-          String.valueOf(swappiness));
-    } catch (ResourceHandlerException re) {
-      cGroupsHandler.deleteCGroup(MEMORY, cgroupId);
-      LOG.warn("Could not update cgroup for container", re);
-      throw re;
+
+    //the elastic memory control of container level
+    if (this.over_mb >= 0 || this.over_times >= 0) {
+      // overMemMb choose the min value between memMb and times
+      long overMemMb;
+      if (this.over_times < 0) {
+        overMemMb = this.over_mb;
+      } else if (this.over_mb < 0) {
+        overMemMb = containerHardLimit * this.over_times;
+      } else {
+        overMemMb = containerHardLimit * this.over_times;
+        if (this.over_mb < overMemMb) {
+          overMemMb = this.over_mb;
+        }
+      }
+      LOG.info("set memory over usage for " + cgroupId + " : " + overMemMb);
+
+      try {
+        cGroupsHandler.updateCGroupParam(MEMORY, cgroupId,
+            CGroupsHandler.CGROUP_PARAM_MEMORY_HARD_LIMIT_BYTES,
+            String.valueOf(containerHardLimit + overMemMb) + "M");
+      } catch (ResourceHandlerException re) {
+        cGroupsHandler.deleteCGroup(MEMORY, cgroupId);
+        LOG.warn("Could not update cgroup limit for container", re);
+        throw re;
+      }
+
+      // must enable container cgroup oom when limit is set
+      try {
+        cGroupsHandler.updateCGroupParam(MEMORY, cgroupId,
+            CGroupsHandler.CGROUP_PARAM_MEMORY_OOM_CONTROL,
+            String.valueOf("0"));
+      } catch (ResourceHandlerException re) {
+        cGroupsHandler.deleteCGroup(MEMORY, cgroupId);
+        LOG.warn("Could not update cgroup oom control for container", re);
+        throw re;
+      }
+
+      // record memory request to soft limit file
+      try {
+        cGroupsHandler.updateCGroupParam(MEMORY, cgroupId,
+            CGroupsHandler.CGROUP_PARAM_MEMORY_SOFT_LIMIT_BYTES,
+            String.valueOf(containerHardLimit) + "M");
+      } catch (ResourceHandlerException re) {
+        cGroupsHandler.deleteCGroup(MEMORY, cgroupId);
+        LOG.warn("Could not update cgroup soft limit for container", re);
+        throw re;
+      }
+    } else {
+      try {
+        cGroupsHandler.updateCGroupParam(MEMORY, cgroupId,
+            CGroupsHandler.CGROUP_PARAM_MEMORY_HARD_LIMIT_BYTES,
+            String.valueOf(containerHardLimit) + "M");
+        cGroupsHandler.updateCGroupParam(MEMORY, cgroupId,
+            CGroupsHandler.CGROUP_PARAM_MEMORY_SOFT_LIMIT_BYTES,
+            String.valueOf(containerSoftLimit) + "M");
+        cGroupsHandler.updateCGroupParam(MEMORY, cgroupId,
+            CGroupsHandler.CGROUP_PARAM_MEMORY_SWAPPINESS,
+            String.valueOf(swappiness));
+      } catch (ResourceHandlerException re) {
+        cGroupsHandler.deleteCGroup(MEMORY, cgroupId);
+        LOG.warn("Could not update cgroup for container", re);
+        throw re;
+      }
     }
     List<PrivilegedOperation> ret = new ArrayList<>();
     ret.add(new PrivilegedOperation(
