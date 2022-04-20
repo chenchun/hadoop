@@ -182,6 +182,7 @@ import org.apache.hadoop.ipc.protocolPB.GenericRefreshProtocolServerSideTranslat
 import org.apache.hadoop.ipc.protocolPB.RefreshCallQueueProtocolPB;
 import org.apache.hadoop.ipc.protocolPB.RefreshCallQueueProtocolServerSideTranslatorPB;
 import org.apache.hadoop.net.Node;
+import org.apache.hadoop.security.AbstractRemoteAddressFilter;
 import org.apache.hadoop.security.AccessControlException;
 import org.apache.hadoop.security.Groups;
 import org.apache.hadoop.security.UserGroupInformation;
@@ -2609,5 +2610,14 @@ public class NameNodeRpcServer implements NamenodeProtocols {
   public HAServiceState getHAServiceState() throws IOException {
     checkNNStartup();
     return nn.getServiceStatus().getState();
+  }
+
+  /**
+   * Update address filter for client rpc server.
+   * Right now address filter only works for client rpc server.
+   * @param addressFilter - addressFilter
+   */
+  public void updateClientRpcWhiteList(AbstractRemoteAddressFilter addressFilter) {
+    this.clientRpcServer.setAddressFilter(addressFilter);
   }
 }
