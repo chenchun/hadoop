@@ -219,6 +219,8 @@ public class ClientRMService extends AbstractService implements
   private ReservationSystem reservationSystem;
   private ReservationInputValidator rValidator;
 
+  private boolean enableMoveQueue;
+
   private static final EnumSet<RMAppState> COMPLETED_APP_STATES = EnumSet.of(
       RMAppState.FINISHED, RMAppState.FINISHING, RMAppState.FAILED,
       RMAppState.KILLED, RMAppState.FINAL_SAVING, RMAppState.KILLING);
@@ -279,6 +281,10 @@ public class ClientRMService extends AbstractService implements
       }
       refreshServiceAcls(conf, RMPolicyProvider.getInstance());
     }
+
+    enableMoveQueue = conf.getBoolean(
+        YarnConfiguration.RM_CLIENT_MOVEQUEUE_ENABLED,
+        YarnConfiguration.DEFAULT_RM_CLIENT_MOVEQUEUE_ENABLED);
     
     this.server.start();
     clientBindAddress = conf.updateConnectAddr(YarnConfiguration.RM_BIND_HOST,
@@ -1238,7 +1244,7 @@ public class ClientRMService extends AbstractService implements
     }
 
     if (!checkAccess(callerUGI, application.getUser(),
-        ApplicationAccessType.MODIFY_APP, application)) {
+        ApplicationAccessType.MODIFY_APP, application) || !enableMoveQueue) {
       RMAuditLogger.logFailure(callerUGI.getShortUserName(),
           AuditConstants.MOVE_APP_REQUEST,
           "User doesn't have permissions to "
