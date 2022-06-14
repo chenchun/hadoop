@@ -7,7 +7,7 @@ GC_LOG_FILE=/data/home/mdfs/mdfs.gc
 HEAP_OPTS="-Xmx4096m"
 export VNN_DOMAIN=test
 
-VERSION=2.8.5-tq-0.1.0
+VERSION=2.8.5-tq-0.1.10
 
 
 
