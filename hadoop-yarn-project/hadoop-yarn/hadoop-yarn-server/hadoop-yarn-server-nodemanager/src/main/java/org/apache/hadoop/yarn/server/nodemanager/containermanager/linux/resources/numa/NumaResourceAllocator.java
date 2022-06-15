@@ -362,7 +362,7 @@ public class NumaResourceAllocator {
         assignedNumaNodeInfo.addMemoryNode(numaNode.getNodeId(), memreq - memrem);
         memreq = memrem;
       }
-      if (cpusreq != 0 ) {
+      if (cpusreq != 0) {
         int cpusrem = numaNode.assignAvailableCpus(cpusreq, containerId);
         assignedNumaNodeInfo.addCpuNode(numaNode.getNodeId(), cpusreq - cpusrem);
         cpusreq = cpusrem;
@@ -371,11 +371,24 @@ public class NumaResourceAllocator {
         break;
       }
     }
-    if (memreq != 0 || cpusreq != 0) {
-      LOG.info("There is no available resource(mem:" + resource.getMemorySize() + ",cpu:"
-              + resource.getVirtualCores() + ") in numa nodes for " + containerId);
+
+    if (memreq != 0) {
+      LOG.info("There is no available memory:" + resource.getMemorySize()
+          + " in numa nodes for " + containerId);
       releaseNumaResource(containerId);
       return null;
+    }
+
+    if (cpusreq != 0) {
+      //over cell cpus assign to numa node with max available memory
+      NumaNodeResource numaNode = numaNodesList
+          .get((maxWeightNumaIndex) % numaNodesList.size());
+      //not update numa usedCpus info
+      assignedNumaNodeInfo.addCpuNode(numaNode.getNodeId(), cpusreq);
+      LOG.info("There are no available cpus, over cell cpus."
+          + " Assigning NUMA node(mem:" + numaNode.availableMemory()
+          + ", cpu:" + numaNode.availableCpus() + ") " + numaNode.getNodeId()
+          + " for container(" + resource + ") " + containerId);
     }
 
     LOG.info("Assigning multiple NUMA nodes ("

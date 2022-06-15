@@ -321,14 +321,17 @@ public class CGroupsCpuSetResourceHandlerImpl implements CpuResourceHandler {
           String cpumemsStr = this.cpumems;
           if (cpusetNumaEnabled) {
             NumaResourceAllocation numaAllocation = numaResourceAllocator
-                    .allocateNumaNodes(container);
-            Set<String> cpuNodeIds = numaAllocation.getCpuNodes();
-            Set<String> cpuLists = new HashSet<>();
-            for (String phyid: cpuNodeIds) {
-              cpuLists.add(this.numacpus.get(phyid));
+               .allocateNumaNodes(container);
+            // if allocate numa failed, just ignore
+            if (null != numaAllocation) {
+              Set<String> cpuNodeIds = numaAllocation.getCpuNodes();
+              Set<String> cpuLists = new HashSet<>();
+              for (String phyid: cpuNodeIds) {
+                cpuLists.add(this.numacpus.get(phyid));
+              }
+              cpusetsStr = StringUtils.join(",", cpuLists);
+              cpumemsStr = StringUtils.join(",", numaAllocation.getMemNodes());
             }
-            cpusetsStr = StringUtils.join(",", cpuLists);
-            cpumemsStr = StringUtils.join(",", numaAllocation.getMemNodes());
           }
 
           cGroupsHandler.updateCGroupParam(CPUSET, cgroupId,
