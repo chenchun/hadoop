@@ -351,6 +351,20 @@ public class DelegationTokenSecretManager
     }
     currentTokens.remove(identifier);
   }
+
+  public int getGlobalTokenNum() {
+    if (unionDelegationTokenManager != null) {
+      unionDelegationTokenManager.getGlobalTokenNum();
+    }
+    return 0;
+  }
+
+  public int getPendingTokenNum() {
+    if (unionDelegationTokenManager != null) {
+      unionDelegationTokenManager.getPendingTokenNum();
+    }
+    return 0;
+  }
   
   /**
    * Returns the number of delegation keys currently stored.

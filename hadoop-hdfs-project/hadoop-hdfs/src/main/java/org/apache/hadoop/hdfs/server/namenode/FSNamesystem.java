@@ -5378,6 +5378,16 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
     return blockManager.getCapacity();
   }
 
+  @Metric
+  public int getGlobalTokenNum() {
+    return dtSecretManager.getGlobalTokenNum();
+  }
+
+  @Metric
+  public int getPendingTokenNum() {
+    return dtSecretManager.getPendingTokenNum();
+  }
+
   public HAServiceState getState() {
     return haContext == null ? null : haContext.getState().getServiceState();
   }
@@ -5953,12 +5963,12 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
     boolean unionTokenEnable = conf.getBoolean("tq.hdfs.union.token.enable", true);
     if(unionTokenEnable) {
       unionDelegationTokenManager =
-          new UnionDelegationTokenManager<>(conf.getLong(
-              "tq.union.token.max.idle.time", 30 * 60 * 1000L),
-              conf.getInt(
-                  "tq.union.token.cache.max.num", 1024 * 100),
-              conf.getLong(
-                  "tq.union.token.remover.scan.interval", 15 * 60 * 1000L));
+              new UnionDelegationTokenManager<>(conf.getLong(
+                      "tq.union.token.max.idle.time", conf.getLong(DFS_NAMENODE_DELEGATION_TOKEN_RENEW_INTERVAL_KEY,
+                              DFS_NAMENODE_DELEGATION_TOKEN_RENEW_INTERVAL_DEFAULT)),
+                      conf.getInt(
+                              "tq.union.token.cache.max.num", 1024 * 100),
+                      DFSUtil.getNamenodeNameServiceId(conf));
       LOG.info("Enable union token manager");
     }
     return new DelegationTokenSecretManager(conf.getLong(
@@ -5991,7 +6001,7 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
       throws IOException {
     Token<DelegationTokenIdentifier> token;
     checkOperation(OperationCategory.WRITE);
-    writeLock();
+    readLock();
     try {
       checkOperation(OperationCategory.WRITE);
       checkNameNodeSafeMode("Cannot issue delegation token");
@@ -6022,7 +6032,7 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
       long expiryTime = dtSecretManager.getTokenExpiryTime(dtId);
       getEditLog().logGetDelegationToken(dtId, expiryTime);
     } finally {
-      writeUnlock("getDelegationToken");
+      readUnlock("getDelegationToken");
     }
     getEditLog().logSync();
     return token;
@@ -6039,7 +6049,7 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
       throws InvalidToken, IOException {
     long expiryTime;
     checkOperation(OperationCategory.WRITE);
-    writeLock();
+    readLock();
     try {
       checkOperation(OperationCategory.WRITE);
 
@@ -6056,7 +6066,7 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
       id.readFields(in);
       getEditLog().logRenewDelegationToken(id, expiryTime);
     } finally {
-      writeUnlock("renewDelegationToken");
+      readUnlock("renewDelegationToken");
     }
     getEditLog().logSync();
     return expiryTime;
@@ -6070,7 +6080,7 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
   void cancelDelegationToken(Token<DelegationTokenIdentifier> token)
       throws IOException {
     checkOperation(OperationCategory.WRITE);
-    writeLock();
+    readLock();
     try {
       checkOperation(OperationCategory.WRITE);
 
@@ -6080,7 +6090,7 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
         .cancelToken(token, canceller);
       getEditLog().logCancelDelegationToken(id);
     } finally {
-      writeUnlock("cancelDelegationToken");
+      readUnlock("cancelDelegationToken");
     }
     getEditLog().logSync();
   }
@@ -6161,7 +6171,8 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
         && (authMethod != AuthenticationMethod.KERBEROS)
         && (authMethod != AuthenticationMethod.KERBEROS_SSL)
         && (authMethod != AuthenticationMethod.CERTIFICATE)
-        && (authMethod != AuthenticationMethod.TAUTH)) {
+        && (authMethod != AuthenticationMethod.TAUTH)
+        && (authMethod != AuthenticationMethod.TOKEN)) {
       return false;
     }
     return true;
