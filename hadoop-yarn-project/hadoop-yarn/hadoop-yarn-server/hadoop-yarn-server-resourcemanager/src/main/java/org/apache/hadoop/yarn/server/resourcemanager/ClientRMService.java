@@ -35,6 +35,7 @@ import java.net.InetSocketAddress;
 import java.security.AccessControlException;
 import java.text.MessageFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -45,6 +46,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.commons.cli.UnrecognizedOptionException;
@@ -220,6 +222,7 @@ public class ClientRMService extends AbstractService implements
   private ReservationInputValidator rValidator;
 
   private boolean enableMoveQueue;
+  private Set<String> userBlackListSet;
 
   private static final EnumSet<RMAppState> COMPLETED_APP_STATES = EnumSet.of(
       RMAppState.FINISHED, RMAppState.FINISHING, RMAppState.FAILED,
@@ -249,6 +252,7 @@ public class ClientRMService extends AbstractService implements
     this.reservationSystem = rmContext.getReservationSystem();
     this.clock = clock;
     this.rValidator = new ReservationInputValidator(clock);
+    this.userBlackListSet = new CopyOnWriteArraySet<>();
   }
 
   @Override
@@ -285,6 +289,13 @@ public class ClientRMService extends AbstractService implements
     enableMoveQueue = conf.getBoolean(
         YarnConfiguration.RM_CLIENT_MOVEQUEUE_ENABLED,
         YarnConfiguration.DEFAULT_RM_CLIENT_MOVEQUEUE_ENABLED);
+
+    String appSubmissionsUserBlacklist = conf.get(
+        YarnConfiguration.APP_SUBMISSIONS_USER_BLACKLIST,
+        YarnConfiguration.DEFAULT_APP_SUBMISSIONS_USER_BLACKLIST);
+    if (!"".equals(appSubmissionsUserBlacklist) && null != appSubmissionsUserBlacklist){
+      userBlackListSet.addAll(Arrays.asList(appSubmissionsUserBlacklist.split(",")));
+    }
     
     this.server.start();
     clientBindAddress = conf.updateConnectAddr(YarnConfiguration.RM_BIND_HOST,
@@ -612,6 +623,13 @@ public class ClientRMService extends AbstractService implements
     if (rmContext.getRMApps().get(applicationId) != null) {
       LOG.info("This is an earlier submitted application: " + applicationId);
       return SubmitApplicationResponse.newInstance();
+    }
+
+    if (user!= null && userBlackListSet.contains(user)){
+      RMAuditLogger.logFailure(user, AuditConstants.SUBMIT_APP_REQUEST,
+         user +" does not have permission to submit application ", "ClientRMService",
+         "Exception in submitting application", applicationId, callerContext);
+      throw new YarnException(user +"  does not have permission to submit application ");
     }
 
     if (submissionContext.getQueue() == null) {
@@ -1300,10 +1318,20 @@ public class ClientRMService extends AbstractService implements
         : user.getShortUserName();
   }
 
-  void refreshServiceAcls(Configuration configuration, 
+  void refreshServiceAcls(Configuration configuration,
       PolicyProvider policyProvider) {
     this.server.refreshServiceAclWithLoadedConfiguration(configuration,
         policyProvider);
+  }
+
+  void refreshAppSubmissionsUserBlackList(Configuration configuration) {
+    String appSubmissionsUserBlacklist = configuration.get(
+          YarnConfiguration.APP_SUBMISSIONS_USER_BLACKLIST,
+          YarnConfiguration.DEFAULT_APP_SUBMISSIONS_USER_BLACKLIST);
+    if (!"".equals(appSubmissionsUserBlacklist) && null != appSubmissionsUserBlacklist){
+      userBlackListSet.clear();
+      userBlackListSet.addAll(Arrays.asList(appSubmissionsUserBlacklist.split(",")));
+    }
   }
 
   private boolean

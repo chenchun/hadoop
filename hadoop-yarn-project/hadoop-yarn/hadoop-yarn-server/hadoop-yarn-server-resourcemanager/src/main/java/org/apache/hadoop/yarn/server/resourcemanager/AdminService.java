@@ -518,7 +518,7 @@ public class AdminService extends CompositeService implements
         .getCurrentUser());
     RMAuditLogger.logSuccess(user.getShortUserName(), operation,
         "AdminService");
-
+    rmContext.getClientRMService().refreshAppSubmissionsUserBlackList(conf);
     return recordFactory.newRecordInstance(RefreshAdminAclsResponse.class);
   }
 

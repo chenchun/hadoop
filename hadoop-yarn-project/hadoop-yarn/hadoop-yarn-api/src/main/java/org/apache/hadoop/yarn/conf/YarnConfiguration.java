@@ -165,6 +165,10 @@ public class YarnConfiguration extends Configuration {
     RM_PREFIX + "client.movequeue.enabled";
   public static final boolean DEFAULT_RM_CLIENT_MOVEQUEUE_ENABLED = true;
 
+  public static final String APP_SUBMISSIONS_USER_BLACKLIST =
+    RM_PREFIX + "client.app-submissions.user.blacklist";
+  public static final String DEFAULT_APP_SUBMISSIONS_USER_BLACKLIST = "";
+
   /** The number of threads used to handle applications manager requests.*/
   public static final String RM_CLIENT_THREAD_COUNT =
     RM_PREFIX + "client.thread-count";
