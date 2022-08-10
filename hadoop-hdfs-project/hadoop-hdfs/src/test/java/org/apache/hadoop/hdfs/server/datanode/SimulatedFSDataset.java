@@ -1382,5 +1382,11 @@ public class SimulatedFSDataset implements FsDatasetSpi<FsVolumeSpi> {
   public AutoCloseableLock acquireDatasetLock() {
     return datasetLock.acquire();
   }
+
+  @Override
+  public AutoCloseableLock acquireDatasetReadLock() {
+    // No RW lock implementation in simulated dataset currently.
+    return datasetLock.acquire();
+  }
 }
 
