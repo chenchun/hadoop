@@ -834,6 +834,20 @@ public class AMRMClientImpl<T extends ContainerRequest> extends AMRMClient<T> {
       return;
     }
     ResourceRequestInfo resourceRequestInfo = reqMap.get(capability);
+    if (resourceRequestInfo == null) {
+      StringBuffer sb = new StringBuffer();
+      sb.append("Not decrementing resource as ResourceRequestInfo with" +
+          "priority=" + priority + ", " +
+          "resourceName=" + resourceName + ", " +
+          "asks=" + ask.size() + ", " +
+          "reqMapSize=" + reqMap.size() + ", " +
+          "capability=" + capability + " is not present in request table, ");
+      for (Resource resource: reqMap.keySet()) {
+        sb.append("reqMap key= "+ resource +",");
+      }
+      LOG.warn(sb.toString());
+      return;
+    }
 
     if (LOG.isDebugEnabled()) {
       LOG.debug("BEFORE decResourceRequest:" + " applicationId="
