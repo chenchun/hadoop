@@ -21,7 +21,15 @@ import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.FS_TRASH_CHECKP
 import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.FS_TRASH_CHECKPOINT_INTERVAL_KEY;
 import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.FS_TRASH_INTERVAL_DEFAULT;
 import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.FS_TRASH_INTERVAL_KEY;
+import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.FS_TRASH_WHITE_LIST;
+import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.FS_TRASH_WHITE_LIST_ENABLE;
+import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.FS_TRASH_WHITE_LIST_ENABLE_DEFAULT;
+import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.FS_TRASH_WHITE_LIST_INTERVAL;
+import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.FS_TRASH_WHITE_LIST_INTERVAL_DEFAULT;
+import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.FS_TRASH_WHITE_LIST_PREFIX;
+import static org.apache.hadoop.fs.CommonConfigurationKeysPublic.FS_TRASH_WHITE_LIST_PREFIX_DEFAULT;
 
+import com.google.common.base.Preconditions;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.text.DateFormat;
@@ -30,6 +38,9 @@ import java.text.SimpleDateFormat;
 import java.util.Collection;
 import java.util.Date;
 
+import java.util.HashSet;
+import java.util.Set;
+import org.apache.commons.lang.StringUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.classification.InterfaceAudience;
@@ -57,6 +68,9 @@ public class TrashPolicyDefault extends TrashPolicy {
   private static final Log LOG =
     LogFactory.getLog(TrashPolicyDefault.class);
 
+  private static final DateFormat WHITE_LIST_FORMAT = new SimpleDateFormat("yyyyMMdd");
+
+
   private static final Path CURRENT = new Path("Current");
 
   private static final FsPermission PERMISSION =
@@ -69,6 +83,10 @@ public class TrashPolicyDefault extends TrashPolicy {
   private static final int MSECS_PER_MINUTE = 60*1000;
 
   private long emptierInterval;
+  private String whiteListConfFile;
+  private boolean whiteListEnabled;
+  private String whiteTrashPrefix;
+  private int whiteTrashInterval;
 
   public TrashPolicyDefault() { }
 
@@ -101,6 +119,15 @@ public class TrashPolicyDefault extends TrashPolicy {
     this.emptierInterval = (long)(conf.getFloat(
         FS_TRASH_CHECKPOINT_INTERVAL_KEY, FS_TRASH_CHECKPOINT_INTERVAL_DEFAULT)
         * MSECS_PER_MINUTE);
+    this.whiteListConfFile = conf.get(FS_TRASH_WHITE_LIST);
+    this.whiteListEnabled = conf.getBoolean(FS_TRASH_WHITE_LIST_ENABLE, FS_TRASH_WHITE_LIST_ENABLE_DEFAULT);
+    if (whiteListEnabled && StringUtils.isBlank(whiteListConfFile)) {
+      LOG.warn("white list is enabled but not set " + FS_TRASH_WHITE_LIST + " in config file");
+      this.whiteListEnabled = false;
+    }
+    this.whiteTrashPrefix = conf.get(FS_TRASH_WHITE_LIST_PREFIX, FS_TRASH_WHITE_LIST_PREFIX_DEFAULT);
+    this.whiteTrashInterval = conf.getInt(FS_TRASH_WHITE_LIST_INTERVAL, FS_TRASH_WHITE_LIST_INTERVAL_DEFAULT);
+    Preconditions.checkArgument(whiteTrashInterval > 0, FS_TRASH_WHITE_LIST_INTERVAL + " should > 0");
   }
 
   private Path makeTrashRelativePath(Path basePath, Path rmFilePath) {
@@ -112,9 +139,57 @@ public class TrashPolicyDefault extends TrashPolicy {
     return deletionInterval != 0;
   }
 
+  /**
+   * if path is not under protected, return false, else return true.
+   * @param path
+   * @return
+   */
+  public boolean checkWhiteList(Path path) {
+    LOG.debug("using white list for " + path);
+
+    if (whiteListEnabled) {
+      WhiteListTrash whiteListTrash = new WhiteListTrash(fs.getConf(), fs, path);
+      // if path extract success, then continue to protect
+      if (whiteListTrash.extractInfoFromTrashPath()) {
+
+        Path trashRoot = whiteListTrash.getBaseTrashPath();
+        String pathStr = Path.getPathWithoutSchemeAndAuthority(path).toString();
+
+        // white path filter.
+        final long currentTime = Time.now();
+        Set<String> protectedPaths = new HashSet<>();
+        for (int day = 0; day < whiteTrashInterval; day++) {
+          long dayBefore = currentTime - (long) day * 24 * 60 * 60 * 1000;
+          String pathName = whiteTrashPrefix + WHITE_LIST_FORMAT.format(new Date(dayBefore));
+          Path trashPrefix = new Path(trashRoot, pathName);
+          if (pathStr.startsWith(trashPrefix.toString())) {
+            LOG.info(pathStr + " is now protected by white list, if you want to delete it please set "
+                + FS_TRASH_WHITE_LIST_ENABLE + " to false");
+            return false;
+          }
+          protectedPaths.add(pathName);
+        }
+        // check /user/userName/.Trash/whitelist_*, move old dirs back to /user/userName/.Trash/current or
+        // oldest /user/userName/.Trash/bak_xxxx
+        whiteListTrash.moveOldWhiteTrash(protectedPaths);
+        return !whiteListTrash.protectWhiteList();
+      }
+    }
+    // default behavior is deletable.
+    return true;
+  }
+
+
   @SuppressWarnings("deprecation")
   @Override
   public boolean moveToTrash(Path path) throws IOException {
+    // protect path like /user/userName/.Trash/xxx
+    boolean deletable = checkWhiteList(path);
+    // if not deletable, return true to stop further deletion after moveToTrash.
+    if (!deletable) {
+      return true;
+    }
+
     if (!isEnabled())
       return false;
 
