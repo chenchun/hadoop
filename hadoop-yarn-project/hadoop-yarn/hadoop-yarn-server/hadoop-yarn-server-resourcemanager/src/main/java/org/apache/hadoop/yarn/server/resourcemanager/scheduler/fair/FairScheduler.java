@@ -199,6 +199,7 @@ public class FairScheduler extends
   protected boolean sizeBasedWeight; // Give larger weights to larger jobs
   protected WeightAdjuster weightAdjuster; // Can be null for no weight adjuster
   protected boolean continuousSchedulingEnabled; // Continuous Scheduling enabled or not
+  protected float continuousSchedulingIteratorPercentage;
   protected boolean prioritySchedulingEnable;
   protected boolean nodeUpdateTriggerPrioritySchedulingEnable;
   protected int continuousSchedulingSleepMs; // Sleep time for each pass in continuous scheduling
@@ -1202,12 +1203,21 @@ public class FairScheduler extends
     }
 
     // iterate all nodes
+    int limitNodeSize = Math.round(nodeIdList.size() * continuousSchedulingIteratorPercentage);
+    int iteratorNodeCount = 0;
     for (NodeId nodeId : nodeIdList) {
       FSSchedulerNode node = getFSSchedulerNode(nodeId);
       try {
         if (node != null && Resources.fitsIn(minimumAllocation,
             node.getAvailableResource())) {
           attemptScheduling(node);
+        }
+        iteratorNodeCount++;
+        if (iteratorNodeCount > limitNodeSize) {
+          if (LOG.isDebugEnabled()) {
+            LOG.debug("Iterated node limit reached："+limitNodeSize+ ", break continuous scheduling iteration .");
+          }
+          break;
         }
       } catch (Throwable ex) {
         LOG.error("Error while attempting scheduling for node " + node +
@@ -1635,6 +1645,8 @@ public class FairScheduler extends
           this.conf.isNodeUpdateTrigerPrioritySchedulingEnable();
       continuousSchedulingSleepMs =
           this.conf.getContinuousSchedulingSleepMs();
+      continuousSchedulingIteratorPercentage =
+          this.conf.getContinuousSchedulingIteratorPercentage();
       prioritySchedulingSleepMs =
           this.conf.getPrioritySchedulingSleepMs();
       nodeLocalityThreshold = this.conf.getLocalityThresholdNode();
@@ -1660,6 +1672,15 @@ public class FairScheduler extends
             + " is invalid, so using default value " +
             +FairSchedulerConfiguration.DEFAULT_UPDATE_INTERVAL_MS
             + " ms instead");
+      }
+
+      // validate continuous scheduling iterator percentage
+      if (continuousSchedulingIteratorPercentage < 0 || continuousSchedulingIteratorPercentage > 1) {
+        throw new YarnRuntimeException("Invalid continuous scheduling iterator percentage"
+            + " yarn configuration"
+            + ", " + FairSchedulerConfiguration.CONTINUOUS_SCHEDULING_ITERATOR_PERCENTAGE
+            + "=" + continuousSchedulingIteratorPercentage + ", min should greater than 0"
+            + ", max should be equal smaller than 1.");
       }
 
       rootMetrics = FSQueueMetrics.forQueue("root", null, true, conf);

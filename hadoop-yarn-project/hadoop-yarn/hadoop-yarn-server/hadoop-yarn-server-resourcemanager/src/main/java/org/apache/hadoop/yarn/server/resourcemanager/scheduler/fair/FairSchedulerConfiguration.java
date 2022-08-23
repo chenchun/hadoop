@@ -107,6 +107,10 @@ public class FairSchedulerConfiguration extends Configuration {
   protected static final String CONTINUOUS_SCHEDULING_SLEEP_MS = CONF_PREFIX + "continuous-scheduling-sleep-ms";
   protected static final int DEFAULT_CONTINUOUS_SCHEDULING_SLEEP_MS = 5;
 
+  /**  break continuous scheduling iteration early */
+  protected static final String CONTINUOUS_SCHEDULING_ITERATOR_PERCENTAGE = CONF_PREFIX + "continuous-scheduling-iterator-percentage";
+  protected static final float DEFAULT_CONTINUOUS_SCHEDULING_ITERATOR_PERCENTAGE = 1.0f;
+
   protected static final String PRIORITY_SCHEDULING_SLEEP_MS = CONF_PREFIX + "priority-scheduling-sleep-ms";
   protected static final int DEFAULT_PRIORITY_SCHEDULING_SLEEP_MS = 1;
 
@@ -232,6 +236,10 @@ public class FairSchedulerConfiguration extends Configuration {
         getBoolean(YarnConfiguration.RM_NODES_PRIORITY_SCHEDULING_ENABLE,
             YarnConfiguration.DEFAULT_RM_NODES_PRIORITY_SCHEDULING_ENABLE);
     return prioritySchedulingEnable;
+  }
+
+  public float getContinuousSchedulingIteratorPercentage() {
+    return getFloat(CONTINUOUS_SCHEDULING_ITERATOR_PERCENTAGE, DEFAULT_CONTINUOUS_SCHEDULING_ITERATOR_PERCENTAGE);
   }
 
   public boolean isNodeUpdateTrigerPrioritySchedulingEnable() {
