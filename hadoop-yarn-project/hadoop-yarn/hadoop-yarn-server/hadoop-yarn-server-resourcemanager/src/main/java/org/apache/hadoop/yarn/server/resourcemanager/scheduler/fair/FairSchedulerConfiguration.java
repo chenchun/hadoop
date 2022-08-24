@@ -175,6 +175,9 @@ public class FairSchedulerConfiguration extends Configuration {
   public static final String SHOW_REAL_DEMAND = CONF_PREFIX + "show-real-demand";
   public static final boolean DEFAULT_SHOW_REAL_DEMAND = false;
 
+  public static final String HEARTBEAT_SCHEDULING_ENABLED = CONF_PREFIX + "heartbeat-scheduling-enabled";
+  public static final boolean DEFAULT_HEARTBEAT_SCHEDULING_ENABLED = true;
+
   public FairSchedulerConfiguration() {
     super();
   }
@@ -329,6 +332,10 @@ public class FairSchedulerConfiguration extends Configuration {
 
   public int getMaxAssignForSameApp() {
     return getInt(MAX_ASSIGN_FOR_SAME_APP, DEFAULT_MAX_ASSIGN_FOR_SAME_APP);
+  }
+
+  public boolean isHeartBeatSchedulingEnabled() {
+    return getBoolean(HEARTBEAT_SCHEDULING_ENABLED, DEFAULT_HEARTBEAT_SCHEDULING_ENABLED);
   }
 
   /**

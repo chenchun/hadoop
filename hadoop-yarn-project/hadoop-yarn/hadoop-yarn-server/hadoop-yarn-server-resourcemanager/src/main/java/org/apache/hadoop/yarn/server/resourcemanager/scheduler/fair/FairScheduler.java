@@ -201,6 +201,7 @@ public class FairScheduler extends
   protected boolean continuousSchedulingEnabled; // Continuous Scheduling enabled or not
   protected float continuousSchedulingIteratorPercentage;
   protected boolean prioritySchedulingEnable;
+  protected boolean heartBeatSchedulingEnabled;
   protected boolean nodeUpdateTriggerPrioritySchedulingEnable;
   protected int continuousSchedulingSleepMs; // Sleep time for each pass in continuous scheduling
   protected int prioritySchedulingSleepMs;
@@ -1157,13 +1158,14 @@ public class FairScheduler extends
                   .newInstance(getSchedulerNode(nm.getNodeID())
                       .getUsedResource(), 0)));
     }
-
-    if (continuousSchedulingEnabled) {
-      if (!completedContainers.isEmpty()) {
+    if (heartBeatSchedulingEnabled) {
+      if (continuousSchedulingEnabled) {
+        if (!completedContainers.isEmpty()) {
+          attemptScheduling(node);
+        }
+      } else {
         attemptScheduling(node);
       }
-    } else {
-      attemptScheduling(node);
     }
 
     if(nodeUpdateTriggerPrioritySchedulingEnable) {
@@ -1641,6 +1643,7 @@ public class FairScheduler extends
       updateReservationThreshold();
       continuousSchedulingEnabled = this.conf.isContinuousSchedulingEnabled();
       prioritySchedulingEnable = this.conf.isPrioritySchedulingEnable();
+      heartBeatSchedulingEnabled = this.conf.isHeartBeatSchedulingEnabled();
       nodeUpdateTriggerPrioritySchedulingEnable =
           this.conf.isNodeUpdateTrigerPrioritySchedulingEnable();
       continuousSchedulingSleepMs =
