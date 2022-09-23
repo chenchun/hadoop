@@ -31,7 +31,12 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
+import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.conf.Configuration;
@@ -129,9 +134,9 @@ public class NMLeveldbStateStoreService extends NMStateStoreService {
       NM_TOKENS_KEY_PREFIX + PREV_MASTER_KEY_SUFFIX;
   private static final String CONTAINER_TOKENS_KEY_PREFIX =
       "ContainerTokens/";
-  private static final String CONTAINER_TOKENS_CURRENT_MASTER_KEY =
+  private static final String CONTAINER_TOKEN_SECRETMANAGER_CURRENT_MASTER_KEY =
       CONTAINER_TOKENS_KEY_PREFIX + CURRENT_MASTER_KEY_SUFFIX;
-  private static final String CONTAINER_TOKENS_PREV_MASTER_KEY =
+  private static final String CONTAINER_TOKEN_SECRETMANAGER_PREV_MASTER_KEY =
       CONTAINER_TOKENS_KEY_PREFIX + PREV_MASTER_KEY_SUFFIX;
 
   private static final String LOG_DELETER_KEY_PREFIX = "LogDeleters/";
@@ -150,9 +155,20 @@ public class NMLeveldbStateStoreService extends NMStateStoreService {
    */
   private ListMultimap<ContainerId, String> containerUnknownKeySuffixes =
       ArrayListMultimap.create();
+  /**
+   * clean containers in LevelDB asynchronous
+   */
+  private ThreadPoolExecutor pool =
+      new ThreadPoolExecutor(0, 1, 3L,
+          TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>());
 
   public NMLeveldbStateStoreService() {
     super(NMLeveldbStateStoreService.class.getName());
+    ThreadFactory tf = new ThreadFactoryBuilder()
+        .setNameFormat("RemoveContainerInLevelDB #%d")
+        .build();
+    pool.setThreadFactory(tf);
+    pool.allowCoreThreadTimeOut(true);
   }
 
   @Override
@@ -179,6 +195,7 @@ public class NMLeveldbStateStoreService extends NMStateStoreService {
   @Override
   public List<RecoveredContainerState> loadContainersState()
       throws IOException {
+    LOG.info("Load containers state started");
     ArrayList<RecoveredContainerState> containers =
         new ArrayList<RecoveredContainerState>();
     ArrayList<ContainerId> containersToRemove =
@@ -211,6 +228,7 @@ public class NMLeveldbStateStoreService extends NMStateStoreService {
           containersToRemove.add(containerId);
         }
       }
+      removeContainerAsynchronous(containersToRemove);
     } catch (DBException e) {
       throw new IOException(e);
     } finally {
@@ -218,21 +236,28 @@ public class NMLeveldbStateStoreService extends NMStateStoreService {
         iter.close();
       }
     }
-
-    // remove container without StartContainerRequest
-    for (ContainerId containerId : containersToRemove) {
-      LOG.warn("Remove container " + containerId +
-          " with incomplete records");
-      try {
-        removeContainer(containerId);
-        // TODO: kill and cleanup the leaked container
-      } catch (IOException e) {
-        LOG.error("Unable to remove container " + containerId +
-            " in store", e);
-      }
-    }
-
+    LOG.info("Load containers state ended");
     return containers;
+  }
+
+  private void removeContainerAsynchronous(List<ContainerId> containersToRemove) {
+    pool.execute(new Runnable() {
+      @Override
+      public void run() {
+        // remove container without StartContainerRequest
+        for (ContainerId containerId : containersToRemove) {
+          LOG.warn("Remove container " + containerId +
+              " with incomplete records");
+          try {
+            removeContainer(containerId);
+            // TODO: kill and cleanup the leaked container
+          } catch (IOException e) {
+            LOG.error("Unable to remove container " + containerId +
+                " in store", e);
+          }
+        }
+      }
+    });
   }
 
   private RecoveredContainerState loadContainerState(ContainerId containerId,
@@ -412,6 +437,10 @@ public class NMLeveldbStateStoreService extends NMStateStoreService {
         batch.delete(bytes(keyPrefix + CONTAINER_LAUNCHED_KEY_SUFFIX));
         batch.delete(bytes(keyPrefix + CONTAINER_KILLED_KEY_SUFFIX));
         batch.delete(bytes(keyPrefix + CONTAINER_EXIT_CODE_KEY_SUFFIX));
+        batch.delete(bytes(keyPrefix + CONTAINER_VERSION_KEY_SUFFIX));
+        batch.delete(bytes(keyPrefix + CONTAINER_RESOURCE_CHANGED_KEY_SUFFIX));
+        batch.delete(bytes(keyPrefix + CONTAINER_ASSIGNED_RESOURCES_KEY_SUFFIX));
+
         List<String> unknownKeysForContainer =
             containerUnknownKeySuffixes.removeAll(containerId);
         for (String unknownKeySuffix : unknownKeysForContainer) {
@@ -904,13 +933,13 @@ public class NMLeveldbStateStoreService extends NMStateStoreService {
   @Override
   public void storeContainerTokenCurrentMasterKey(MasterKey key)
       throws IOException {
-    storeMasterKey(CONTAINER_TOKENS_CURRENT_MASTER_KEY, key);
+    storeMasterKey(CONTAINER_TOKEN_SECRETMANAGER_CURRENT_MASTER_KEY, key);
   }
 
   @Override
   public void storeContainerTokenPreviousMasterKey(MasterKey key)
       throws IOException {
-    storeMasterKey(CONTAINER_TOKENS_PREV_MASTER_KEY, key);
+    storeMasterKey(CONTAINER_TOKEN_SECRETMANAGER_PREV_MASTER_KEY, key);
   }
 
   @Override
