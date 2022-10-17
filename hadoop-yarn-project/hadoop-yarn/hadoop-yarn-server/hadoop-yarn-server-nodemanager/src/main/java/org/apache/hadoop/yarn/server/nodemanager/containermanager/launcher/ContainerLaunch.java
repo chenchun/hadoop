@@ -673,6 +673,8 @@ public class ContainerLaunch implements Callable<Integer> {
 
     public abstract void fdLimit(int fdLimit) throws IOException;
 
+    public abstract void setGccVersion(String version) throws IOException;
+
     public final void symlink(Path src, Path dst) throws IOException {
       if (!src.isAbsolute()) {
         throw new IOException("Source must be absolute");
@@ -773,6 +775,11 @@ public class ContainerLaunch implements Callable<Integer> {
     }
 
     @Override
+    public void setGccVersion(String gccVersion) throws IOException {
+      line("source /opt/rh/devtoolset-", gccVersion,"/enable");
+    }
+
+    @Override
     public void copyDebugInformation(Path src, Path dest) throws IOException {
       line("# Creating copy of launch script");
       line("cp \"", src.toUri().getPath(), "\" \"", dest.toUri().getPath(),
@@ -851,6 +858,11 @@ public class ContainerLaunch implements Callable<Integer> {
 
     @Override
     public void fdLimit(int fdLimit) throws IOException {
+      //do noting
+    }
+
+    @Override
+    public void setGccVersion(String gccVersion) throws IOException {
       //do noting
     }
 

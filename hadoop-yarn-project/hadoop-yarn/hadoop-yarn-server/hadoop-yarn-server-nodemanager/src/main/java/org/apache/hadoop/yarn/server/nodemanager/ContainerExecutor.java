@@ -287,6 +287,10 @@ public abstract class ContainerExecutor implements Configurable {
     if (environment != null) {
       for (Map.Entry<String,String> env : environment.entrySet()) {
         sb.env(env.getKey().toString(), env.getValue().toString());
+        //support for multi version gcc
+        if(env.getKey().toLowerCase().equals("devtoolset")){
+          sb.setGccVersion(env.getValue());
+        }
       }
     }
     if (resources != null) {
