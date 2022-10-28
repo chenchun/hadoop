@@ -134,20 +134,25 @@ public class LocalDirsHandlerService extends AbstractService {
       long minFreeSpacePerDiskMB =
           conf.getLong(YarnConfiguration.NM_MIN_PER_DISK_FREE_SPACE_MB,
             YarnConfiguration.DEFAULT_NM_MIN_PER_DISK_FREE_SPACE_MB);
+      long minTotalSpacePerDiskMB =
+          conf.getLong(YarnConfiguration.NM_MIN_PER_DISK_TOTAL_SPACE_MB,
+                      YarnConfiguration.DEFAULT_NM_MIN_PER_DISK_TOTAL_SPACE_MB);
       localDirs =
           new DirectoryCollection(
               validatePaths(conf
                   .getTrimmedStrings(YarnConfiguration.NM_LOCAL_DIRS)),
               highUsableSpacePercentagePerDisk,
               lowUsableSpacePercentagePerDisk,
-              minFreeSpacePerDiskMB, true);
+              minFreeSpacePerDiskMB,
+              minTotalSpacePerDiskMB, true);
       logDirs =
           new DirectoryCollection(
               validatePaths(conf
                   .getTrimmedStrings(YarnConfiguration.NM_LOG_DIRS)),
               highUsableSpacePercentagePerDisk,
               lowUsableSpacePercentagePerDisk,
-              minFreeSpacePerDiskMB, false);
+              minFreeSpacePerDiskMB,
+              minTotalSpacePerDiskMB, false);
 
       String local = conf.get(YarnConfiguration.NM_LOCAL_DIRS);
       conf.set(NM_GOOD_LOCAL_DIRS,

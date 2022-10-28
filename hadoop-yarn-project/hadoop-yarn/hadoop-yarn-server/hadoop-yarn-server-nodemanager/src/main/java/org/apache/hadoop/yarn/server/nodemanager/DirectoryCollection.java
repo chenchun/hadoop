@@ -59,7 +59,7 @@ public class DirectoryCollection {
    * The enum defines disk failure type.
    */
   public enum DiskErrorCause {
-    DISK_FULL, OTHER
+    DISK_FULL, OTHER, DISK_SMALL
   }
 
   static class DiskErrorInformation {
@@ -106,6 +106,7 @@ public class DirectoryCollection {
   private float diskUtilizationPercentageCutoffHigh;
   private float diskUtilizationPercentageCutoffLow;
   private long diskUtilizationSpaceCutoff;
+  private long minTotalSpacePerDiskMB;
 
   private int goodDirsDiskUtilizationPercentage;
 
@@ -178,6 +179,14 @@ public class DirectoryCollection {
     this(dirs, utilizationPercentageCutOffHigh, utilizationPercentageCutOffLow, utilizationSpaceCutOff, false);
   }
 
+  public DirectoryCollection(String[] dirs,
+      float utilizationPercentageCutOffHigh,
+      float utilizationPercentageCutOffLow,
+      long utilizationSpaceCutOff,
+      boolean isLocalDir) {
+    this(dirs, utilizationPercentageCutOffHigh, utilizationPercentageCutOffLow, utilizationSpaceCutOff,0, false);
+  }
+
   /**
    * Create collection for the directories specified. Users must specify the
    * maximum percentage of disk utilization allowed and the minimum amount of
@@ -201,6 +210,7 @@ public class DirectoryCollection {
       float utilizationPercentageCutOffHigh,
       float utilizationPercentageCutOffLow,
       long utilizationSpaceCutOff,
+      long minTotalSpacePerDiskMB,
       boolean isLocalDir) {
     localDirs = new CopyOnWriteArrayList<>(dirs);
     errorDirs = new CopyOnWriteArrayList<>();
@@ -216,6 +226,7 @@ public class DirectoryCollection {
         diskUtilizationPercentageCutoffHigh, utilizationPercentageCutOffLow));
     diskUtilizationSpaceCutoff =
         utilizationSpaceCutOff < 0 ? 0 : utilizationSpaceCutOff;
+    this.minTotalSpacePerDiskMB = minTotalSpacePerDiskMB;
 
     dirsChangeListeners = Collections.newSetFromMap(
         new ConcurrentHashMap<DirsChangeListener, Boolean>());
@@ -469,6 +480,13 @@ public class DirectoryCollection {
           ret.put(dir,
             new DiskErrorInformation(DiskErrorCause.DISK_FULL, msg));
           continue;
+        } else if (isDiskTotalSpaceUnderLimit(testDir)) {
+          msg =
+              "total space below limit of " + minTotalSpacePerDiskMB
+                  + "MB";
+          ret.put(dir,
+                  new DiskErrorInformation(DiskErrorCause.DISK_SMALL, msg));
+          continue;
         }
 
         // create a random dir to make sure fs isn't in read-only mode
@@ -544,6 +562,11 @@ public class DirectoryCollection {
   private boolean isDiskFreeSpaceUnderLimit(File dir) {
     long freeSpace = dir.getUsableSpace() / (1024 * 1024);
     return freeSpace < this.diskUtilizationSpaceCutoff;
+  }
+
+  private boolean isDiskTotalSpaceUnderLimit(File dir) {
+    long totalSpace = dir.getTotalSpace() / (1024 * 1024);
+    return totalSpace < this.minTotalSpacePerDiskMB;
   }
 
   private void createDir(FileContext localFs, Path dir, FsPermission perm)
