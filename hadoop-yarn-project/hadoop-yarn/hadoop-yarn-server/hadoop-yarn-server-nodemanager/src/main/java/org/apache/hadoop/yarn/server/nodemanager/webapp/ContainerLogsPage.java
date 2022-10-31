@@ -18,6 +18,8 @@
 
 package org.apache.hadoop.yarn.server.nodemanager.webapp;
 
+import static org.apache.hadoop.yarn.conf.YarnConfiguration.DEFAULT_NM_HELPER_WIKI_ENABLE;
+import static org.apache.hadoop.yarn.conf.YarnConfiguration.NM_HELPER_WIKI_ENABLE;
 import static org.apache.hadoop.yarn.util.StringHelper.join;
 import static org.apache.hadoop.yarn.webapp.YarnWebParams.CONTAINER_ID;
 import static org.apache.hadoop.yarn.webapp.view.JQueryUI.ACCORDION;
@@ -44,6 +46,7 @@ import org.apache.hadoop.yarn.webapp.YarnWebParams;
 import org.apache.hadoop.yarn.webapp.hamlet.Hamlet;
 import org.apache.hadoop.yarn.webapp.hamlet.Hamlet.PRE;
 import org.apache.hadoop.yarn.webapp.view.HtmlBlock;
+import org.apache.hadoop.conf.Configuration;
 
 import com.google.inject.Inject;
 
@@ -192,10 +195,14 @@ public class ContainerLogsPage extends NMView {
       for (File containerLogsDir : containerLogsDirs) {
         File[] logFiles = containerLogsDir.listFiles();
         if (logFiles != null) {
-          html.p()
-              .a("https://iwiki.woa.com/pages/viewpage.action?pageId=1524208429",
-              "如果在US、太极或者IDEX使用Pyspark出现" +
-               " ImportError: no module named xxx问题，请查看该Wiki!")._();
+          Configuration conf =  nmContext.getNMStateStore().getConfig();
+          boolean helperWikiEnable = conf.getBoolean(NM_HELPER_WIKI_ENABLE, DEFAULT_NM_HELPER_WIKI_ENABLE);
+          if (helperWikiEnable) {
+            html.p()
+                .a("https://iwiki.woa.com/pages/viewpage.action?pageId=1524208429",
+                    "如果在US、太极或者IDEX使用Pyspark出现" +
+                     " ImportError: no module named xxx问题，请查看该Wiki!")._();
+          }
           Arrays.sort(logFiles);
           for (File logFile : logFiles) {
             foundLogFile = true;
