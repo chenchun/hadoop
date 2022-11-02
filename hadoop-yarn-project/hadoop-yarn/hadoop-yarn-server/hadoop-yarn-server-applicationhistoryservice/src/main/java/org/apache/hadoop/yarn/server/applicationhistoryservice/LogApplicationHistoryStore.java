@@ -74,6 +74,7 @@ public class LogApplicationHistoryStore extends AbstractService implements
     String appName = appStart.getApplicationName();
     if (appName != null){
       appName =  appName.replaceAll("|","");
+      appName =  appName.replaceAll("\n","");
     }
     sb.append(appStart.getApplicationId())
       .append(DELIMETER)
