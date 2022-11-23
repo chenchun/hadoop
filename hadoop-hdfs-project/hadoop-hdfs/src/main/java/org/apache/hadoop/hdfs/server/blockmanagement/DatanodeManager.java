@@ -105,6 +105,8 @@ public class DatanodeManager {
 
   private final int defaultInfoSecurePort;
 
+  private final boolean rackAwareCacheOnly;
+
   private final int defaultIpcPort;
 
   /** Read include/exclude files*/
@@ -287,6 +289,9 @@ public class DatanodeManager {
     this.preferIP = conf.getBoolean(
         DFSConfigKeys.DFS_DATANODE_PREFER_IP_TO_HOSTNAME,
         DFSConfigKeys.DFS_DATANODE_PREFER_IP_TO_HOSTNAME_DEFAULT);
+    this.rackAwareCacheOnly = conf.getBoolean(DFSConfigKeys.DFS_NAMENODE_CLIENT_RACK_AWARE_CACHE_ONLY,
+            DFSConfigKeys.DFS_NAMENODE_CLIENT_RACK_AWARE_CACHE_ONLY_DEFAULT);
+    LOG.info("rackAwareCacheOnly value is " + rackAwareCacheOnly);
   }
 
   private static long getStaleIntervalFromConf(Configuration conf,
@@ -799,6 +804,25 @@ public class DatanodeManager {
     // resolve its network location
     List<String> rName = dnsToSwitchMapping.resolve(names);
     return rName;
+  }
+
+  /**
+   * Resolve network locations for specified hosts
+   *
+   * @param names
+   * @return Network locations if available, Else returns null
+   */
+  public List<String> resolveNetworkLocationFromCache(List<String> names) {
+
+    if (names != null && names.size() > 0 && LOG.isDebugEnabled()) {
+      LOG.debug("fetch rack from cache for " + names.get(0));
+    }
+
+    // resolve its network location
+    if (dnsToSwitchMapping instanceof CachedDNSToSwitchMapping) {
+      return ((CachedDNSToSwitchMapping) dnsToSwitchMapping).getCachedHosts(names);
+    }
+    return null;
   }
 
   /**
@@ -1770,6 +1794,10 @@ public class DatanodeManager {
         * intervalSeconds;
     this.blockInvalidateLimit = Math.max(20 * (int) (intervalSeconds),
         blockInvalidateLimit);
+  }
+
+  public boolean isRackAwareCacheOnly() {
+    return rackAwareCacheOnly;
   }
 }
 

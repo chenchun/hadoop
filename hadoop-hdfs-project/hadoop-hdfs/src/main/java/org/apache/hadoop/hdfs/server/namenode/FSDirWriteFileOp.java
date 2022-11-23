@@ -273,8 +273,9 @@ class FSDirWriteFileOp {
   static Node getClientNode(BlockManager bm, String clientMachine) {
     List<String> hosts = new ArrayList<>(1);
     hosts.add(clientMachine);
-    List<String> rName = bm.getDatanodeManager()
-        .resolveNetworkLocation(hosts);
+    List<String> rName = bm.getDatanodeManager().isRackAwareCacheOnly() ?
+            bm.getDatanodeManager().resolveNetworkLocationFromCache(hosts) :
+            bm.getDatanodeManager().resolveNetworkLocation(hosts);
     Node clientNode = null;
     if (rName != null) {
       // Able to resolve clientMachine mapping.

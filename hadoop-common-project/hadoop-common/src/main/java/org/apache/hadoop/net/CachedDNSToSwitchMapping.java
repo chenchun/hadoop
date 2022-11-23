@@ -226,7 +226,7 @@ public class CachedDNSToSwitchMapping extends AbstractDNSToSwitchMapping {
    * @return the cached resolution of the list of hostnames/addresses.
    *  or null if any of the names are not currently in the cache
    */
-  private List<String> getCachedHosts(List<String> names) {
+  public List<String> getCachedHosts(List<String> names) {
     List<String> result = new ArrayList<String>(names.size());
     // Construct the result
     for (String name : names) {
