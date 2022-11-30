@@ -13,6 +13,7 @@
  */
 package org.apache.hadoop.maven.plugin.versioninfo;
 
+import java.net.URL;
 import java.util.Locale;
 import org.apache.hadoop.maven.plugin.util.Exec;
 import org.apache.hadoop.maven.plugin.util.FileSetUtils;
@@ -205,6 +206,11 @@ public class VersionInfoMojo extends AbstractMojo {
       }
       break;
     }
+    try {
+      URL scmUrl = new URL(uri.trim());
+      URL newScmUrl = new URL(scmUrl.getProtocol(), scmUrl.getHost(), scmUrl.getPort(), scmUrl.getFile());
+      return newScmUrl.toString();
+    } catch (Exception ignore) {}
     return uri.trim();
   }
 
