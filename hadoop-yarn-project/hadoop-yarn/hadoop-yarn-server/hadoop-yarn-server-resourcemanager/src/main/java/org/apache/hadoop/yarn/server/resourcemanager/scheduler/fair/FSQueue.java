@@ -473,8 +473,9 @@ public abstract class FSQueue implements Queue, Schedulable {
 
   /** Add resource 'res' to 'resourceUsage' */
   public void allocateResource(Resource res) {
-    Resources.addTo(resourceUsage, res);
-
+    synchronized (resourceUsage) {
+      Resources.addTo(resourceUsage, res);
+    }
     if (parent != null) {
       parent.allocateResource(res);
     }
@@ -482,8 +483,9 @@ public abstract class FSQueue implements Queue, Schedulable {
 
   /** Add resource 'res' to 'resourceUsage' */
   public void releaseResource(Resource res) {
-    Resources.subtractFrom(resourceUsage, res);
-
+    synchronized (resourceUsage) {
+      Resources.subtractFrom(resourceUsage, res);
+    }
     if (parent != null) {
       parent.releaseResource(res);
     }
