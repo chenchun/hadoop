@@ -44,6 +44,7 @@ import org.apache.hadoop.io.Text;
 import org.apache.hadoop.metrics2.util.Metrics2Util.NameValuePair;
 import org.apache.hadoop.metrics2.util.Metrics2Util.TopN;
 import org.apache.hadoop.security.AccessControlException;
+import org.apache.hadoop.security.AuthConfigureHolder;
 import org.apache.hadoop.security.HadoopKerberosName;
 import org.apache.hadoop.security.token.SecretManager;
 import org.apache.hadoop.security.token.Token;
@@ -466,22 +467,21 @@ extends AbstractDelegationTokenIdentifier>
     identifier.setMaxDate(now + tokenMaxLifetime);
     identifier.setMasterKeyId(currentKey.getKeyId());
     identifier.setSequenceNumber(sequenceNum);
-    boolean isSuccess = false;
-    DelegationTokenInformation tokenInfo = null;
-    byte[] password = null;
-    if (isUnionTokenEnable()) {
+    byte[] password;
+    DelegationTokenInformation tokenInfo;
+    if (isUnionTokenEnable() && AuthConfigureHolder.isUnionTokenEnable()) {
       long globalId = unionDelegationTokenManager.getNextId();
       identifier.setId(globalId);
       password = createPassword(identifier.getBytes(), currentKey.getKey());
       tokenInfo = new DelegationTokenInformation(renewDate, password,
               getTrackingIdIfEnabled(identifier));
-      isSuccess = unionDelegationTokenManager.pushToken(globalId,
+      boolean isSuccess = unionDelegationTokenManager.pushToken(globalId,
               unionDelegationTokenManager.getConverter().toId(identifier),
               unionDelegationTokenManager.getConverter().toInfo(tokenInfo));
-    }
-    // if not success, fall back using local token
-    if (!isSuccess) {
-      identifier.setId(0);
+      if (!isSuccess) {
+        LOG.warn(formatTokenId(identifier) + " is not pushed into token service");
+      }
+    } else {
       password = createPassword(identifier.getBytes(), currentKey.getKey());
       tokenInfo = new DelegationTokenInformation(renewDate, password,
               getTrackingIdIfEnabled(identifier));
@@ -647,11 +647,11 @@ extends AbstractDelegationTokenIdentifier>
           + " is not authorized to cancel the token " + formatTokenId(id));
     }
     DelegationTokenInformation info = currentTokens.remove(id);
-    if (info == null) {
+    if (info == null && !id.isUnion()) {
       throw new InvalidToken("Token not found " + formatTokenId(id));
     }
-    removeTokenForOwnerStats(id);
     removeStoredToken(id);
+    removeTokenForOwnerStats(id);
     return id;
   }
   

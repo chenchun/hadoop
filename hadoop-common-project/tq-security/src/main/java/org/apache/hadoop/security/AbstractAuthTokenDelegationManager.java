@@ -379,7 +379,7 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
   }
 
   private void removeExceedToken() {
-    int removeNum = maxTokenNum - globalTokens.size();
+    int removeNum = globalTokens.size() - maxTokenNum;
     while (removeNum-- > 0) {
       if (globalTokens.pollFirstEntry() == null) {
         break;
