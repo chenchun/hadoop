@@ -32,6 +32,7 @@ import java.security.Security;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
@@ -48,6 +49,7 @@ import javax.security.sasl.SaslException;
 import javax.security.sasl.SaslClient;
 
 import com.google.common.base.Preconditions;
+import com.google.common.collect.Sets;
 import com.tencent.tdw.security.Tuple;
 import com.tencent.tdw.security.authentication.LocalKeyManager;
 import com.tencent.tdw.security.authentication.ServiceTarget;
@@ -62,6 +64,7 @@ import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.classification.InterfaceStability;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.GlobPattern;
+import org.apache.hadoop.io.Text;
 import org.apache.hadoop.ipc.*;
 import org.apache.hadoop.ipc.Client.IpcStreams;
 import org.apache.hadoop.ipc.RPC.RpcKind;
@@ -86,6 +89,7 @@ import org.apache.hadoop.security.token.Token;
 import org.apache.hadoop.security.token.TokenIdentifier;
 import org.apache.hadoop.security.token.TokenInfo;
 import org.apache.hadoop.security.token.TokenSelector;
+import org.apache.hadoop.security.token.delegation.AbstractDelegationTokenIdentifier;
 import org.apache.hadoop.util.ProtoUtil;
 
 import com.google.common.annotations.VisibleForTesting;
@@ -93,6 +97,7 @@ import com.google.protobuf.ByteString;
 
 import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_NOKEY_FALLBACK_ALLOWED;
 import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_NOKEY_FALLBACK_ALLOWED_DEFAULT;
+import static org.apache.hadoop.security.tauth.TAuthConst.TAUTH_UNION_TOKEN_FILTER_LIST;
 
 /**
  * A utility class that encapsulates SASL logic for RPC client
@@ -110,6 +115,8 @@ public class SaslRpcClient {
   private SaslClient saslClient;
   private SaslPropertiesResolver saslPropsResolver;
   private AuthMethod authMethod;
+
+  private final Set<String> unionTokenFilter;
 
   private AtomicBoolean fallBackAuthUser = new AtomicBoolean(false);
   
@@ -144,6 +151,7 @@ public class SaslRpcClient {
     this.serverAddr = serverAddr;
     this.conf = conf;
     this.saslPropsResolver = SaslPropertiesResolver.getInstance(conf);
+    this.unionTokenFilter = Sets.newHashSet(conf.getTrimmedStrings(TAUTH_UNION_TOKEN_FILTER_LIST));
   }
   
   @VisibleForTesting
@@ -354,8 +362,20 @@ public class SaslRpcClient {
     } catch (IllegalAccessException e) {
       throw new IOException(e.toString());
     }
-    return tokenSelector.selectToken(
-        SecurityUtil.buildTokenService(serverAddr), ugi.getTokens());
+    Text serviceName = SecurityUtil.buildTokenService(serverAddr);
+    Token<?> token = tokenSelector.selectToken(serviceName, ugi.getTokens());
+    if (token != null && AbstractDelegationTokenIdentifier.getVersion(token.getIdentifier()) ==
+            AbstractDelegationTokenIdentifier.UNION_DELEGATION_TOKEN_IDENTIFIER_VERSION) {
+      if (LOG.isDebugEnabled()) {
+        LOG.debug("union token " + token + " is enabled for " + serviceName);
+      }
+      // get  filter from conf
+      if (unionTokenFilter.contains(serviceName.toString())) {
+        LOG.debug(serviceName + " is in filter list, skip to use union token for it");
+        return null;
+      }
+    }
+    return token;
   }
   
   /**

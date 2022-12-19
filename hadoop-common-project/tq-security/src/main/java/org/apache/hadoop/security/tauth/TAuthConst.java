@@ -13,4 +13,6 @@ public class TAuthConst {
   public static String TAUTH_SPLITTER = "---";
 
   public final static int VERSION = 0;
+
+  public static final String TAUTH_UNION_TOKEN_FILTER_LIST= "tauth.union.token.filter.list";
 }
