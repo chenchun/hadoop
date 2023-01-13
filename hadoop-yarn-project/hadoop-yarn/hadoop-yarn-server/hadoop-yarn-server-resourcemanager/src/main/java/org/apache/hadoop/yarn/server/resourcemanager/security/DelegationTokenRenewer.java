@@ -51,6 +51,7 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.io.DataOutputBuffer;
 import org.apache.hadoop.io.Text;
+import org.apache.hadoop.security.AccessControlException;
 import org.apache.hadoop.security.Credentials;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.security.token.SecretManager;
@@ -479,19 +480,24 @@ public class DelegationTokenRenewer extends AbstractService {
           try {
             renewToken(dttr);
           } catch (IOException ioe) {
-            if (ioe instanceof SecretManager.InvalidToken
-                && dttr.maxDate < Time.now()
-                && evt instanceof DelegationTokenRenewerAppRecoverEvent
-                && token.getKind().equals(HDFS_DELEGATION_KIND)) {
-              LOG.info("Failed to renew hdfs token " + dttr
-                  + " on recovery as it expired, requesting new hdfs token for "
-                  + applicationId + ", user=" + evt.getUser(), ioe);
-              requestNewHdfsDelegationTokenAsProxyUser(
-                  Arrays.asList(applicationId), evt.getUser(),
-                  evt.shouldCancelAtEnd());
+            if (ioe instanceof AccessControlException && ioe.getMessage().contains("with non-matching renewer")) {
+              LOG.warn(dttr.token + " is not renewed by rm");
               continue;
+            } else {
+              if (ioe instanceof SecretManager.InvalidToken
+                      && dttr.maxDate < Time.now()
+                      && evt instanceof DelegationTokenRenewerAppRecoverEvent
+                      && token.getKind().equals(HDFS_DELEGATION_KIND)) {
+                LOG.info("Failed to renew hdfs token " + dttr
+                        + " on recovery as it expired, requesting new hdfs token for "
+                        + applicationId + ", user=" + evt.getUser(), ioe);
+                requestNewHdfsDelegationTokenAsProxyUser(
+                        Arrays.asList(applicationId), evt.getUser(),
+                        evt.shouldCancelAtEnd());
+                continue;
+              }
+              throw new IOException("Failed to renew token: " + dttr.token, ioe);
             }
-            throw new IOException("Failed to renew token: " + dttr.token, ioe);
           }
         }
         tokenList.add(dttr);
