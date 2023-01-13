@@ -509,8 +509,10 @@ extends AbstractDelegationTokenIdentifier>
     assert Thread.holdsLock(this);
     DelegationTokenInformation info = getTokenInfo(identifier);
     if (info == null) {
-      throw new InvalidToken("token " + formatTokenId(identifier)
-          + " can't be found in cache");
+      String errorMsg = "token " + formatTokenId(identifier)
+              + " can't be found in cache";
+      LOG.error(errorMsg);
+      throw new InvalidToken(errorMsg);
     }
     long now = Time.now();
     if (info.getRenewDate() < now) {

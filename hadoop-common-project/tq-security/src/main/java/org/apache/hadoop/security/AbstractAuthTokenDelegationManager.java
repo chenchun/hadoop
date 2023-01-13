@@ -25,7 +25,7 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
   private static final Log LOG = LogFactory
           .getLog(AbstractAuthTokenDelegationManager.class);
 
-  private static final int MAX_RETRY_TIME = 3;
+  private static final int MAX_RETRY_TIME = 5;
 
   private long maxIdleTime;
   private int maxTokenNum;
@@ -141,7 +141,9 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
         if (LOG.isDebugEnabled()) {
           LOG.debug("Pulled token:" + globalId + "-" + token);
         }
-        return token;
+        if (token != null) {
+          return token;
+        }
       } catch (Exception e) {
         LOG.error("Pull globalToken failed", e);
       }
