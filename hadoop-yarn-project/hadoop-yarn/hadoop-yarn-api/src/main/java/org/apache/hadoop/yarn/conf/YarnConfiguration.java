@@ -736,6 +736,12 @@ public class YarnConfiguration extends Configuration {
   public static final String DEFAULT_RM_NODEMANAGER_MINIMUM_VERSION =
       "NONE";
 
+  public static final String RM_NODEMANAGER_MINIMUM_CAPACITY_CHECK_ENABLED  =
+      RM_PREFIX + "nodemanager.minimum.capacity.check.enabled";
+
+  public static final boolean DEFAULT_RM_NODEMANAGER_MINIMUM_CAPACITY_CHECK_ENABLED =
+      false;
+
   /**
    * Timeout(msec) for an untracked node to remain in shutdown or decommissioned
    * state.

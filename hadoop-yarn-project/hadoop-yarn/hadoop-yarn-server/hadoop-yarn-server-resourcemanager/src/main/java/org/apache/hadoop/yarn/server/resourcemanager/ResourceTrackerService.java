@@ -116,7 +116,7 @@ public class ResourceTrackerService extends AbstractService implements
   private Server server;
   private InetSocketAddress resourceTrackerAddress;
   private String minimumNodeManagerVersion;
-
+  private boolean nmMinimumCapacityCheck;
   private int minAllocMb;
   private int minAllocVcores;
 
@@ -193,6 +193,10 @@ public class ResourceTrackerService extends AbstractService implements
     minimumNodeManagerVersion = conf.get(
         YarnConfiguration.RM_NODEMANAGER_MINIMUM_VERSION,
         YarnConfiguration.DEFAULT_RM_NODEMANAGER_MINIMUM_VERSION);
+
+    nmMinimumCapacityCheck = conf.getBoolean(
+        YarnConfiguration.RM_NODEMANAGER_MINIMUM_CAPACITY_CHECK_ENABLED,
+        YarnConfiguration.DEFAULT_RM_NODEMANAGER_MINIMUM_CAPACITY_CHECK_ENABLED);
 
     if (YarnConfiguration.areNodeLabelsEnabled(conf)) {
       isDistributedNodeLabelsConf =
@@ -398,8 +402,8 @@ public class ResourceTrackerService extends AbstractService implements
     }
 
     // Check if this node has minimum allocations
-    if (capability.getMemorySize() < minAllocMb
-        || capability.getVirtualCores() < minAllocVcores) {
+    if (nmMinimumCapacityCheck &&
+        (capability.getMemorySize() < minAllocMb || capability.getVirtualCores() < minAllocVcores)) {
       String message =
           "NodeManager from  " + host
               + " doesn't satisfy minimum allocations, Sending SHUTDOWN"
