@@ -329,7 +329,11 @@ extends AbstractDelegationTokenIdentifier>
           unionDelegationTokenManager.getConverter().toId(ident));
       if (globalTokenInfo != null) {
         tokenInformation = unionDelegationTokenManager.getConverter().toInfo(globalTokenInfo);
+      } else {
+        LOG.warn("Cannot get global info for " + ident);
       }
+    } else {
+      LOG.warn("Cannot get token info for " + ident + " with " + tokenInformation);
     }
     return tokenInformation;
   }

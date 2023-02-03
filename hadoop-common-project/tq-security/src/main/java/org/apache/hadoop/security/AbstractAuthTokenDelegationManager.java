@@ -138,10 +138,8 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
     while (token == null && count < MAX_RETRY_TIME) {
       try {
         token = TokenUtil.pull(globalId);
-        if (LOG.isDebugEnabled()) {
-          LOG.debug("Pulled token:" + globalId + "-" + token);
-        }
         if (token != null) {
+          LOG.info("Pulled token:" + globalId + "-" + token);
           return token;
         }
       } catch (Exception e) {
@@ -184,51 +182,19 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
     }
   }
 
-  public TokenInformation fetchTokenInfo(long globalId) {
-
-    if (!AuthConfigureHolder.isUnionTokenEnable()) {
-      if (LOG.isDebugEnabled()) {
-        LOG.debug("AuthConfigureHolder is disable, won't fetch");
-      }
-      return null;
-    }
-
-    Preconditions.checkArgument(globalId > -1);
-
-    try {
-      TokenInformation tInfo = TokenUtil.pullInfo(globalId);
-      Preconditions.checkNotNull(tInfo, "remote token is not found,global id=" + globalId);
-
-      if (LOG.isDebugEnabled()) {
-        LOG.debug("Fetched token:" + globalId + "-" + tInfo);
-      }
-      return tInfo;
-    } catch (Exception e) {
-      LOG.error("fetch token info failed", e);
-      return null;
-    }
-  }
-
-  private TokenInformation addFakeToke(long tokenId, TokenIdent id) {
-    TokenInformation fake = FAKE_TOKEN_INFO;
-    globalTokens.put(tokenId, new GlobalToken(id, fake));
-    return fake;
-  }
-
   public TokenInformation getToken(long tokenId, TokenIdent identifier) {
 
     long now = System.currentTimeMillis();
     GlobalToken token = globalTokens.get(tokenId);
-    TokenInformation tokenInfo = null;
-    // if token is null, that means token is not cached, try to request from center db.
-    if (token == null) {
-      // since this is a heavy rpc, we should limit the max thread of getting token from global
-      if (currentGettingRequests.incrementAndGet() > AuthConfigureHolder.getUnionTokenMaxGettingRequest()) {
-        currentGettingRequests.decrementAndGet();
-        LOG.error("concurrent requesting to token exceed max for " + tokenId + "-" + identifier);
-        return null;
-      }
+
+    // token is not in cache or token is out of date
+    if (token == null || token.getTokenInfo() == null || token.getTokenInfo().getRenewDate() < now) {
       try {
+        // since this is a heavy rpc, we should limit the max thread of getting token from global
+        if (currentGettingRequests.incrementAndGet() > AuthConfigureHolder.getUnionTokenMaxGettingRequest()) {
+          LOG.warn("Concurrent requesting to token exceed max for " + tokenId + "-" + identifier);
+          return null;
+        }
         Token remoteToken = pullToken(tokenId);
         if (remoteToken != null) {
           token = new GlobalToken(remoteToken.getTokenId(), remoteToken.getTokenInfo());
@@ -239,31 +205,11 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
       }
     }
 
-    // make sure remote token is equal with identifier and not expired.
-    if (token != null) {
-      if (!token.getTokenId().equals(identifier)) {
-        LOG.warn(String.format("Token(%d) identifier is unmatched. %s : %s", tokenId, token.getTokenId(), identifier));
-        tokenInfo = FAKE_TOKEN_INFO;
-      } else {
-        tokenInfo = token.getTokenInfo();
-        // token is expired and haven't sync the latest
-        if (tokenInfo.getRenewDate() < now && token.getSyncTime() <= tokenInfo
-                .getRenewDate()) {
-          // if token is expired, maybe the cache of global token is expired
-          // try to fetch from db again
-          tokenInfo = fetchTokenInfo(tokenId);
-          if (tokenInfo != null) {
-            token.updateTokenInfo(tokenInfo);
-          }
-        }
-      }
+    if (token == null || token.getTokenInfo() == null) {
+      LOG.warn(String.format("Cannot find %s with %s in cache or remote", tokenId, identifier));
+      return null;
     }
-
-    if (tokenInfo == null) {
-      tokenInfo = addFakeToke(tokenId, identifier);
-    }
-
-    return tokenInfo.getIssuer().equals(FAKE) ? null : tokenInfo;
+    return token.getTokenInfo();
   }
 
   /**
