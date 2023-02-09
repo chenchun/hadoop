@@ -1,5 +1,6 @@
 package org.apache.hadoop.security;
 
+import com.tencent.tdw.security.beans.Token;
 import com.tencent.tdw.security.beans.TokenIdent;
 import com.tencent.tdw.security.beans.TokenInformation;
 
@@ -10,47 +11,39 @@ public class TokenOperation {
         CANCEL
     }
 
-    public long getGlobalId() {
-        return globalId;
-    }
-
-    public TokenInformation getTokenInfo() {
-        return tokenInfo;
-    }
-
-    public TokenIdent getTokenIdent() {
-        return tokenIdent;
-    }
+    private final Token token;
 
     public OperationType getType() {
         return type;
     }
 
 
-
     private final OperationType type;
-    private long globalId;
-    private TokenInformation tokenInfo;
-    private TokenIdent tokenIdent;
 
-
-    private TokenOperation(OperationType type) {
+    public TokenOperation(OperationType type, Token token) {
         this.type = type;
+        this.token = token;
     }
 
     public TokenOperation(OperationType type, long globalId) {
-        this(type);
-        this.globalId = globalId;
+        this.type = type;
+        this.token = new Token();
+        this.token.setId(globalId);
     }
 
     public TokenOperation(OperationType type, long globalId, TokenInformation tokenInfo) {
-        this(type, globalId);
-        this.tokenInfo = tokenInfo;
+        this.type = type;
+        this.token = new Token();
+        this.token.setId(globalId);
+        this.token.setTokenInfo(tokenInfo);
     }
 
     public TokenOperation(OperationType type, long globalId, TokenInformation tokenInfo, TokenIdent tokenIdent) {
-        this(type, globalId, tokenInfo);
-        this.tokenIdent = tokenIdent;
+        this.token = new Token(globalId, tokenIdent, tokenInfo);
+        this.type = type;
     }
 
+    public Token getToken() {
+        return token;
+    }
 }

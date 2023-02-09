@@ -53,7 +53,7 @@ public class AuthConfigureHolder {
   private static String UNION_TOKEN_WORKER_ID_KEY = "union.token.worker.id";
 
   private static long UNION_TOKEN_ASYNC_INTERVAL = 20L;
-  private static int UNION_TOKEN_ASYNC_CAPACITY = 10240;
+  private static int UNION_TOKEN_ASYNC_CAPACITY = 102400;
   private static int UNION_TOKEN_ASYNC_BATCH = 100;
   private static int UNION_TOKEN_WORKER_ID = -1;
 

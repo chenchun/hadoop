@@ -5,9 +5,7 @@ import com.tencent.tdw.security.authentication.tool.TokenUtil;
 import com.tencent.tdw.security.beans.Token;
 import com.tencent.tdw.security.beans.TokenIdent;
 import com.tencent.tdw.security.beans.TokenInformation;
-import java.util.ArrayList;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.concurrent.BlockingQueue;
@@ -29,7 +27,7 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
 
   private long maxIdleTime;
   private int maxTokenNum;
-  private boolean running = false;
+  private volatile boolean running = false;
   private Thread tokenAsyncThread;
   private final BlockingQueue<TokenOperation> tokenQueue;
   private final AtomicLong currentGettingRequests = new AtomicLong(0);
@@ -219,10 +217,10 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
     Preconditions.checkState(!running);
     synchronized (this) {
       running = true;
-      final TokenAsync tokenRemover = new TokenAsync();
-      tokenAsyncThread = new Thread(tokenRemover);
+      final TokenAsync tokenAsync = new TokenAsync();
+      tokenAsyncThread = new Thread(tokenAsync);
       tokenAsyncThread.setDaemon(true);
-      tokenAsyncThread.setName(tokenRemover.toString());
+      tokenAsyncThread.setName(tokenAsync.toString());
       tokenAsyncThread.start();
     }
   }
@@ -246,67 +244,31 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
     }
   }
 
-  private class TokenAsync implements Runnable {
-
-    /**
-     * handle token in queue.
-     */
-    private void handleQueueToken() {
-      try {
-        while (!tokenQueue.isEmpty()) {
-          List<TokenOperation> tmpList = new ArrayList<>();
-          List<Token> pushList = new ArrayList<>();
-          List<Token> updateList = new ArrayList<>();
-          List<Long> cancelList = new ArrayList<>();
-
-          tokenQueue.drainTo(tmpList, AuthConfigureHolder.getUnionTokenAsyncBatch());
-          for (TokenOperation operation : tmpList) {
-            switch (operation.getType()) {
-              case PUSH:
-                pushList.add(new Token(operation.getGlobalId(), operation.getTokenIdent(), operation.getTokenInfo()));
-                break;
-              case UPDATE:
-                Token token = new Token();
-                token.setId(operation.getGlobalId());
-                token.setTokenInfo(operation.getTokenInfo());
-                updateList.add(token);
-                break;
-              case CANCEL:
-                cancelList.add(operation.getGlobalId());
-                break;
-              default:
-                break;
-            }
-          }
-          if (!pushList.isEmpty()) {
-            TokenUtil.push(pushList);
-          }
-          if (!updateList.isEmpty()) {
-            TokenUtil.updateInfo(updateList);
-          }
-          if (!cancelList.isEmpty()) {
-            TokenUtil.cancel(cancelList);
-          }
-        }
-      } catch (Exception ex) {
-        LOG.error("Exception in token async", ex);
-      }
-    }
-
+  private class TokenAsync extends TokenAsyncService {
 
     @Override
     public void run() {
       try {
         while (running) {
-          handleQueueToken();
+          handleQueueToken(true);
           // remove cache if global cache is full.
           removeExceedToken();
           TimeUnit.MILLISECONDS.sleep(AuthConfigureHolder.getUnionTokenAsyncInterval());
         }
       } catch (Throwable t) {
-        LOG.error("TokenAsync thread received unexpected exception", t);
+        LOG.warn("TokenAsync thread received unexpected exception", t);
       }
+      if (tokenQueue.size() > 0) {
+        LOG.warn("Token queue is not fully flush with " + tokenQueue.size());
+        handleQueueToken(false);
+      }
+      this.close();
     }
+
+    public TokenAsync() {
+      super(tokenQueue);
+    }
+
   }
 
   /**

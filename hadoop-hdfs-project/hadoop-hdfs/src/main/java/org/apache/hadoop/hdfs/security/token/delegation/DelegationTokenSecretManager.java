@@ -354,14 +354,14 @@ public class DelegationTokenSecretManager
 
   public int getGlobalTokenNum() {
     if (unionDelegationTokenManager != null) {
-      unionDelegationTokenManager.getGlobalTokenNum();
+      return unionDelegationTokenManager.getGlobalTokenNum();
     }
     return 0;
   }
 
   public int getPendingTokenNum() {
     if (unionDelegationTokenManager != null) {
-      unionDelegationTokenManager.getPendingTokenNum();
+      return unionDelegationTokenManager.getPendingTokenNum();
     }
     return 0;
   }
