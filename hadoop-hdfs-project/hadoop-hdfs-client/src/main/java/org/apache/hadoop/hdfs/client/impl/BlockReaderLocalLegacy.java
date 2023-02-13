@@ -41,6 +41,7 @@ import org.apache.hadoop.hdfs.protocol.BlockLocalPathInfo;
 import org.apache.hadoop.hdfs.protocol.ClientDatanodeProtocol;
 import org.apache.hadoop.hdfs.protocol.DatanodeInfo;
 import org.apache.hadoop.hdfs.protocol.ExtendedBlock;
+import org.apache.hadoop.hdfs.protocol.LocatedBlock;
 import org.apache.hadoop.hdfs.security.token.block.BlockTokenIdentifier;
 import org.apache.hadoop.hdfs.server.datanode.BlockMetadataHeader;
 import org.apache.hadoop.hdfs.shortcircuit.ClientMmap;
@@ -742,4 +743,8 @@ class BlockReaderLocalLegacy implements BlockReader {
   public int getNetworkDistance() {
     return 0;
   }
+
+  @Override
+  public void setPolicy(boolean policy) {}
+  public void setBlock(LocatedBlock block) {}
 }

@@ -29,6 +29,7 @@ import org.apache.hadoop.hdfs.BlockReader;
 import org.apache.hadoop.hdfs.client.HdfsClientConfigKeys;
 import org.apache.hadoop.hdfs.client.impl.DfsClientConf.ShortCircuitConf;
 import org.apache.hadoop.hdfs.protocol.ExtendedBlock;
+import org.apache.hadoop.hdfs.protocol.LocatedBlock;
 import org.apache.hadoop.hdfs.server.datanode.BlockMetadataHeader;
 import org.apache.hadoop.hdfs.server.datanode.CachingStrategy;
 import org.apache.hadoop.hdfs.shortcircuit.ClientMmap;
@@ -722,4 +723,8 @@ class BlockReaderLocal implements BlockReader {
   public int getNetworkDistance() {
     return 0;
   }
+
+  @Override
+  public void setPolicy(boolean policy) {}
+  public void setBlock(LocatedBlock block) {}
 }
