@@ -548,7 +548,6 @@ public class BlockReaderRemote implements BlockReader {
     slowBlacklistEnable = conf.getBoolean(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_BLACKLIST,
             HdfsClientConfigKeys.DFS_CLIENT_READSLOW_BLACKLIST_DEFAULT);
     if (!slowBlacklistEnable) {
-      LOG.warn("dfs.client.readslow-blacklist is disable");
       return;
     }
     long entryExpiryPeriod = conf.getLong(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_BLACKLIST_ENTRY_EXPIRE,
