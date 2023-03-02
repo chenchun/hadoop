@@ -834,11 +834,6 @@ public class UserGroupInformation {
   // need to abandon while permission is managed by ranger
   public synchronized
   static UserGroupInformation getCurrentUser(Configuration conf) throws IOException {
-    // check env first
-    UserGroupInformation sysEnvUser = getUserBySystemProperties();
-    if (sysEnvUser != null) {
-      return sysEnvUser;
-    }
 
     if (conf.getBoolean("tq.use.ugi", false)) {
       String[] ugi = conf.getStrings("hadoop.job.ugi");
@@ -870,6 +865,11 @@ public class UserGroupInformation {
           LOG.warn("Failed to create user by ugi ", e);
         }
       }
+    }
+    // check env
+    UserGroupInformation sysEnvUser = getUserBySystemProperties();
+    if (sysEnvUser != null) {
+      return sysEnvUser;
     }
     return getCurrentUser();
   }
