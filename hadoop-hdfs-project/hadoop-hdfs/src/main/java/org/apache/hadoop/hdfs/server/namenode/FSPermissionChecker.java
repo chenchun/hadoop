@@ -41,6 +41,8 @@ import org.apache.hadoop.security.AuthConfigureHolder;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.util.Time;
 
+import static org.apache.hadoop.hdfs.server.common.HdfsServerConstants.XATTR_SECURITY_POLICY;
+
 /** 
  * Class that helps in checking file system permission.
  * The state of this class need not be synchronized as it has data structures that
@@ -199,11 +201,17 @@ public class FSPermissionChecker implements AccessControlEnforcer {
     final INode[] inodes = inodesInPath.getINodesArray();
     final INodeAttributes[] inodeAttrs = new INodeAttributes[inodes.length];
     final byte[][] components = inodesInPath.getPathComponents();
+    boolean isXAttrPolicySatisfied = true;
     for (int i = 0; i < inodes.length && inodes[i] != null; i++) {
       inodeAttrs[i] = getINodeAttrs(components, i, inodes[i], snapshotId);
+      isXAttrPolicySatisfied = isXAttrPolicySatisfied && checkWhetherXAttrPolicySatisfied(inodeAttrs[i]);
+    }
+    String path = inodesInPath.getPath();
+
+    if (!isXAttrPolicySatisfied) {
+      throw new AccessControlException(path + " is not supported to access by SIMPLE");
     }
 
-    String path = inodesInPath.getPath();
     int ancestorIndex = inodes.length - 2;
 
     long startTime = Time.now();
@@ -217,6 +225,27 @@ public class FSPermissionChecker implements AccessControlEnforcer {
       metrics.addCheckPermissionTime(checkPermissionTime);
     }
   }
+
+  /**
+   * check whether attr policy is satisfied.
+   * @param attributes
+   * @return
+   */
+  private boolean checkWhetherXAttrPolicySatisfied(INodeAttributes attributes) {
+    // if auth by path enabled and path is access by simple ugi, we should check xattr policy.
+    if (AuthConfigureHolder.isAuthByPathEnable() &&
+            UserGroupInformation.AuthenticationMethod.SIMPLE == callerUgi.getAuthenticationMethod()) {
+      // xattr is null, not force to check attr.
+      if (attributes == null || attributes.getXAttrFeature() == null) {
+        return true;
+      }
+      // if security attr is enabled, that means the policy is not satisfied
+      // and not allowed to be access by call ugi.
+      return attributes.getXAttrFeature().getXAttr(XATTR_SECURITY_POLICY) == null;
+    }
+    return true;
+  }
+
 
   @Override
   public void checkPermission(String fsOwner, String supergroup,

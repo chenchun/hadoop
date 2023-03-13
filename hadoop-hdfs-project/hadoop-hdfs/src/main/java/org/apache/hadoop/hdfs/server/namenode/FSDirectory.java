@@ -1609,8 +1609,16 @@ public class FSDirectory implements Closeable {
   FSPermissionChecker getPermissionChecker()
     throws AccessControlException {
     try {
-      return getPermissionChecker(fsOwnerShortUserName, supergroup,
-          NameNode.getRemoteUser());
+      UserGroupInformation remoteUgi = NameNode.getRemoteUser();
+      FSPermissionChecker checker = getPermissionChecker(fsOwnerShortUserName, supergroup, remoteUgi);
+      if (checker.isSuperUser()) {
+        // not allow super user to access by simple
+        if (UserGroupInformation.isSecurityEnabled() &&
+                UserGroupInformation.AuthenticationMethod.SIMPLE.equals(remoteUgi.getAuthenticationMethod())) {
+          throw new AccessControlException(remoteUgi.getShortUserName() + " is super user and not allowed to use SIMPLE");
+        }
+      }
+      return checker;
     } catch (IOException e) {
       throw new AccessControlException(e);
     }
