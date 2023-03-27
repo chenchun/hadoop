@@ -175,6 +175,8 @@ public class FSDirectory implements Closeable {
   private final boolean xattrsEnabled;
   private final int xattrMaxSize;
 
+  private final boolean superUserForceSecurity;
+
   // precision of access times.
   private final long accessTimePrecision;
   // whether setStoragePolicy is allowed.
@@ -343,6 +345,9 @@ public class FSDirectory implements Closeable {
     this.quotaInitThreads = conf.getInt(
         DFSConfigKeys.DFS_NAMENODE_QUOTA_INIT_THREADS_KEY,
         DFSConfigKeys.DFS_NAMENODE_QUOTA_INIT_THREADS_DEFAULT);
+    this.superUserForceSecurity = conf.getBoolean(
+            DFSConfigKeys.DFS_NAMENODE_SUPER_USER_FORCE_AUTH,
+            DFSConfigKeys.DFS_NAMENODE_SUPER_USER_FORCE_AUTH_DEFAULT);
   }
 
   /**
@@ -1611,11 +1616,13 @@ public class FSDirectory implements Closeable {
     try {
       UserGroupInformation remoteUgi = NameNode.getRemoteUser();
       FSPermissionChecker checker = getPermissionChecker(fsOwnerShortUserName, supergroup, remoteUgi);
-      if (checker.isSuperUser()) {
-        // not allow super user to access by simple
-        if (UserGroupInformation.isSecurityEnabled() &&
-                UserGroupInformation.AuthenticationMethod.SIMPLE.equals(remoteUgi.getAuthenticationMethod())) {
-          throw new AccessControlException(remoteUgi.getShortUserName() + " is super user and not allowed to use SIMPLE");
+      // not allow super user to access by simple
+      if (superUserForceSecurity && UserGroupInformation.isSecurityEnabled() &&
+              UserGroupInformation.AuthenticationMethod.SIMPLE.equals(remoteUgi.getAuthenticationMethod())) {
+        // if remote ugi is under super group.
+        if (remoteUgi.getGroups().contains(supergroup)) {
+          throw new AccessControlException(
+                  remoteUgi.getShortUserName() + " is super user and not allowed to use SIMPLE");
         }
       }
       return checker;
