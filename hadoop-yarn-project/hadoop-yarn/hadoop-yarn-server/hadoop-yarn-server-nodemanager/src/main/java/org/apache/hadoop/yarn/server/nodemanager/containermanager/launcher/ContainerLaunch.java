@@ -225,12 +225,14 @@ public class ContainerLaunch implements Callable<Integer> {
 
       for (String str : command) {
         // TODO: Should we instead work via symlinks without this grammar?
-        newCmds.add(expandEnvironment(str, containerLogDir));
-
-        //inject jvm parameters into commands after Xmx
+        //inject jvm parameters into commands before -Xmx
         if (!"".equals(adminJvmParameters) && str.contains("-Xmx")){
-          newCmds.add(adminJvmParameters);
+          StringBuilder sb = new StringBuilder(str);
+          int index = str.indexOf("-Xmx");
+          sb.insert(index, " "+adminJvmParameters+" ");
+          str = sb.toString();
         }
+        newCmds.add(expandEnvironment(str, containerLogDir));
       }
       launchContext.setCommands(newCmds);
 
