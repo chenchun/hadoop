@@ -355,6 +355,10 @@ public class CommonConfigurationKeys extends CommonConfigurationKeysPublic {
   public static final int IPC_CLIENT_CONNECTION_IDLESCANINTERVAL_DEFAULT =
       10000;
 
+  public static final String HADOOP_USER_GROUP_SUPPORT_ENV_TOKEN = "hadoop.user.group.support.env.token";
+
+  public static final boolean HADOOP_USER_GROUP_SUPPORT_ENV_TOKEN_DEFAULT = true;
+
   public static final String HADOOP_USER_GROUP_METRICS_PERCENTILES_INTERVALS =
     "hadoop.user.group.metrics.percentiles.intervals";
 

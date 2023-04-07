@@ -20,6 +20,8 @@ package org.apache.hadoop.security;
 import static org.apache.hadoop.fs.CommonConfigurationKeys.HADOOP_KERBEROS_MIN_SECONDS_BEFORE_RELOGIN;
 import static org.apache.hadoop.fs.CommonConfigurationKeys.HADOOP_KERBEROS_MIN_SECONDS_BEFORE_RELOGIN_DEFAULT;
 import static org.apache.hadoop.fs.CommonConfigurationKeys.HADOOP_USER_GROUP_METRICS_PERCENTILES_INTERVALS;
+import static org.apache.hadoop.fs.CommonConfigurationKeys.HADOOP_USER_GROUP_SUPPORT_ENV_TOKEN;
+import static org.apache.hadoop.fs.CommonConfigurationKeys.HADOOP_USER_GROUP_SUPPORT_ENV_TOKEN_DEFAULT;
 import static org.apache.hadoop.util.PlatformName.IBM_JAVA;
 
 import com.google.common.annotations.VisibleForTesting;
@@ -867,9 +869,13 @@ public class UserGroupInformation {
       }
     }
     // check env
-    UserGroupInformation sysEnvUser = getUserBySystemProperties();
-    if (sysEnvUser != null) {
-      return sysEnvUser;
+    boolean supportSysEnv = conf.getBoolean(HADOOP_USER_GROUP_SUPPORT_ENV_TOKEN,
+            HADOOP_USER_GROUP_SUPPORT_ENV_TOKEN_DEFAULT);
+    if (supportSysEnv) {
+      UserGroupInformation sysEnvUser = getUserBySystemProperties();
+      if (sysEnvUser != null) {
+        return sysEnvUser;
+      }
     }
     return getCurrentUser();
   }
