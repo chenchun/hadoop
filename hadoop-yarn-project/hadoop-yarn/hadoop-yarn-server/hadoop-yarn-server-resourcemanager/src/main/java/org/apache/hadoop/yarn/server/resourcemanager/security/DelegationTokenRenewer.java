@@ -123,6 +123,9 @@ public class DelegationTokenRenewer extends AbstractService {
   private long tokenRenewerThreadTimeout;
   private long tokenRenewerThreadRetryInterval;
   private int tokenRenewerThreadRetryMaxAttempts;
+
+  private Set<String> blacklistServiceTokens;
+
   private final LinkedBlockingQueue<DelegationTokenRenewerFuture> futures =
       new LinkedBlockingQueue<>();
   private boolean delegationTokenRenewerPoolTrackerFlag = true;
@@ -167,6 +170,9 @@ public class DelegationTokenRenewer extends AbstractService {
     tokenRenewerThreadRetryMaxAttempts =
         conf.getInt(YarnConfiguration.RM_DT_RENEWER_THREAD_RETRY_MAX_ATTEMPTS,
             YarnConfiguration.DEFAULT_RM_DT_RENEWER_THREAD_RETRY_MAX_ATTEMPTS);
+    this.blacklistServiceTokens = new HashSet<>(conf.getTrimmedStringCollection(
+            YarnConfiguration.RM_DT_RENEWER_BLACKLIST_SERVICE_TOKENS));
+    LOG.info("Blacklist delegation token services: " + this.blacklistServiceTokens);
     setLocalSecretManagerAndServiceAddr();
     renewerService = createNewThreadPoolService(conf);
     pendingEventQueue = new LinkedBlockingQueue<DelegationTokenRenewerEvent>();
@@ -497,6 +503,7 @@ public class DelegationTokenRenewer extends AbstractService {
           hasHdfsToken = true;
         }
         if (skipTokenRenewal(token)) {
+          LOG.debug("skip renew token " + token + " for " + applicationId);
           continue;
         }
 
@@ -606,6 +613,15 @@ public class DelegationTokenRenewer extends AbstractService {
   private boolean skipTokenRenewal(Token<?> token)
       throws IOException {
 
+    // Skip token renewal from those services who are in blacklist
+    Text kind = token.getKind();
+    Text service = token.getService();
+    if (kind != null && kind.equals(HDFS_DELEGATION_KIND)
+        && service != null && this.blacklistServiceTokens != null
+        && this.blacklistServiceTokens.contains(service.toString())) {
+      LOG.debug("skip renew token " + token + " which is in blacklist");
+      return true;
+    }
     @SuppressWarnings("unchecked")
     AbstractDelegationTokenIdentifier identifier =
         ((Token<AbstractDelegationTokenIdentifier>) token).decodeIdentifier();

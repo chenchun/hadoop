@@ -495,6 +495,9 @@ public class YarnConfiguration extends Configuration {
       RM_PREFIX + "delegation-token-renewer.thread-retry-max-attempts";
   public static final int DEFAULT_RM_DT_RENEWER_THREAD_RETRY_MAX_ATTEMPTS =
       3;
+
+  public static final String RM_DT_RENEWER_BLACKLIST_SERVICE_TOKENS =
+          RM_PREFIX + "delegation-token-renewer.blacklist-service-tokens";
   
   public static final String RECOVERY_ENABLED = RM_PREFIX + "recovery.enabled";
   public static final boolean DEFAULT_RM_RECOVERY_ENABLED = false;

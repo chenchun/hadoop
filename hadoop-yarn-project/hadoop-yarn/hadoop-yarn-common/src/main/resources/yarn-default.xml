@@ -872,6 +872,14 @@
 
   <property>
     <description>
+    Blacklist delegation token services
+    </description>
+    <name>yarn.resourcemanager.delegation-token-renewer.blacklist-service-tokens</name>
+    <!--value>ha-hdfs:xx1,ha-hdfs:xx2</value-->
+  </property>
+
+  <property>
+    <description>
     Thread pool size for RMApplicationHistoryWriter.
     </description>
     <name>yarn.resourcemanager.history-writer.multi-threaded-dispatcher.pool-size</name>

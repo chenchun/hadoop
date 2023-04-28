@@ -202,6 +202,8 @@ public class TestDelegationTokenRenewer {
     counter = new AtomicInteger(0);
     conf.set(CommonConfigurationKeysPublic.HADOOP_SECURITY_AUTHENTICATION,
         "kerberos");
+    conf.setStrings(YarnConfiguration.RM_DT_RENEWER_BLACKLIST_SERVICE_TOKENS,
+            "ha-hdfs:test-tq-1", "ha-hdfs:test-tq-2");
     UserGroupInformation.setConfiguration(conf);
     eventQueue = new LinkedBlockingQueue<Event>();
     dispatcher = new AsyncDispatcher(eventQueue);
@@ -1474,5 +1476,22 @@ public class TestDelegationTokenRenewer {
     };
     renew.setDelegationTokenRenewerPoolTracker(true);
     return renew;
+  }
+
+  @Test(timeout = 30000)
+  public void testSkipBlacklistTokenRenewal() throws Exception {
+    MyFS dfs = (MyFS)FileSystem.get(conf);
+    LOG.info("dfs="+(Object)dfs.hashCode() + ";conf="+conf.hashCode());
+
+    // Test would fail if using non-empty renewer string here
+    MyToken token = dfs.getDelegationToken("");
+    token.setService(new Text("ha-hdfs:test-tq-1"));
+
+    Credentials ts = new Credentials();
+    ts.addToken(token.getKind(), token);
+
+    // register the tokens for renewal
+    ApplicationId appId =  BuilderUtils.newApplicationId(0, 0);
+    delegationTokenRenewer.addApplicationSync(appId, ts, true, "user");
   }
 }
