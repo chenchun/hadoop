@@ -123,8 +123,8 @@ public class DelegationTokenRenewer extends AbstractService {
   private long tokenRenewerThreadTimeout;
   private long tokenRenewerThreadRetryInterval;
   private int tokenRenewerThreadRetryMaxAttempts;
-  private final Map<DelegationTokenRenewerEvent, Future<?>> futures =
-          new HashMap<>();
+  private final LinkedBlockingQueue<DelegationTokenRenewerFuture> futures =
+      new LinkedBlockingQueue<>();
   private boolean delegationTokenRenewerPoolTrackerFlag = true;
 
   // this config is supposedly not used by end-users.
@@ -231,7 +231,7 @@ public class DelegationTokenRenewer extends AbstractService {
       if (isServiceStarted) {
         Future<?> future =
             renewerService.submit(new DelegationTokenRenewerRunnable(evt));
-        futures.put(evt, future);
+        futures.add(new DelegationTokenRenewerFuture(evt, future));
       } else {
         pendingEventQueue.add(evt);
       }
@@ -966,39 +966,42 @@ public class DelegationTokenRenewer extends AbstractService {
     @Override
     public void run() {
       while (true) {
-        for (Map.Entry<DelegationTokenRenewerEvent, Future<?>> entry : futures
-                .entrySet()) {
-          DelegationTokenRenewerEvent evt = entry.getKey();
-          Future<?> future = entry.getValue();
-          try {
-            future.get(tokenRenewerThreadTimeout, TimeUnit.MILLISECONDS);
-          } catch (TimeoutException e) {
+        DelegationTokenRenewerFuture dtrf;
+        try {
+          dtrf = futures.take();
+        } catch (InterruptedException e) {
+          LOG.debug("DelegationTokenRenewer pool tracker interrupted");
+          return;
+        }
+        DelegationTokenRenewerEvent evt = dtrf.getEvt();
+        Future<?> future = dtrf.getFuture();
+        try {
+          future.get(tokenRenewerThreadTimeout, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
 
-            // Cancel thread and retry the same event in case of timeout
-            if (future != null && !future.isDone() && !future.isCancelled()) {
-              future.cancel(true);
-              futures.remove(evt);
-              if (evt.getAttempt() < tokenRenewerThreadRetryMaxAttempts) {
-                renewalTimer.schedule(
-                    getTimerTask((AbstractDelegationTokenRenewerAppEvent) evt),
-                    tokenRenewerThreadRetryInterval);
-              } else {
-                LOG.error("Exhausted max retry attempts {} in token renewer thread for {}",
-                    tokenRenewerThreadRetryMaxAttempts, evt.getApplicationId());
-                if (evt instanceof DelegationTokenRenewerAppSubmitEvent) {
-                  // Sending APP_REJECTED is fine, since we assume that the
-                  // RMApp is in NEW state and thus we havne't yet informed the
-                  // Scheduler about the existence of the application
-                  rmContext.getDispatcher().getEventHandler().handle(
-                      new RMAppEvent(evt.getApplicationId(),
-                          RMAppEventType.APP_REJECTED,
-                             "Exhausted max retry attempts for submitted new application. "));
-                }
+          // Cancel thread and retry the same event in case of timeout
+          if (!future.isDone() && !future.isCancelled()) {
+            future.cancel(true);
+            if (evt.getAttempt() < tokenRenewerThreadRetryMaxAttempts) {
+              renewalTimer.schedule(
+                  getTimerTask((AbstractDelegationTokenRenewerAppEvent) evt),
+                  tokenRenewerThreadRetryInterval);
+            } else {
+              LOG.error("Exhausted max retry attempts {} in token renewer thread for {}",
+                  tokenRenewerThreadRetryMaxAttempts, evt.getApplicationId());
+              if (evt instanceof DelegationTokenRenewerAppSubmitEvent) {
+                // Sending APP_REJECTED is fine, since we assume that the
+                // RMApp is in NEW state and thus we havne't yet informed the
+                // Scheduler about the existence of the application
+                rmContext.getDispatcher().getEventHandler().handle(
+                    new RMAppEvent(evt.getApplicationId(),
+                        RMAppEventType.APP_REJECTED,
+                        "Exhausted max retry attempts for submitted new application. "));
               }
             }
-          } catch (Exception e) {
-            LOG.error("Problem in submitting renew tasks in token renewer " + "thread.", e);
           }
+        } catch (Exception e) {
+          LOG.error("Problem in submitting renew tasks in token renewer " + "thread.", e);
         }
       }
     }
@@ -1170,6 +1173,32 @@ public class DelegationTokenRenewer extends AbstractService {
 
     public void setAttempt(int attempt) {
       this.attempt = attempt;
+    }
+  }
+
+  private static class DelegationTokenRenewerFuture {
+    DelegationTokenRenewerEvent evt;
+    Future<?> future;
+    public DelegationTokenRenewerFuture(DelegationTokenRenewerEvent evt,
+        Future<?> future) {
+      this.future = future;
+      this.evt = evt;
+    }
+
+    public DelegationTokenRenewerEvent getEvt() {
+      return evt;
+    }
+
+    public void setEvt(DelegationTokenRenewerEvent evt) {
+      this.evt = evt;
+    }
+
+    public Future<?> getFuture() {
+      return future;
+    }
+
+    public void setFuture(Future<?> future) {
+      this.future = future;
     }
   }
 
