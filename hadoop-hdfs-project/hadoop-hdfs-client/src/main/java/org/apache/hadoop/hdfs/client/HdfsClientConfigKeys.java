@@ -310,6 +310,10 @@ public interface HdfsClientConfigKeys {
     String  RANDOM_ORDER = PREFIX + "random.order";
     boolean RANDOM_ORDER_DEFAULT = false;
     int     CONNECTION_RETRIES_ON_SOCKET_TIMEOUTS_DEFAULT = 0;
+    String  RESOLVE_ADDRESS_NEEDED_KEY = PREFIX + "resolve-needed";
+    boolean RESOLVE_ADDRESS_NEEDED_DEFAULT = false;
+    String RESOLVE_SERVICE_KEY = PREFIX + "resolver.impl";
+
     String  CACHE_ACTIVE_ENABLED_KEY = PREFIX + "cache-active.enabled";
     boolean CACHE_ACTIVE_ENABLED_DEFAULT = true;
     String  CACHE_ACTIVE_DIR_KEY = PREFIX + "cache-active.dir";
