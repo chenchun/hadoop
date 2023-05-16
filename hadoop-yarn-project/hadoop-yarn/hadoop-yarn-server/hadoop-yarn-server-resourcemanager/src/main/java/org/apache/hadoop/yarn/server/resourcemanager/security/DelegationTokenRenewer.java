@@ -619,8 +619,7 @@ public class DelegationTokenRenewer extends AbstractService {
     if (kind != null && kind.equals(HDFS_DELEGATION_KIND)
         && service != null && this.blacklistServiceTokens != null
         && this.blacklistServiceTokens.contains(service.toString())) {
-      LOG.debug("skip renew token " + token + " which is in blacklist");
-      return true;
+      throw new IOException(token + " is in blacklist");
     }
     @SuppressWarnings("unchecked")
     AbstractDelegationTokenIdentifier identifier =
