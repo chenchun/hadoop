@@ -227,16 +227,16 @@ public class DelegationTokenRenewer extends AbstractService {
       if (isServiceStarted) {
         Future<?> future =
             renewerService.submit(new DelegationTokenRenewerRunnable(evt));
-        futures.add(new DelegationTokenRenewerFuture(evt, future));
-      } else {
-        pendingEventQueue.add(evt);
-        int qSize = pendingEventQueue.size();
+        int qSize = renewerService.getQueue().size();
         if (qSize != 0 && qSize % 1000 == 0
             && lastEventQueueSizeLogged != qSize) {
           lastEventQueueSizeLogged = qSize;
           LOG.info("Size of pending " +
               "DelegationTokenRenewerEvent queue is " + qSize);
         }
+        futures.add(new DelegationTokenRenewerFuture(evt, future));
+      } else {
+        pendingEventQueue.add(evt);
       }
     } finally {
       serviceStateLock.readLock().unlock();
