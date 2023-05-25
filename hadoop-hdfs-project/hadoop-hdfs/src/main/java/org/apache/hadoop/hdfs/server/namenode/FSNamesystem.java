@@ -244,6 +244,7 @@ import org.apache.hadoop.hdfs.server.namenode.NameNodeLayoutVersion.Feature;
 import org.apache.hadoop.hdfs.server.namenode.ha.EditLogTailer;
 import org.apache.hadoop.hdfs.server.namenode.ha.HAContext;
 import org.apache.hadoop.hdfs.server.namenode.ha.StandbyCheckpointer;
+import org.apache.hadoop.hdfs.server.namenode.handler.RefreshTokensHandler;
 import org.apache.hadoop.hdfs.server.namenode.metrics.FSNamesystemMBean;
 import org.apache.hadoop.hdfs.server.namenode.metrics.NameNodeMetrics;
 import org.apache.hadoop.hdfs.server.namenode.snapshot.DirectorySnapshottableFeature;
@@ -274,6 +275,7 @@ import org.apache.hadoop.hdfs.web.JsonUtil;
 import org.apache.hadoop.io.IOUtils;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.ipc.CallerContext;
+import org.apache.hadoop.ipc.RefreshRegistry;
 import org.apache.hadoop.ipc.RetriableException;
 import org.apache.hadoop.ipc.RetryCache;
 import org.apache.hadoop.ipc.Server;
@@ -299,6 +301,7 @@ import org.apache.hadoop.util.Daemon;
 import org.apache.hadoop.util.DataChecksum;
 import org.apache.hadoop.util.ReflectionUtils;
 import org.apache.hadoop.util.StringUtils;
+import org.apache.hadoop.util.Time;
 import org.apache.hadoop.util.VersionInfo;
 import org.apache.log4j.Appender;
 import org.apache.log4j.AsyncAppender;
@@ -569,6 +572,7 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
   private final boolean delegationTokenAllowEmptyReturn;
 
   private final boolean updateFirstAccessTime;
+  private UnionDelegationTokenManager<DelegationTokenIdentifier> unionDelegationTokenManager = null;
 
   /**
    * Notify that loading of this FSDirectory is complete, and
@@ -900,6 +904,8 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
           DFS_NAMENODE_DELEGATION_TOKEN_ALWAYS_USE_DEFAULT);
       
       this.dtSecretManager = createDelegationTokenSecretManager(conf);
+      // register handler for refresh token
+      RefreshRegistry.defaultRegistry().register("tokens", new RefreshTokensHandler(this));
       this.dir = new FSDirectory(this, conf);
       this.snapshotManager = new SnapshotManager(dir);
       this.cacheManager = new CacheManager(this, conf, blockManager);
@@ -5379,8 +5385,33 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
   }
 
   @Metric
-  public int getGlobalTokenNum() {
+  public long getGlobalTokenNum() {
     return dtSecretManager.getGlobalTokenNum();
+  }
+
+  @Metric
+  public long getCurrentTokenNum() {
+    return dtSecretManager.getCurrentTokenNum();
+  }
+
+  @Metric
+  public long getPullTokenOps() {
+    return dtSecretManager.getPullTokenOps();
+  }
+
+  @Metric
+  public long getUpdateTokenOps() {
+    return dtSecretManager.getUpdateTokenOps();
+  }
+
+  @Metric
+  public long getCancelTokenOps() {
+    return dtSecretManager.getCancelTokenOps();
+  }
+
+  @Metric
+  public long getUnSuccessTokenOps() {
+    return dtSecretManager.getUnSuccessTokenOps();
   }
 
   @Metric
@@ -5959,7 +5990,6 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
    */
   private DelegationTokenSecretManager createDelegationTokenSecretManager(
       Configuration conf) {
-    UnionDelegationTokenManager<DelegationTokenIdentifier> unionDelegationTokenManager = null;
     boolean unionTokenEnable = conf.getBoolean("tq.hdfs.union.token.enable", true);
     if(unionTokenEnable) {
       unionDelegationTokenManager =
@@ -5982,6 +6012,14 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
         conf.getBoolean(DFS_NAMENODE_AUDIT_LOG_TOKEN_TRACKING_ID_KEY,
             DFS_NAMENODE_AUDIT_LOG_TOKEN_TRACKING_ID_DEFAULT),
         this, unionDelegationTokenManager);
+  }
+
+
+  public void clearGlobalToken() {
+    if (unionDelegationTokenManager != null) {
+      LOG.info("clear all cache of global token");
+      unionDelegationTokenManager.clearGlobalToken();
+    }
   }
 
   /**

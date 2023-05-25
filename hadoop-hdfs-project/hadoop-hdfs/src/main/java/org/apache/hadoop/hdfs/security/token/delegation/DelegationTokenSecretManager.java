@@ -352,11 +352,15 @@ public class DelegationTokenSecretManager
     currentTokens.remove(identifier);
   }
 
-  public int getGlobalTokenNum() {
+  public long getGlobalTokenNum() {
     if (unionDelegationTokenManager != null) {
       return unionDelegationTokenManager.getGlobalTokenNum();
     }
     return 0;
+  }
+
+  public long getCurrentTokenNum() {
+    return currentTokens.size();
   }
 
   public int getPendingTokenNum() {
@@ -365,7 +369,35 @@ public class DelegationTokenSecretManager
     }
     return 0;
   }
-  
+
+  public long getPullTokenOps() {
+    if (unionDelegationTokenManager != null) {
+      return unionDelegationTokenManager.getPullTokenOps();
+    }
+    return 0;
+  }
+
+  public long getUpdateTokenOps() {
+    if (unionDelegationTokenManager != null) {
+      return unionDelegationTokenManager.getUpdateTokenOps();
+    }
+    return 0;
+  }
+
+  public long getCancelTokenOps() {
+    if (unionDelegationTokenManager != null) {
+      return unionDelegationTokenManager.getCancelTokenOps();
+    }
+    return 0;
+  }
+
+  public long getUnSuccessTokenOps() {
+    if (unionDelegationTokenManager != null) {
+      return unionDelegationTokenManager.getUnSuccessTokenOps();
+    }
+    return 0;
+  }
+
   /**
    * Returns the number of delegation keys currently stored.
    * @return number of delegation keys

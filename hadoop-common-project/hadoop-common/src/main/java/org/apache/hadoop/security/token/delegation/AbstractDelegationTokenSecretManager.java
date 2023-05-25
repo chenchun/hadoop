@@ -779,10 +779,6 @@ extends AbstractDelegationTokenIdentifier>
           }
           if (lastTokenCacheCleanup + tokenRemoverScanInterval < now) {
             removeExpiredToken();
-            if (unionDelegationTokenManager != null) {
-              // remove global cached token
-              unionDelegationTokenManager.removeExpiredToken();
-            }
             lastTokenCacheCleanup = now;
           }
           try {
