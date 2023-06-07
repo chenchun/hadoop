@@ -48,6 +48,7 @@ public class AuthConfigureHolder {
       ProtocolPolicyManagement();
   private static int TAUTH_SASL_VERSION = 1;
   private static boolean REGULAR_USERNAME_ENABLE = false;
+
   private final static String IRREGULAR_USER_PREFIX = "tdw_";
   private static boolean REGULAR_USER_UNIFY_PERMISSION_ENABLE = true;
   // config for union token, default is 20 ms

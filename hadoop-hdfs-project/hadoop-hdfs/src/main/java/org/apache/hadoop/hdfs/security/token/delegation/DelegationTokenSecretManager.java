@@ -153,7 +153,7 @@ public class DelegationTokenSecretManager
    */
   public synchronized long getTokenExpiryTime(
       DelegationTokenIdentifier dtId) throws IOException {
-    DelegationTokenInformation info = currentTokens.get(dtId);
+    DelegationTokenInformation info = getTokenInfo(dtId);
     if (info != null) {
       return info.getRenewDate();
     } else {
@@ -291,10 +291,11 @@ public class DelegationTokenSecretManager
     if (identifier.getSequenceNumber() > this.delegationTokenSequenceNumber) {
       this.delegationTokenSequenceNumber = identifier.getSequenceNumber();
     }
-    if (currentTokens.get(identifier) == null) {
-      currentTokens.put(identifier, new DelegationTokenInformation(expiryTime,
-          password, getTrackingIdIfEnabled(identifier)));
-    } else {
+    if (getTokenFromCache(identifier) == null) {
+      storeTokenToCache(identifier, new DelegationTokenInformation(expiryTime,
+              password, getTrackingIdIfEnabled(identifier)));
+      // no need to throw exception if token is in global
+    } else if (!identifier.isUnion()){
       throw new IOException(
           "Same delegation token being added twice; invalid entry in fsimage or editlogs");
     }

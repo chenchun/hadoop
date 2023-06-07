@@ -43,6 +43,7 @@ import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.metrics2.util.Metrics2Util.NameValuePair;
 import org.apache.hadoop.metrics2.util.Metrics2Util.TopN;
+import org.apache.hadoop.security.AbstractAuthTokenDelegationManager;
 import org.apache.hadoop.security.AccessControlException;
 import org.apache.hadoop.security.AuthConfigureHolder;
 import org.apache.hadoop.security.HadoopKerberosName;
@@ -183,6 +184,9 @@ extends AbstractDelegationTokenIdentifier>
     allKeys.clear();
     setDelegationTokenSeqNum(0);
     currentTokens.clear();
+    if (unionDelegationTokenManager != null) {
+      unionDelegationTokenManager.clearGlobalToken();
+    }
   }
 
   /**
@@ -323,17 +327,32 @@ extends AbstractDelegationTokenIdentifier>
    * based implementations
    */
   protected DelegationTokenInformation getTokenInfo(TokenIdent ident) {
-    DelegationTokenInformation tokenInformation = currentTokens.get(ident);
-    if (tokenInformation == null && ident.isUnion()) {
+    DelegationTokenInformation tokenInformation = null;
+    if (ident.isUnion() && isUnionTokenEnable()) {
       TokenInformation globalTokenInfo = unionDelegationTokenManager.getToken(ident.getId(),
           unionDelegationTokenManager.getConverter().toId(ident));
       if (globalTokenInfo != null) {
+        // already get token from remote db, clear local token cache.
+        currentTokens.remove(ident);
         tokenInformation = unionDelegationTokenManager.getConverter().toInfo(globalTokenInfo);
       } else {
         LOG.warn("Cannot get global info for " + ident);
       }
+    } else {
+      tokenInformation = currentTokens.get(ident);
     }
     return tokenInformation;
+  }
+
+  protected DelegationTokenInformation getTokenFromCache(TokenIdent ident) {
+    if (ident.isUnion() && isUnionTokenEnable()) {
+      AbstractAuthTokenDelegationManager.GlobalToken token = unionDelegationTokenManager.getCacheToken(ident.getId());
+      if (token != null && token.getTokenInfo() != null) {
+        return unionDelegationTokenManager.getConverter().toInfo(token.getTokenInfo());
+      }
+      return null;
+    }
+    return currentTokens.get(ident);
   }
 
   /**
@@ -342,9 +361,36 @@ extends AbstractDelegationTokenIdentifier>
    */
   protected void storeToken(TokenIdent ident,
       DelegationTokenInformation tokenInfo) throws IOException {
-    currentTokens.put(ident, tokenInfo);
+    // if only remote recovery, then don't use local cache currentTokens to store.
+    storeTokenToCache(ident, tokenInfo);
+
     addTokenForOwnerStats(ident);
     storeNewToken(ident, tokenInfo.getRenewDate());
+  }
+
+  protected void storeTokenToCache(TokenIdent ident,
+                                 DelegationTokenInformation tokenInfo) {
+    if (isUnionTokenEnable() && ident.isUnion()) {
+      AbstractAuthTokenDelegationManager.GlobalToken globalToken =
+              new AbstractAuthTokenDelegationManager.GlobalToken(
+                      unionDelegationTokenManager.getConverter().toId(ident),
+                      unionDelegationTokenManager.getConverter().toInfo(tokenInfo));
+      unionDelegationTokenManager.storeCacheToken(ident.getId(), globalToken);
+    } else {
+      currentTokens.put(ident, tokenInfo);
+    }
+  }
+
+
+  public void storeTokenFromFile(TokenIdent ident,
+                            DelegationTokenInformation tokenInfo) throws IOException {
+    if (getTokenInfo(ident) == null) {
+      storeTokenToCache(ident, tokenInfo);
+      addTokenForOwnerStats(ident);
+      storeNewToken(ident, tokenInfo.getRenewDate());
+    } else {
+      LOG.warn("storeTokenFromFile ident exists in memory " + ident);
+    }
   }
 
   /**
@@ -353,7 +399,7 @@ extends AbstractDelegationTokenIdentifier>
    */
   protected void updateToken(TokenIdent ident,
       DelegationTokenInformation tokenInfo) throws IOException {
-    currentTokens.put(ident, tokenInfo);
+    storeTokenToCache(ident, tokenInfo);
     updateStoredToken(ident, tokenInfo.getRenewDate());
     if (isUnionTokenEnable() && ident.isUnion()) {
       unionDelegationTokenManager.updateToken(
@@ -392,11 +438,11 @@ extends AbstractDelegationTokenIdentifier>
     if (identifier.getSequenceNumber() > getDelegationTokenSeqNum()) {
       setDelegationTokenSeqNum(identifier.getSequenceNumber());
     }
-    if (getTokenInfo(identifier) == null) {
-      currentTokens.put(identifier, new DelegationTokenInformation(renewDate,
+    if (getTokenFromCache(identifier) == null) {
+      storeTokenToCache(identifier, new DelegationTokenInformation(renewDate,
           password, getTrackingIdIfEnabled(identifier)));
       addTokenForOwnerStats(identifier);
-    } else {
+    } else if (!identifier.isUnion()){
       throw new IOException("Same delegation token being added twice: "
           + formatTokenId(identifier));
     }

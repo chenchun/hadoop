@@ -1,10 +1,9 @@
 package org.apache.hadoop.security;
 
-import com.github.benmanes.caffeine.cache.CacheLoader;
-import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.benmanes.caffeine.cache.LoadingCache;
-import com.github.benmanes.caffeine.cache.RemovalCause;
 import com.google.common.base.Preconditions;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.RemovalCause;
 import com.tencent.tdw.security.authentication.tool.TokenUtil;
 import com.tencent.tdw.security.beans.Token;
 import com.tencent.tdw.security.beans.TokenIdent;
@@ -36,7 +35,7 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
   private Thread tokenAsyncThread;
   private final BlockingQueue<TokenOperation> tokenQueue;
   private final AtomicLong currentGettingRequests = new AtomicLong(0);
-  private final LoadingCache<Long, GlobalToken> globalTokens;
+  private final Cache<Long, GlobalToken> globalTokens;
   private final Snowflake snowflake;
   private static final String FAKE = "THIS_IS_FAKE";
   private static final TokenInformation FAKE_TOKEN_INFO = new TokenInformation(-1, "", "", FAKE);
@@ -50,31 +49,11 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
         .expireAfterAccess(maxIdleTime, TimeUnit.MILLISECONDS)
         .maximumSize(maxTokenCacheNum)
         .removalListener((Long k, GlobalToken v, RemovalCause c) -> {
-              if (LOG.isDebugEnabled()) {
-                LOG.debug("Removing " + k + " with " + v + " because of " + c);
-              }
-            })
-        .build(new CacheLoader<Long, GlobalToken>() {
-          @Override
-          public @Nullable GlobalToken load(Long keyLong) {
-            try {
-              // since this is a heavy rpc, we should limit the
-              // max thread of getting token from global
-              if (currentGettingRequests.incrementAndGet() >
-                      AuthConfigureHolder.getUnionTokenMaxGettingRequest()) {
-                LOG.warn("Concurrent requesting to token exceed max for " + keyLong);
-                return null;
-              }
-              Token remoteToken = pullToken(keyLong);
-              if (remoteToken != null) {
-                return new GlobalToken(remoteToken.getTokenId(), remoteToken.getTokenInfo());
-              }
-            } finally {
-              currentGettingRequests.decrementAndGet();
-            }
-            return null;
+          if (LOG.isDebugEnabled()) {
+            LOG.debug("Removing " + k + " with " + v + " because of " + c);
           }
-        });
+        }).build();
+
   }
 
   private int convertToWorkerId(String serviceId) {
@@ -191,11 +170,11 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
     while (token == null && count < MAX_RETRY_TIME) {
       try {
         token = TokenUtil.pull(globalId);
+        pullTokenOps.incrementAndGet();
         if (token != null) {
           LOG.info("Pulled token:" + globalId + "-" + token);
           return token;
         }
-        pullTokenOps.incrementAndGet();
       } catch (Exception e) {
         LOG.error("Pull globalToken failed", e);
       }
@@ -206,6 +185,14 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
       count += 1;
     }
     return null;
+  }
+
+  public void storeCacheToken(long globalId, GlobalToken token) {
+    globalTokens.put(globalId, token);
+  }
+
+  public GlobalToken getCacheToken(long globalId) {
+    return globalTokens.getIfPresent(globalId);
   }
 
   public void cancelToken(long globalId) {
@@ -238,21 +225,28 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
   }
 
   public TokenInformation getToken(long tokenId, TokenIdent identifier) {
-    return getToken(tokenId, identifier, false);
-  }
-
-  public TokenInformation getToken(long tokenId, TokenIdent identifier, boolean isRetry) {
-    GlobalToken token = null;
-    token = globalTokens.get(tokenId);
     long now = System.currentTimeMillis();
-    if (token == null || token.getTokenInfo() == null ||
-        token.getTokenInfo().getRenewDate() < now) {
-      if (!isRetry) {
-        LOG.warn(String.format("Cannot find %s with %s in cache or remote or expired, try again",
-            tokenId, identifier));
-        globalTokens.invalidate(tokenId);
-        return getToken(tokenId, identifier, true);
+    GlobalToken token = globalTokens.getIfPresent(tokenId);
+
+    // token is not in cache or token is out of date
+    if (token == null || token.getTokenInfo() == null || token.getTokenInfo().getRenewDate() < now) {
+      try {
+        // since this is a heavy rpc, we should limit the max thread of getting token from global
+        if (currentGettingRequests.incrementAndGet() > AuthConfigureHolder.getUnionTokenMaxGettingRequest()) {
+          LOG.warn("Concurrent requesting to token exceed max for " + tokenId + "-" + identifier);
+          return null;
+        }
+        Token remoteToken = pullToken(tokenId);
+        if (remoteToken != null) {
+          token = new GlobalToken(remoteToken.getTokenId(), remoteToken.getTokenInfo());
+          globalTokens.put(tokenId, token);
+        }
+      } finally {
+        currentGettingRequests.decrementAndGet();
       }
+    }
+    if (token == null || token.getTokenInfo() == null) {
+      LOG.warn(String.format("Cannot find %s with %s in cache or remote", tokenId, identifier));
       return null;
     }
     return token.getTokenInfo();
@@ -328,12 +322,12 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
   }
 
 
-  static class GlobalToken extends Token {
+  public static class GlobalToken extends Token {
 
     private long syncTime;
 
-    GlobalToken(TokenIdent tokenId,
-                TokenInformation tokenInfo) {
+    public GlobalToken(TokenIdent tokenId,
+                       TokenInformation tokenInfo) {
       super(tokenId, tokenInfo);
       this.syncTime = System.currentTimeMillis();
     }
