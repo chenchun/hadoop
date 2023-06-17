@@ -483,6 +483,10 @@ public class YarnConfiguration extends Configuration {
     7*24*60*60*1000; // 7 days
 
 
+
+  public static final String  RM_DFS_DELEGATION_TOKEN_RENEW_INTERVAL_KEY = "yarn.dfs.delegation.token.renew-interval";
+  public static final long    RM_DFS_DELEGATION_TOKEN_RENEW_INTERVAL_DEFAULT = 24*60*60*1000;  // 1 day
+
   public static final String RM_DT_RENEWER_THREAD_TIMEOUT =
       RM_PREFIX + "delegation-token-renewer.thread-timeout";
   public static final long DEFAULT_RM_DT_RENEWER_THREAD_TIMEOUT =

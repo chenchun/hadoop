@@ -77,6 +77,8 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import static org.apache.hadoop.yarn.conf.YarnConfiguration.RM_DFS_DELEGATION_TOKEN_RENEW_INTERVAL_DEFAULT;
+import static org.apache.hadoop.yarn.conf.YarnConfiguration.RM_DFS_DELEGATION_TOKEN_RENEW_INTERVAL_KEY;
 
 /**
  * Service to renew application delegation tokens.
@@ -122,6 +124,8 @@ public class DelegationTokenRenewer extends AbstractService {
   private long credentialsValidTimeRemaining;
   private long tokenRenewerThreadTimeout;
   private long tokenRenewerThreadRetryInterval;
+
+  private long dfsTokenRenewInterval;
   private int tokenRenewerThreadRetryMaxAttempts;
 
   private Set<String> blacklistServiceTokens;
@@ -159,6 +163,8 @@ public class DelegationTokenRenewer extends AbstractService {
     this.credentialsValidTimeRemaining =
         conf.getLong(RM_SYSTEM_CREDENTIALS_VALID_TIME_REMAINING,
           DEFAULT_RM_SYSTEM_CREDENTIALS_VALID_TIME_REMAINING);
+    this.dfsTokenRenewInterval = conf.getLong(RM_DFS_DELEGATION_TOKEN_RENEW_INTERVAL_KEY,
+            RM_DFS_DELEGATION_TOKEN_RENEW_INTERVAL_DEFAULT);
     tokenRenewerThreadTimeout =
         conf.getTimeDuration(YarnConfiguration.RM_DT_RENEWER_THREAD_TIMEOUT,
             YarnConfiguration.DEFAULT_RM_DT_RENEWER_THREAD_TIMEOUT,
@@ -291,6 +297,7 @@ public class DelegationTokenRenewer extends AbstractService {
     public RenewalTimerTask timerTask;
     public volatile boolean shouldCancelAtEnd;
     public long maxDate;
+    public long issueDate;
     public String user;
 
     public DelegationTokenToRenew(Collection<ApplicationId> applicationIds,
@@ -304,6 +311,7 @@ public class DelegationTokenRenewer extends AbstractService {
           AbstractDelegationTokenIdentifier identifier =
               (AbstractDelegationTokenIdentifier) token.decodeIdentifier();
           maxDate = identifier.getMaxDate();
+          issueDate = identifier.getIssueDate();
         } catch (IOException e) {
           throw new YarnRuntimeException(e);
         }
@@ -511,8 +519,18 @@ public class DelegationTokenRenewer extends AbstractService {
         if (dttr == null) {
           dttr = new DelegationTokenToRenew(Arrays.asList(applicationId), token,
               getConfig(), now, shouldCancelAtEnd, evt.getUser());
+          if (token.getKind().equals(HDFS_DELEGATION_KIND)) {
+            long renewTime = dttr.issueDate + dfsTokenRenewInterval;
+            dttr.expirationDate = renewTime;
+            if (LOG.isDebugEnabled()) {
+              LOG.debug(token + " is hdfs delegation, calculate renew date manually" + renewTime);
+            }
+          }
           try {
-            renewToken(dttr);
+            // if expiration date not greater than now, renew immediately
+            if (dttr.expirationDate <= now) {
+              renewToken(dttr);
+            }
           } catch (IOException ioe) {
             if (ioe instanceof AccessControlException && ioe.getMessage().contains("with non-matching renewer")) {
               LOG.warn(dttr.token + " is not renewed by rm");
@@ -628,6 +646,13 @@ public class DelegationTokenRenewer extends AbstractService {
       return false;
     }
     Text renewer = identifier.getRenewer();
+    // in hdfs token, renewer user should equal with login user
+    if (token.getKind().equals(HDFS_DELEGATION_KIND)) {
+      if (renewer != null && !renewer.toString().equals(UserGroupInformation.getLoginUser().getUserName())) {
+        LOG.warn("Token " + token + " is not renewed by " + UserGroupInformation.getLoginUser().getUserName());
+        return true;
+      }
+    }
     return (renewer != null && renewer.toString().equals(""));
   }
 
