@@ -47,6 +47,7 @@ import org.apache.hadoop.yarn.api.records.ContainerId;
 import org.apache.hadoop.yarn.api.records.ContainerStatus;
 import org.apache.hadoop.yarn.api.records.NodeId;
 import org.apache.hadoop.yarn.api.records.NodeState;
+import org.apache.hadoop.yarn.api.records.Priority;
 import org.apache.hadoop.yarn.api.records.QueueACL;
 import org.apache.hadoop.yarn.api.records.QueueInfo;
 import org.apache.hadoop.yarn.api.records.QueueUserACLInfo;
@@ -2102,5 +2103,45 @@ public class FairScheduler extends
 
   public float getReservableNodesRatio() {
     return reservableNodesRatio;
+  }
+
+  @Override
+  public Priority checkAndGetApplicationPriority(Priority priorityFromContext,
+                                            String user, String queueName, ApplicationId applicationId) {
+    SchedulerApplication<FSAppAttempt> app = applications.get(applicationId);
+    if (app == null) {
+      return Priority.newInstance(0);
+    }
+    FSAppAttempt appAttempt = app.getCurrentAppAttempt();
+    if (appAttempt == null) {
+      return Priority.newInstance(0);
+    }
+
+    return appAttempt.getPriority();
+  }
+
+  @Override
+  public void updateApplicationPriority(Priority priority,
+            ApplicationId appId) {
+    SchedulerApplication<FSAppAttempt> app = applications.get(appId);
+    if (app == null) {
+      LOG.warn("set application priority failed, no scheduler app," + appId.toString());
+      throw new RuntimeException("could not find scheduler app");
+    }
+
+    FSAppAttempt appAttempt = app.getCurrentAppAttempt();
+    if (appAttempt == null) {
+      LOG.warn("set application priority failed, no scheduler app attempt," + appId.toString());
+      throw new RuntimeException("could not find scheduler app attempt");
+    }
+
+    synchronized (appAttempt) {
+      appAttempt.setPriority(priority);
+      // todo store priority into rm state store
+      RMApp rmApp = rmContext.getRMApps().get(appId);
+      if (rmApp != null) {
+        rmApp.getApplicationSubmissionContext().setPriority(priority);
+      }
+    }
   }
 }

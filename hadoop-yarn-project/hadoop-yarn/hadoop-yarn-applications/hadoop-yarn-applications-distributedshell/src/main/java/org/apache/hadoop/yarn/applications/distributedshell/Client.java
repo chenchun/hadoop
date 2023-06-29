@@ -356,7 +356,7 @@ public class Client {
     }
 
     appName = cliParser.getOptionValue("appname", "DistributedShell");
-    amPriority = Integer.parseInt(cliParser.getOptionValue("priority", "0"));
+    amPriority = Integer.parseInt(cliParser.getOptionValue("priority", "1"));
     amQueue = cliParser.getOptionValue("queue", "default");
     amMemory = Integer.parseInt(cliParser.getOptionValue("master_memory", "100"));
     amVCores = Integer.parseInt(cliParser.getOptionValue("master_vcores", "1"));

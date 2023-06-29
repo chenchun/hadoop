@@ -155,7 +155,9 @@ extends ApplicationSubmissionContext {
       return this.priority;
     }
     if (!p.hasPriority()) {
-      return null;
+      // FIXME: for compatible, we return default priority instead of null now.
+      return Priority.newInstance(1);
+      // return null;
     }
     this.priority = convertFromProtoFormat(p.getPriority());
     return this.priority;
