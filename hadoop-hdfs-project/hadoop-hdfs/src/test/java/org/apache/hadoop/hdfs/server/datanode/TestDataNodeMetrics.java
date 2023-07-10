@@ -30,8 +30,6 @@ import java.lang.management.ManagementFactory;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.List;
-import java.util.ArrayList;
-import java.net.InetSocketAddress;
 
 import com.google.common.base.Supplier;
 import com.google.common.collect.Lists;
@@ -42,9 +40,6 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FSDataOutputStream;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
-import org.apache.hadoop.hdfs.client.impl.BlockReaderRemote;
-import org.apache.hadoop.hdfs.DFSInputStream;
-import org.apache.hadoop.hdfs.DFSClient;
 import org.apache.hadoop.hdfs.DFSConfigKeys;
 import org.apache.hadoop.hdfs.DFSOutputStream;
 import org.apache.hadoop.hdfs.DFSTestUtil;
@@ -65,7 +60,6 @@ import org.mockito.Mockito;
 
 import javax.management.MBeanServer;
 import javax.management.ObjectName;
-import javax.xml.crypto.Data;
 
 public class TestDataNodeMetrics {
   private static final Log LOG = LogFactory.getLog(TestDataNodeMetrics.class);
@@ -341,222 +335,6 @@ public class TestDataNodeMetrics {
       }
     }
   }
-
-  @Test
-  public void testDatanodeReadSlowBlackList() throws Exception {
-    Configuration conf = new HdfsConfiguration();
-    conf.setLong(DFSConfigKeys.DFS_HEARTBEAT_INTERVAL_KEY, 1L);
-    conf.setLong(HdfsClientConfigKeys.Retry.WINDOW_BASE_KEY, 1);
-    conf.setBoolean(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_BLACKLIST, true);
-    conf.setLong(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_COUNT_MAX, 3);
-    conf.setLong(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_COST_MAX, 20); // 20ms
-    conf.setLong(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_THRESHOLD, 70); //  > 70% , will add black list
-    MiniDFSCluster cluster =
-            new MiniDFSCluster.Builder(conf).numDataNodes(2).build();
-    DistributedFileSystem fs = cluster.getFileSystem();
-    InetSocketAddress addr = new InetSocketAddress("localhost",
-            cluster.getNameNodePort());
-    DFSClient dfsClient = new DFSClient(addr, conf);
-    DFSInputStream fin = null;
-    FSDataOutputStream fout = null;
-    DatanodeInfo prevDNInfo = null;
-    DatanodeInfo currDNInfo = null;
-    final int BLOCK_SIZE = 1024 * 1024;
-    final int numOfBlocks = 24;
-    final int fileLength = numOfBlocks * BLOCK_SIZE;
-    final String fileName = "/test_read_slow_blacklist";
-    Path filePath = new Path(fileName);
-    fout = fs.create(filePath);
-    fout.write(new byte[(fileLength)]);
-    fout.close();
-
-    final int chunkReadSize = BLOCK_SIZE / 4;
-    byte[] readBuffer = new byte[chunkReadSize];
-    fin = dfsClient.open(fileName);
-
-    BlockReaderRemote.readSlowInjectTimeout(100);
-
-    int i = 0;
-    // make sure
-    while (i < 4) {
-      long len = fin.read(readBuffer);
-      i++;
-      if (prevDNInfo == null) {
-        prevDNInfo = fin.getCurrentDatanode();
-        assertNotNull("current FIS datanode is null", prevDNInfo);
-      }
-    }
-    currDNInfo = fin.getCurrentDatanode();
-    fin.close();
-    assertNotEquals("should change datanode",
-            prevDNInfo, currDNInfo);
-    ArrayList<DatanodeInfo> dns = BlockReaderRemote.getAllBlackListDN();
-    assertEquals("", 1, dns.size());
-    DatanodeInfo blackListDn = dns.get(0);
-    assertEquals("first datanode should be in black list",
-            prevDNInfo, blackListDn);
-  }
-  @Test
-  public void testDatanodeReadSlowBlackListWithKeepLastOne() throws Exception {
-    Configuration conf = new HdfsConfiguration();
-    conf.setLong(DFSConfigKeys.DFS_HEARTBEAT_INTERVAL_KEY, 1L);
-    conf.setLong(HdfsClientConfigKeys.Retry.WINDOW_BASE_KEY, 1);
-    conf.setBoolean(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_BLACKLIST, true);
-    conf.setLong(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_COUNT_MAX, 3);
-    conf.setLong(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_COST_MAX, 20); // 20ms
-    conf.setLong(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_THRESHOLD, 70); //  > 70% , will add black list
-    MiniDFSCluster cluster =
-            new MiniDFSCluster.Builder(conf).numDataNodes(3).build();
-    DistributedFileSystem fs = cluster.getFileSystem();
-    InetSocketAddress addr = new InetSocketAddress("localhost",
-            cluster.getNameNodePort());
-    DFSClient dfsClient = new DFSClient(addr, conf);
-    DFSInputStream fin = null;
-    FSDataOutputStream fout = null;
-    DatanodeInfo prevDNInfo = null;
-    DatanodeInfo currDNInfo = null;
-    ArrayList<DatanodeInfo> blackList = new ArrayList<DatanodeInfo>();
-    final int BLOCK_SIZE = 1024 * 1024;
-    final int numOfBlocks = 24;
-    final int fileLength = numOfBlocks * BLOCK_SIZE;
-    final String fileName = "/test_read_slow_blacklist";
-    Path filePath = new Path(fileName);
-    fout = fs.create(filePath);
-    fout.write(new byte[(fileLength)]);
-    fout.close();
-
-    final int chunkReadSize = BLOCK_SIZE / 4;
-    byte[] readBuffer = new byte[chunkReadSize];
-    fin = dfsClient.open(fileName);
-
-    BlockReaderRemote.readSlowInjectTimeout(100);
-    int i = 0;
-    // make sure
-    while (i < 20) {
-      long len = fin.read(readBuffer);
-      i++;
-      if (prevDNInfo == null) {
-        prevDNInfo = fin.getCurrentDatanode();
-        assertNotNull("current FIS datanode is null", prevDNInfo);
-      }
-    }
-    currDNInfo = fin.getCurrentDatanode();
-    fin.close();
-    assertNotEquals("should change datanode",
-            prevDNInfo, currDNInfo);
-    ArrayList<DatanodeInfo> dns = BlockReaderRemote.getAllBlackListDN();
-    assertEquals("", 2, dns.size());
-  }
-  @Test
-  public void testDatanodeReadSlowBlackListDisable() throws Exception {
-    Configuration conf = new HdfsConfiguration();
-    conf.setLong(DFSConfigKeys.DFS_HEARTBEAT_INTERVAL_KEY, 1L);
-    conf.setLong(HdfsClientConfigKeys.Retry.WINDOW_BASE_KEY, 1);
-    conf.setLong(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_COUNT_MAX, 3);
-    conf.setLong(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_COST_MAX, 20); // 20ms
-    conf.setLong(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_THRESHOLD, 70); //  > 70% , will add black list
-    MiniDFSCluster cluster =
-            new MiniDFSCluster.Builder(conf).numDataNodes(2).build();
-    DistributedFileSystem fs = cluster.getFileSystem();
-    InetSocketAddress addr = new InetSocketAddress("localhost",
-            cluster.getNameNodePort());
-    DFSClient dfsClient = new DFSClient(addr, conf);
-    DFSInputStream fin = null;
-    FSDataOutputStream fout = null;
-    DatanodeInfo prevDNInfo = null;
-    DatanodeInfo currDNInfo = null;
-    final int BLOCK_SIZE = 1024 * 1024;
-    final int numOfBlocks = 24;
-    final int fileLength = numOfBlocks * BLOCK_SIZE;
-    final String fileName = "/test_read_slow_blacklist";
-    Path filePath = new Path(fileName);
-    fout = fs.create(filePath);
-    fout.write(new byte[(fileLength)]);
-    fout.close();
-
-    final int chunkReadSize = BLOCK_SIZE / 4;
-    byte[] readBuffer = new byte[chunkReadSize];
-    fin = dfsClient.open(fileName);
-
-    BlockReaderRemote.readSlowInjectTimeout(100);
-
-    int i = 0;
-    // make sure
-    while (i < 4) {
-      long len = fin.read(readBuffer);
-      i++;
-      if (prevDNInfo == null) {
-        prevDNInfo = fin.getCurrentDatanode();
-        assertNotNull("current FIS datanode is null", prevDNInfo);
-      }
-    }
-    currDNInfo = fin.getCurrentDatanode();
-    fin.close();
-    assertEquals("should not change datanode",
-            prevDNInfo, currDNInfo);
-    ArrayList<DatanodeInfo> dns = BlockReaderRemote.getAllBlackListDN();
-    assertEquals("", 0, dns.size());
-  }
-  @Test
-  public void testDatanodeReadSlowAllInBlackList() throws Exception {
-    Configuration conf = new HdfsConfiguration();
-    conf.setLong(DFSConfigKeys.DFS_HEARTBEAT_INTERVAL_KEY, 1L);
-    conf.setLong(HdfsClientConfigKeys.Retry.WINDOW_BASE_KEY, 1);
-    conf.setBoolean(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_BLACKLIST, true);
-    conf.setLong(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_COUNT_MAX, 3);
-    conf.setLong(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_COST_MAX, 20); // 20ms
-    conf.setLong(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_THRESHOLD, 70); //  > 70% , will add black list
-    MiniDFSCluster cluster =
-            new MiniDFSCluster.Builder(conf).numDataNodes(3).build();
-    DistributedFileSystem fs = cluster.getFileSystem();
-    InetSocketAddress addr = new InetSocketAddress("localhost",
-            cluster.getNameNodePort());
-    DFSClient dfsClient = new DFSClient(addr, conf);
-    DFSInputStream fin = null;
-    FSDataOutputStream fout = null;
-    DatanodeInfo prevDNInfo = null;
-    DatanodeInfo currDNInfo = null;
-    final int BLOCK_SIZE = 1024 * 1024;
-    final int numOfBlocks = 24;
-    final int fileLength = numOfBlocks * BLOCK_SIZE;
-    final String fileName = "/test_read_slow_blacklist";
-    Path filePath = new Path(fileName);
-    fout = fs.create(filePath);
-    fout.write(new byte[(fileLength)]);
-    fout.close();
-
-    final int chunkReadSize = BLOCK_SIZE / 4;
-    byte[] readBuffer = new byte[chunkReadSize];
-
-    fin = dfsClient.open(fileName);
-    BlockReaderRemote.readSlowInjectTimeout(100);
-
-    long len = fin.read(readBuffer);
-    // add all dns to black list
-    DatanodeInfo [] datanodes = fin.getCurrentLocatedBlock().getLocations();
-    for (int i=0; i< datanodes.length; i++) {
-      BlockReaderRemote.putBlockList(datanodes[i], true);
-    }
-    assertEquals("", 3, BlockReaderRemote.getAllBlackListDN().size());
-
-    int i = 0;
-    // make sure
-    while (i < 10) {
-      len = fin.read(readBuffer);
-      i++;
-      if (prevDNInfo == null) {
-        prevDNInfo = fin.getCurrentDatanode();
-        assertNotNull("current FIS datanode is null", prevDNInfo);
-      }
-    }
-    currDNInfo = fin.getCurrentDatanode();
-    fin.close();
-    assertEquals("should not change datanode",
-            prevDNInfo, currDNInfo);
-    ArrayList<DatanodeInfo> dns = BlockReaderRemote.getAllBlackListDN();
-    assertEquals("", 3, dns.size());
-  }
-
 
   @Test
   public void testDNShouldNotDeleteBlockONTooManyOpenFiles()

@@ -67,7 +67,6 @@ import org.apache.hadoop.fs.ReadOption;
 import org.apache.hadoop.fs.StorageType;
 import org.apache.hadoop.hdfs.DFSUtilClient.CorruptedBlocks;
 import org.apache.hadoop.hdfs.client.impl.BlockReaderFactory;
-import org.apache.hadoop.hdfs.client.impl.BlockReaderRemote;
 import org.apache.hadoop.hdfs.client.impl.DfsClientConf;
 import org.apache.hadoop.hdfs.protocol.BlockType;
 import org.apache.hadoop.hdfs.protocol.ClientDatanodeProtocol;
@@ -402,11 +401,6 @@ public class DFSInputStream extends FSInputStream
     return currentLocatedBlock.getBlock();
   }
 
-  @VisibleForTesting
-  public LocatedBlock getCurrentLocatedBlock() {
-    return currentLocatedBlock;
-  }
-
   /**
    * Return collection of blocks that has already been located.
    */
@@ -540,18 +534,6 @@ public class DFSInputStream extends FSInputStream
     }
   }
 
-  private boolean allInBlackList(LocatedBlock block) {
-    Collection<DatanodeInfo> ignoredNodes = BlockReaderRemote.getAllBlackListDN();
-    DatanodeInfo[] nodes = block.getLocations();
-    int numInBlackList = 0;
-    for (int i=0; i< nodes.length;i++) {
-      if (ignoredNodes.contains(nodes[i])) {
-        numInBlackList ++;
-      }
-    }
-    return numInBlackList >= nodes.length;
-  }
-
   /**
    * Open a DataInputStream to a DataNode so that it can be read from.
    * We get block ID and the IDs of the destinations at startup, from the namenode.
@@ -587,15 +569,8 @@ public class DFSInputStream extends FSInputStream
       this.currentLocatedBlock = targetBlock;
 
       long offsetIntoBlock = target - targetBlock.getStartOffset();
-      // If all DNS are listed in a blacklist, it should be ensured that at least one DNS is available.
-      Collection<DatanodeInfo> ignoredNodes = null;
-      if (allInBlackList(targetBlock)) {
-        ignoredNodes = BlockReaderRemote.getAllBlackListDN();
-        DatanodeInfo[] nodes = targetBlock.getLocations();
-        ignoredNodes.remove(nodes[0]);
-      }
 
-      DNAddrPair retval = chooseDataNode(targetBlock, ignoredNodes);
+      DNAddrPair retval = chooseDataNode(targetBlock, null);
       chosenNode = retval.info;
       InetSocketAddress targetAddr = retval.addr;
       StorageType storageType = retval.storageType;
@@ -610,8 +585,6 @@ public class DFSInputStream extends FSInputStream
           DFSClient.LOG.info("Successfully connected to " + targetAddr +
                              " for " + targetBlock.getBlock());
         }
-        blockReader.setPolicy(true);
-        blockReader.setBlock(targetBlock);
         return chosenNode;
       } catch (IOException ex) {
         checkInterrupted(ex);
@@ -787,8 +760,7 @@ public class DFSInputStream extends FSInputStream
         try {
           // currentNode can be left as null if previous read had a checksum
           // error on the same block. See HDFS-3067
-          if (pos > blockEnd || currentNode == null
-                  || (BlockReaderRemote.isInBlockList(currentNode) && !allInBlackList(this.currentLocatedBlock))) {
+          if (pos > blockEnd || currentNode == null) {
             currentNode = blockSeekTo(pos);
           }
           int realLen = (int) Math.min(len, (blockEnd - pos + 1L));

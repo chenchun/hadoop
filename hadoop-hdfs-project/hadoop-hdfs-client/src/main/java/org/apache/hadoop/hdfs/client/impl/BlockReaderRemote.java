@@ -25,25 +25,16 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.channels.ReadableByteChannel;
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
-import java.util.Collection;
 
-import com.google.common.cache.Cache;
-import com.google.common.cache.CacheBuilder;
 import org.apache.hadoop.classification.InterfaceAudience;
-import org.apache.hadoop.conf.Configuration;
-import org.apache.hadoop.hdfs.client.HdfsClientConfigKeys;
 import org.apache.hadoop.fs.ReadOption;
 import org.apache.hadoop.hdfs.BlockReader;
 import org.apache.hadoop.hdfs.PeerCache;
 import org.apache.hadoop.hdfs.net.Peer;
 import org.apache.hadoop.hdfs.protocol.DatanodeID;
-import org.apache.hadoop.hdfs.protocol.DatanodeInfo;
 import org.apache.hadoop.hdfs.protocol.ExtendedBlock;
-import org.apache.hadoop.hdfs.protocol.LocatedBlock;
 import org.apache.hadoop.hdfs.protocol.datatransfer.DataTransferProtoUtil;
 import org.apache.hadoop.hdfs.protocol.datatransfer.PacketHeader;
 import org.apache.hadoop.hdfs.protocol.datatransfer.PacketReceiver;
@@ -58,7 +49,6 @@ import org.apache.hadoop.hdfs.server.datanode.CachingStrategy;
 import org.apache.hadoop.hdfs.shortcircuit.ClientMmap;
 import org.apache.hadoop.security.token.Token;
 import org.apache.hadoop.util.DataChecksum;
-import org.apache.hadoop.util.Time;
 
 import com.google.common.annotations.VisibleForTesting;
 
@@ -187,49 +177,10 @@ public class BlockReaderRemote implements BlockReader {
 
     return nRead;
   }
-  private synchronized void checkResponse(long diff) {
-    if (!BlockReaderRemote.slowBlacklistEnable
-            || BlockReaderRemote.BlackListCache == null
-            || !isReplicate || block == null) { // ignore ec
-      return;
-    }
-    if (diff >= BlockReaderRemote.slowCostThreshold) {
-      RequestSlowTimes++;
-    }
-    RequestTotal++;
-    if (RequestTotal >= BlockReaderRemote.slowCountMax) {
-      if (100 * RequestSlowTimes / RequestTotal > BlockReaderRemote.slowThreshold) {
-        // make sure live datanode not less than 1
-        DatanodeInfo[] nodes = block.getLocations();
-        Collection<DatanodeInfo> dnList = BlockReaderRemote.getAllBlackListDN();
-        int liveCount = 0;
-        int blackListCount = 0;
-        for (int i = 0; i < nodes.length; i++) {
-          if (!dnList.contains(nodes[i])) {
-            liveCount ++;
-          } else {
-            blackListCount ++;
-          }
-        }
-        if (liveCount > 1) {
-          BlockReaderRemote.putBlockList((DatanodeInfo) datanodeID, true);
-          LOG.warn("block {} dn {} read latency {} > {}, add to block list",
-                  blockId, datanodeID, diff, BlockReaderRemote.slowCostThreshold);
-        } else {
-          LOG.warn("block {} dn {} read latency {} > {}, live datanode {} <= 1, blackListCount {}, recount",
-                  blockId, datanodeID, diff, BlockReaderRemote.slowCostThreshold, liveCount, blackListCount);
-        }
-      }
-      RequestSlowTimes = 0;
-      RequestTotal = 0;
-    }
-  }
-  public void readNextPacket() throws IOException {
-    long begin = Time.monotonicNow();
-    readSlowInjectTimeout();
+
+  private void readNextPacket() throws IOException {
     //Read packet headers.
     packetReceiver.receiveNextPacket(in);
-    long duration = Time.monotonicNow() - begin;
 
     PacketHeader curHeader = packetReceiver.getHeader();
     curDataSlice = packetReceiver.getDataSlice();
@@ -263,7 +214,6 @@ public class BlockReaderRemote implements BlockReader {
             filename, curHeader.getOffsetInBlock());
       }
       bytesNeededToFinish -= curHeader.getDataLen();
-      checkResponse(duration);
     }
 
     // First packet will include some data prior to the first byte
@@ -515,91 +465,5 @@ public class BlockReaderRemote implements BlockReader {
   @Override
   public int getNetworkDistance() {
     return networkDistance;
-  }
-
-  boolean isReplicate = false;
-  public int RequestSlowTimes= 0;
-  public int RequestTotal = 0;
-  public void setPolicy(boolean policy) {
-    isReplicate = policy;
-  }
-  LocatedBlock block = null;
-  public void setBlock(LocatedBlock block) {
-    this.block = block;
-  }
-  void readSlowInjectTimeout() {
-    if (BlockReaderRemote.injectTimeout == 0) {
-      return;
-    }
-    try {
-      Thread.sleep(injectTimeout);
-    } catch (Exception e) {}
-  }
-
-  public static boolean slowBlacklistEnable;
-  public static long slowCostThreshold;
-  public static int slowThreshold;
-  public static int slowCountMax;
-  public static long injectTimeout = 0;
-
-  public static Cache<DatanodeInfo, Boolean> BlackListCache = null;
-
-  public static void init(Configuration conf) {
-    slowBlacklistEnable = conf.getBoolean(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_BLACKLIST,
-            HdfsClientConfigKeys.DFS_CLIENT_READSLOW_BLACKLIST_DEFAULT);
-    if (!slowBlacklistEnable) {
-      return;
-    }
-    long entryExpiryPeriod = conf.getLong(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_BLACKLIST_ENTRY_EXPIRE,
-            HdfsClientConfigKeys.DFS_CLIENT_READSLOW_BLACKLIST_ENTRY_EXPIRE_DEFAULT);
-    slowCostThreshold = conf.getLong(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_COST_MAX,
-            HdfsClientConfigKeys.DFS_CLIENT_READSLOW_COST_MAX_DEFAULT);
-    slowCountMax = conf.getInt(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_COUNT_MAX,
-            HdfsClientConfigKeys.DFS_CLIENT_READSLOW_COUNT_MAX_DEFAULT);
-    slowThreshold = conf.getInt(HdfsClientConfigKeys.DFS_CLIENT_READSLOW_THRESHOLD,
-            HdfsClientConfigKeys.DFS_CLIENT_READSLOW_THRESHOLD_DEFAULT);
-    if (BlackListCache == null) {
-      synchronized (BlockReaderRemote.class) {
-        if (BlackListCache == null) {
-          BlackListCache = CacheBuilder
-                  .newBuilder().expireAfterWrite(entryExpiryPeriod, TimeUnit.SECONDS).build();
-        }
-      }
-    }
-  }
-
-  public static void putBlockList(DatanodeInfo id, Boolean value) {
-    if (!slowBlacklistEnable) {
-      return;
-    }
-    if (BlackListCache == null) {
-      LOG.warn("BlackListCache is null");
-      return;
-    }
-    BlackListCache.put(id, value);
-  }
-
-  public static boolean isInBlockList(DatanodeInfo id) {
-    if (!slowBlacklistEnable || BlackListCache == null) {
-      return false;
-    }
-    Boolean tmp = BlackListCache.getIfPresent(id);
-    if (tmp == null) return false;
-    return true;
-  }
-
-  public static ArrayList<DatanodeInfo> getAllBlackListDN() {
-    ArrayList<DatanodeInfo> tmp = new ArrayList<DatanodeInfo>();
-    if (!slowBlacklistEnable || BlackListCache == null || BlackListCache.size() == 0) {
-      return tmp;
-    }
-    if (BlackListCache != null && BlackListCache.size() != 0) {
-      tmp.addAll(BlackListCache.asMap().keySet());
-    }
-    return tmp;
-  }
-
-  public static void readSlowInjectTimeout(long timeout) {
-      injectTimeout = timeout;
   }
 }

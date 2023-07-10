@@ -25,7 +25,6 @@ import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.fs.ByteBufferReadable;
 import org.apache.hadoop.fs.ReadOption;
 import org.apache.hadoop.hdfs.shortcircuit.ClientMmap;
-import org.apache.hadoop.hdfs.protocol.LocatedBlock;
 import org.apache.hadoop.util.DataChecksum;
 
 /**
@@ -108,7 +107,4 @@ public interface BlockReader extends ByteBufferReadable, Closeable {
    * Return the network distance between local machine and the remote machine.
    */
   int getNetworkDistance();
-
-  void setPolicy(boolean policy);
-  void setBlock(LocatedBlock block);
 }

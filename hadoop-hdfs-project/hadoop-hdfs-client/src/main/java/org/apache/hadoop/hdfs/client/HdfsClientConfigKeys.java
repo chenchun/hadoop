@@ -204,18 +204,6 @@ public interface HdfsClientConfigKeys {
 
   String DFS_CLIENT_FORBIDDEN_CLUSTERS = "dfs.client.forbidden.clusters";
 
-
-  String DFS_CLIENT_READSLOW_BLACKLIST = "dfs.client.readslow-blacklist";
-  boolean DFS_CLIENT_READSLOW_BLACKLIST_DEFAULT = false;
-  String DFS_CLIENT_READSLOW_BLACKLIST_ENTRY_EXPIRE = "dfs.client.readslow-blacklist-entry-expire";
-  long DFS_CLIENT_READSLOW_BLACKLIST_ENTRY_EXPIRE_DEFAULT = 30 * 60;
-  String DFS_CLIENT_READSLOW_COST_MAX = "dfs.client.readslow-cost-max";
-  long DFS_CLIENT_READSLOW_COST_MAX_DEFAULT = 20; // ms
-  String DFS_CLIENT_READSLOW_COUNT_MAX = "dfs.client.readslow-count-max";
-  int DFS_CLIENT_READSLOW_COUNT_MAX_DEFAULT = 10;
-  String DFS_CLIENT_READSLOW_THRESHOLD = "dfs.client.readslow-threshold";
-  int DFS_CLIENT_READSLOW_THRESHOLD_DEFAULT = 80; // 80%
-
   /**
    * These are deprecated config keys to client code.
    */
