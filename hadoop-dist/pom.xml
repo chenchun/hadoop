@@ -57,13 +57,6 @@
       <artifactId>hadoop-cos</artifactId>
       <scope>provided</scope>
     </dependency>
-    <dependency>
-      <groupId>org.apache.hadoop</groupId>
-      <artifactId>hadoop-odfs-client</artifactId>
-      <type>pom</type>
-      <version>${project.version}</version>
-      <scope>provided</scope>
-    </dependency>
 
   </dependencies>
 
@@ -163,7 +156,6 @@
                       run cp -r $ROOT/hadoop-cloud-storage-project/hadoop-cos/target/lib/* share/hadoop/tools/lib
                       run cp -r $ROOT/hadoop-hdfs-project/hadoop-hdfs-raid/target/hadoop-hdfs-raid-${project.version}/* .
                       run cp -r $ROOT/hadoop-hdfs-project/hadoop-hdfs-raid/target/hadoop-hdfs-raid-${project.version}.jar share/hadoop/hdfs/lib
-                      run cp -r $ROOT/hadoop-odfs-project/hadoop-odfs-client/target/hadoop-odfs-client-${project.version}/* .
                       mkdir share/hadoop/hdfs/webapps/raid
                       run cp -r $ROOT/hadoop-hdfs-project/hadoop-hdfs-raid/reserved/webapps/* share/hadoop/hdfs/webapps/raid
                       run cp -r $ROOT/hadoop-hdfs-project/hadoop-hdfs-raid/reserved/hadoop-hdfs-raid-web-*.jar share/hadoop/raid/lib
