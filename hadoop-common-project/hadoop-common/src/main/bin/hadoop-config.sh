@@ -293,23 +293,6 @@ fi
 
 CLASSPATH=${CLASSPATH}:$HADOOP_HDFS_HOME/$HDFS_DIR'/*'
 
-# put odfs in classpath if present
-if [ "$HADOOP_ODFS_HOME" = "" ]; then
-  if [ -d "${HADOOP_PREFIX}/$ODFS_DIR" ]; then
-    export HADOOP_ODFS_HOME=$HADOOP_PREFIX
-  fi
-fi
-
-if [ -d "$HADOOP_ODFS_HOME/$ODFS_DIR/webapps" ]; then
-  CLASSPATH=${CLASSPATH}:$HADOOP_ODFS_HOME/$ODFS_DIR
-fi
-
-if [ -d "$HADOOP_ODFS_HOME/$ODFS_LIB_JARS_DIR" ]; then
-  CLASSPATH=${CLASSPATH}:$HADOOP_ODFS_HOME/$ODFS_LIB_JARS_DIR'/*'
-fi
-
-CLASSPATH=${CLASSPATH}:$HADOOP_ODFS_HOME/$ODFS_DIR'/*'
-
 # put raid in classpath if present
 if [ "$HADOOP_RAID_HOME" = "" ]; then
   if [ -d "${HADOOP_PREFIX}/$RAID_DIR" ]; then
