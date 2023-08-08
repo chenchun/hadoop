@@ -21,35 +21,6 @@
         <typeAlias type="com.tencent.mdfs.provider.pojo.NameNodeIp" alias="NameNodeIp"/>
         <typeAlias type="com.tencent.mdfs.provider.pojo.SpecialPath" alias="SpecialPath"/>
     </typeAliases>
-    <environments default="product">
-        <environment id="local">
-            <transactionManager type="test"/>
-            <dataSource type="POOLED">
-                <property name="driver" value="com.mysql.jdbc.Driver"/>
-                <property name="url" value="jdbc:mysql://127.0.0.1:3306/tdc_vnn"/>
-                <property name="username" value="root"/>
-                <property name="password" value="5796867"/>
-            </dataSource>
-        </environment>
-        <environment id="test">
-            <transactionManager type="jdbc"/>
-            <dataSource type="POOLED">
-                <property name="driver" value="com.mysql.jdbc.Driver"/>
-                <property name="url" value="jdbc:mysql://hadoopdev.mdb.mig:17567/hadoop_vnn_test"/>
-                <property name="username" value="writeuser"/>
-                <property name="password" value="GCAsQawkMPzzyF9R"/>
-            </dataSource>
-        </environment>
-        <environment id="product">
-            <transactionManager type="jdbc"/>
-            <dataSource type="POOLED">
-                <property name="driver" value="com.mysql.jdbc.Driver"/>
-                <property name="url" value="jdbc:mysql://hadoopdev.mdb.mig:17567/hadoop_vnn"/>
-                <property name="username" value="writeuser"/>
-                <property name="password" value="GCAsQawkMPzzyF9R"/>
-            </dataSource>
-        </environment>
-    </environments>
     <mappers>
         <mapper resource="mybatis/mapper/AppInfoMapper.xml" />
         <mapper resource="mybatis/mapper/DirInfoMapper.xml" />
