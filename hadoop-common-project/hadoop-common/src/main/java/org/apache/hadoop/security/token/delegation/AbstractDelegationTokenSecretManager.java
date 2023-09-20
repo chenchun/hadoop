@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 import javax.crypto.SecretKey;
 
@@ -47,6 +48,7 @@ import org.apache.hadoop.security.AbstractAuthTokenDelegationManager;
 import org.apache.hadoop.security.AccessControlException;
 import org.apache.hadoop.security.AuthConfigureHolder;
 import org.apache.hadoop.security.HadoopKerberosName;
+import org.apache.hadoop.security.PullRetryException;
 import org.apache.hadoop.security.token.SecretManager;
 import org.apache.hadoop.security.token.Token;
 import org.apache.hadoop.util.Daemon;
@@ -322,15 +324,11 @@ extends AbstractDelegationTokenIdentifier>
     allKeys.put(key.getKeyId(), key);
   }
 
-  /**
-   * For subclasses externalizing the storage, for example Zookeeper
-   * based implementations
-   */
-  protected DelegationTokenInformation getTokenInfo(TokenIdent ident) {
+  protected DelegationTokenInformation getTokenInfo(TokenIdent ident, boolean withInnerRetry) {
     DelegationTokenInformation tokenInformation = null;
     if (ident.isUnion() && isUnionTokenEnable()) {
       TokenInformation globalTokenInfo = unionDelegationTokenManager.getToken(ident.getId(),
-          unionDelegationTokenManager.getConverter().toId(ident));
+                unionDelegationTokenManager.getConverter().toId(ident), withInnerRetry);
       if (globalTokenInfo != null) {
         // already get token from remote db, clear local token cache.
         currentTokens.remove(ident);
@@ -342,6 +340,14 @@ extends AbstractDelegationTokenIdentifier>
       tokenInformation = currentTokens.get(ident);
     }
     return tokenInformation;
+  }
+
+  /**
+   * For subclasses externalizing the storage, for example Zookeeper
+   * based implementations
+   */
+  protected DelegationTokenInformation getTokenInfo(TokenIdent ident) {
+    return getTokenInfo(ident, true);
   }
 
   protected DelegationTokenInformation getTokenFromCache(TokenIdent ident) {
@@ -555,7 +561,7 @@ extends AbstractDelegationTokenIdentifier>
   protected DelegationTokenInformation checkToken(TokenIdent identifier)
       throws InvalidToken {
     assert Thread.holdsLock(this);
-    DelegationTokenInformation info = getTokenInfo(identifier);
+    DelegationTokenInformation info = getTokenInfo(identifier, false);
     if (info == null) {
       String errorMsg = "token " + formatTokenId(identifier)
               + " can't be found in cache";
@@ -572,9 +578,26 @@ extends AbstractDelegationTokenIdentifier>
   }
   
   @Override
-  public synchronized byte[] retrievePassword(TokenIdent identifier)
+  public byte[] retrievePassword(TokenIdent identifier)
       throws InvalidToken {
-    return checkToken(identifier).getPassword();
+    int count = 0;
+    while (count < 5) {
+      try {
+        synchronized (this) {
+          return checkToken(identifier).getPassword();
+        }
+      } catch (PullRetryException ex) {
+        LOG.warn("Got pull exception, retry " +  count + " time(s)");
+      }
+      try {
+        TimeUnit.MILLISECONDS.sleep(AuthConfigureHolder.getUnionTokenAsyncInterval());
+      } catch (Exception ignored) {}
+      count += 1;
+    }
+    String errorMsg = "token " + formatTokenId(identifier)
+            + " can't be found in cache";
+    LOG.error(errorMsg);
+    throw new InvalidToken(errorMsg);
   }
 
   protected String getTrackingIdIfEnabled(TokenIdent ident) {

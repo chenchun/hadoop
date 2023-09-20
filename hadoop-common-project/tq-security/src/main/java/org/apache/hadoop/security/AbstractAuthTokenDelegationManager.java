@@ -161,22 +161,13 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
     }
   }
 
-
-  public Token pullToken(long globalId) {
-    Preconditions.checkArgument(globalId > -1);
-
-    Token token = null;
+  public Token pullTokenWithRetry(long globalId) {
     int count = 0;
-    while (token == null && count < MAX_RETRY_TIME) {
+    while (count < MAX_RETRY_TIME) {
       try {
-        token = TokenUtil.pull(globalId);
-        pullTokenOps.incrementAndGet();
-        if (token != null) {
-          LOG.info("Pulled token:" + globalId + "-" + token);
-          return token;
-        }
-      } catch (Exception e) {
-        LOG.error("Pull globalToken failed", e);
+        return pullToken(globalId);
+      } catch (PullRetryException ex) {
+        LOG.warn("Pull retrying with ex message " + ex.getMessage());
       }
       try {
         LOG.warn("Cannot get token from remote, retry getting again for " + globalId);
@@ -185,6 +176,22 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
       count += 1;
     }
     return null;
+  }
+
+
+  public Token pullToken(long globalId) {
+    Preconditions.checkArgument(globalId > -1);
+    try {
+      Token token = TokenUtil.pull(globalId);
+      pullTokenOps.incrementAndGet();
+      if (token != null) {
+        LOG.info("Pulled token:" + globalId + "-" + token);
+        return token;
+      }
+      throw new PullRetryException("Global token is null");
+    } catch (Exception e) {
+      throw new PullRetryException(e);
+    }
   }
 
   public void storeCacheToken(long globalId, GlobalToken token) {
@@ -224,7 +231,7 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
     }
   }
 
-  public TokenInformation getToken(long tokenId, TokenIdent identifier) {
+  public TokenInformation getToken(long tokenId, TokenIdent identifier, boolean withInnerRetry) {
     long now = System.currentTimeMillis();
     GlobalToken token = globalTokens.getIfPresent(tokenId);
 
@@ -236,7 +243,12 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
           LOG.warn("Concurrent requesting to token exceed max for " + tokenId + "-" + identifier);
           return null;
         }
-        Token remoteToken = pullToken(tokenId);
+        Token remoteToken;
+        if (withInnerRetry) {
+         remoteToken = pullTokenWithRetry(tokenId);
+        } else {
+          remoteToken = pullToken(tokenId);
+        }
         if (remoteToken != null) {
           token = new GlobalToken(remoteToken.getTokenId(), remoteToken.getTokenInfo());
           globalTokens.put(tokenId, token);
@@ -250,6 +262,10 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
       return null;
     }
     return token.getTokenInfo();
+  }
+
+  public TokenInformation getToken(long tokenId, TokenIdent identifier) {
+    return getToken(tokenId, identifier, true);
   }
 
   /**
