@@ -64,6 +64,7 @@ extends AbstractDelegationTokenIdentifier>
    extends SecretManager<TokenIdent> {
   private static final Log LOG = LogFactory
       .getLog(AbstractDelegationTokenSecretManager.class);
+  private static final String FAKE = "THIS_IS_FAKE";
 
   private String formatTokenId(TokenIdent id) {
     return "(" + id + ")";
@@ -362,6 +363,21 @@ extends AbstractDelegationTokenIdentifier>
   }
 
   /**
+   * This method is used to store fake token which id has been checked.
+   * Then the following accessing to the token id will not fall back to
+   * retry as retrying is very slow and expensive.
+   * @param ident
+   */
+  protected void storeFakeToken(TokenIdent ident) {
+    if (ident.isUnion() && isUnionTokenEnable()) {
+      AbstractAuthTokenDelegationManager.GlobalToken globalToken =
+              new AbstractAuthTokenDelegationManager.GlobalToken(unionDelegationTokenManager.getConverter().toId(ident),
+                      new TokenInformation(-1, "", "", FAKE));
+      unionDelegationTokenManager.storeCacheToken(ident.getId(), globalToken);
+    }
+  }
+
+  /**
    * For subclasses externalizing the storage, for example Zookeeper
    * based implementations
    */
@@ -568,6 +584,14 @@ extends AbstractDelegationTokenIdentifier>
       LOG.error(errorMsg);
       throw new InvalidToken(errorMsg);
     }
+
+    if (info.getRenewDate() == -1) {
+      String errorMsg = "token " + formatTokenId(identifier)
+              + " was checked before and can't be found in cache";
+      LOG.error(errorMsg);
+      throw new InvalidToken(errorMsg);
+    }
+
     long now = Time.now();
     if (info.getRenewDate() < now) {
       throw new InvalidToken("token " + formatTokenId(identifier) + " is " +
@@ -594,6 +618,9 @@ extends AbstractDelegationTokenIdentifier>
       } catch (Exception ignored) {}
       count += 1;
     }
+    // add to cache for stopping further retrying
+    storeFakeToken(identifier);
+
     String errorMsg = "token " + formatTokenId(identifier)
             + " can't be found in cache";
     LOG.error(errorMsg);

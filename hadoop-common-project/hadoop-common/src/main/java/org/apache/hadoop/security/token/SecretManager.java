@@ -68,7 +68,7 @@ public abstract class SecretManager<T extends TokenIdentifier> {
    * @throws InvalidToken the token was invalid
    */
   public abstract byte[] retrievePassword(T identifier)
-      throws InvalidToken;
+          throws InvalidToken;
   
   /**
    * The same functionality with {@link #retrievePassword}, except that this 

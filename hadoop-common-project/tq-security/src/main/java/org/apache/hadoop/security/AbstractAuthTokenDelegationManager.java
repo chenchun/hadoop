@@ -38,7 +38,6 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
   private final Cache<Long, GlobalToken> globalTokens;
   private final Snowflake snowflake;
   private static final String FAKE = "THIS_IS_FAKE";
-  private static final TokenInformation FAKE_TOKEN_INFO = new TokenInformation(-1, "", "", FAKE);
 
   public AbstractAuthTokenDelegationManager(long maxIdleTime, int maxTokenCacheNum,
                                             String serviceId) {
@@ -234,6 +233,12 @@ public abstract class AbstractAuthTokenDelegationManager<TOKEN_ID, TOKEN_INFO> {
   public TokenInformation getToken(long tokenId, TokenIdent identifier, boolean withInnerRetry) {
     long now = System.currentTimeMillis();
     GlobalToken token = globalTokens.getIfPresent(tokenId);
+
+    // if token is a fake token, then it has been checked before, return null directory
+    if (token != null && token.getTokenInfo().getRenewDate() == -1 && FAKE.equals(token.getTokenInfo().getIssuer())) {
+      LOG.warn(identifier + " has been checked and not exists, return not cache exception");
+      return null;
+    }
 
     // token is not in cache or token is out of date
     if (token == null || token.getTokenInfo() == null || token.getTokenInfo().getRenewDate() < now) {
