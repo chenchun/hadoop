@@ -100,6 +100,10 @@ public class DistributedConfigHelper {
 
   public final static String DISTRIBUTED_CONFIG_ENABLE_KEY = "distributed.config.enable";
 
+  public final static String CONFIG_RBF_HOSTS = "config.rbf.hosts";
+
+  public final static String CONFIG_RBF_REGION = "config.rbf.region";
+
   private final static String XML_SUFFIX = ".xml";
 
   public final static String CHARSET = "UTF-8";
@@ -229,6 +233,14 @@ public class DistributedConfigHelper {
     if (InetAddressUtils.isIPv4Address(host)) {
       LOG.info("NameNode URI is not HA mode:" + nameNodeUri);
       return configuration;
+    }
+
+    Set<String> rbfHosts = new HashSet<>(localConf.getTrimmedStringCollection(CONFIG_RBF_HOSTS));
+    String rbfRegion = localConf.get(CONFIG_RBF_REGION);
+    if (rbfHosts.contains(host) && rbfRegion != null) {
+      // if host belongs to rbf, add region;
+      host = host + "-" + rbfRegion;
+      LOG.info("Detect rbf request, add region for rbf domain for nearby accessing with " + host);
     }
 
     String loadModeValue = getProperty(localConf, CONFIG_LOAD_MODE_KEY, null);
