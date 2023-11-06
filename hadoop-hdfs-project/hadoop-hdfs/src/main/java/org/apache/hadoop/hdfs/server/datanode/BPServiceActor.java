@@ -1286,7 +1286,7 @@ class BPServiceActor implements Runnable {
         long processCommandsMs = monotonicNow() - startProcessCommands;
         dn.getMetrics().addNumProcessedCommands(processCommandsMs);
         if (processCommandsMs > dnConf.getProcessCommandsThresholdMs()) {
-          LOG.info("Took {} ms to process {} commands from NN",
+          LOG.warn("Took {} ms to process {} commands from NN",
               processCommandsMs, cmds.length);
         }
       }
