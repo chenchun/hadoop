@@ -92,7 +92,7 @@ class BPServiceActor implements Runnable {
   
   volatile long lastCacheReport = 0;
   private final Scheduler scheduler;
-  private final Object sendIBRLock;
+  private final Object sendBRLock;
   private final ExecutorService ibrExecutorService;
 
   Thread bpThread;
@@ -133,7 +133,7 @@ class BPServiceActor implements Runnable {
         dnConf.getLifelineIntervalMs(), dnConf.blockReportInterval);
     commandProcessingThread = new CommandProcessingThread(this);
     commandProcessingThread.start();
-    sendIBRLock = new Object();
+    sendBRLock = new Object();
     ibrExecutorService = Executors.newSingleThreadExecutor(
             new ThreadFactoryBuilder().setDaemon(true).setNameFormat("ibr-executor-%d").build());
   }
@@ -345,9 +345,7 @@ class BPServiceActor implements Runnable {
     // we have a chance that we will miss the delHint information
     // or we will report an RBW replica after the BlockReport already reports
     // a FINALIZED one.
-    synchronized (sendIBRLock) {
-      ibrManager.sendIBRs(bpNamenode, bpRegistration, bpos.getBlockPoolId(), dn.getMetrics());
-    }
+    ibrManager.sendIBRs(bpNamenode, bpRegistration, bpos.getBlockPoolId(), dn.getMetrics());
 
     long brCreateStartTime = monotonicNow();
     Map<DatanodeStorage, BlockListAsLongs> perVolumeBlockLists =
@@ -641,7 +639,9 @@ class BPServiceActor implements Runnable {
           LOG.info("Forcing a full block report to " + nnAddr);
         }
         if ((fullBlockReportLeaseId != 0) || forceFullBr) {
-          cmds = blockReport(fullBlockReportLeaseId);
+          synchronized (sendBRLock) {
+            cmds = blockReport(fullBlockReportLeaseId);
+          }
           fullBlockReportLeaseId = 0;
         }
         commandProcessingThread.enqueue(cmds);
@@ -1027,10 +1027,8 @@ class BPServiceActor implements Runnable {
       while (shouldRun()) {
         try {
           final long startTime = scheduler.monotonicNow();
-          if (ibrManager.sendImmediately()) {
-            synchronized (sendIBRLock) {
-              ibrManager.sendIBRs(bpNamenode, bpRegistration, bpos.getBlockPoolId(), dn.getMetrics());
-            }
+          synchronized (sendBRLock) {
+            ibrManager.sendIBRs(bpNamenode, bpRegistration, bpos.getBlockPoolId(), dn.getMetrics());
           }
           // There is no work to do; sleep until heartbeat timer elapses,
           // or work arrives, and then iterate again.
