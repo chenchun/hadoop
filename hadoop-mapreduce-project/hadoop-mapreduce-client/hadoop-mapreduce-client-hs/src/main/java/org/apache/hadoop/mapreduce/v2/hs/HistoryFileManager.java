@@ -73,6 +73,9 @@ import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import org.apache.hadoop.yarn.util.Clock;
 import org.apache.hadoop.yarn.util.SystemClock;
 
+import static org.apache.hadoop.mapreduce.v2.jobhistory.JHAdminConfig.DEFAULT_MR_HISTORY_SCAN_INTERMEDIATE_DONE_DIR_WITH_USERNAME;
+import static org.apache.hadoop.mapreduce.v2.jobhistory.JHAdminConfig.MR_HISTORY_SCAN_INTERMEDIATE_DONE_DIR_WITH_USERNAME;
+
 /**
  * This class provides a way to interact with history files in a thread safe
  * manor.
@@ -794,6 +797,22 @@ public class HistoryFileManager extends AbstractService {
       jobListCache.addIfAbsent(fileInfo);
     }
   }
+  protected static List<FileStatus> scanDirectory(Path path, FileContext fc) throws IOException {
+    path = fc.makeQualified(path);
+    List<FileStatus> jhStatusList = new ArrayList<FileStatus>();
+    try {
+      RemoteIterator<FileStatus> fileStatusIter = fc.listStatus(path);
+      while (fileStatusIter.hasNext()) {
+        FileStatus fileStatus = fileStatusIter.next();
+        if (fileStatus.isDirectory()) {
+          jhStatusList.add(fileStatus);
+        }
+      }
+    } catch (FileNotFoundException fe) {
+      LOG.error("Error while scanning directory " + path, fe);
+    }
+    return jhStatusList;
+  }
 
   @VisibleForTesting
   protected static List<FileStatus> scanDirectory(Path path, FileContext fc,
@@ -817,7 +836,18 @@ public class HistoryFileManager extends AbstractService {
 
   protected List<FileStatus> scanDirectoryForHistoryFiles(Path path,
       FileContext fc) throws IOException {
-    return scanDirectory(path, fc, JobHistoryUtils.getHistoryFileFilter());
+    boolean scanUser = conf.getBoolean(MR_HISTORY_SCAN_INTERMEDIATE_DONE_DIR_WITH_USERNAME,
+            DEFAULT_MR_HISTORY_SCAN_INTERMEDIATE_DONE_DIR_WITH_USERNAME);
+    if (scanUser) {
+      List<FileStatus> fileStatusList = scanDirectory(path, fc);
+      List<FileStatus> pendingResult = new ArrayList<>();
+      for (FileStatus status : fileStatusList) {
+        pendingResult.addAll(scanDirectory(status.getPath(), fc, JobHistoryUtils.getHistoryFileFilter()));
+      }
+      return pendingResult;
+    } else {
+      return scanDirectory(path, fc, JobHistoryUtils.getHistoryFileFilter());
+    }
   }
   
   /**

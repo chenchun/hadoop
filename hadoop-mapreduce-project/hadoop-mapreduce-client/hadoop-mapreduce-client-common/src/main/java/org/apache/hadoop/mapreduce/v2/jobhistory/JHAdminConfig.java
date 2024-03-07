@@ -93,6 +93,10 @@ public class JHAdminConfig {
    **/
   public static final String MR_HISTORY_INTERMEDIATE_DONE_DIR =
     MR_HISTORY_PREFIX + "intermediate-done-dir";
+  public static final String MR_HISTORY_SCAN_INTERMEDIATE_DONE_DIR_WITH_USERNAME = MR_HISTORY_PREFIX +
+          "scan-intermediate-done-dir-with-username";
+
+  public static final boolean DEFAULT_MR_HISTORY_SCAN_INTERMEDIATE_DONE_DIR_WITH_USERNAME = false;
 
   /**
    * Whether to enable date format for intermediate done dir
