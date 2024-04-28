@@ -51,8 +51,10 @@ import org.apache.hadoop.yarn.server.resourcemanager.rmapp.attempt.RMAppAttempt;
 import org.apache.hadoop.yarn.server.resourcemanager.rmapp.attempt.RMAppAttemptImpl;
 import org.apache.hadoop.yarn.server.resourcemanager.scheduler.SchedulerUtils;
 import org.apache.hadoop.yarn.server.resourcemanager.scheduler.YarnScheduler;
+import org.apache.hadoop.yarn.server.resourcemanager.scheduler.fair.FairScheduler;
 import org.apache.hadoop.yarn.server.security.ApplicationACLsManager;
 import org.apache.hadoop.yarn.server.utils.BuilderUtils;
+import org.apache.hadoop.yarn.util.resource.ResourceCalculator;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -408,7 +410,13 @@ public class RMAppManager implements EventHandler<RMAppManagerEvent>,
         throw e;
       }
 
-      SchedulerUtils.normalizeRequest(amReq, scheduler.getResourceCalculator(),
+      ResourceCalculator resourceCalculator;
+      if (scheduler instanceof FairScheduler) {
+        resourceCalculator = ((FairScheduler)scheduler).getDominantResourceCalculator();
+      } else {
+        resourceCalculator = scheduler.getResourceCalculator();
+      }
+      SchedulerUtils.normalizeRequest(amReq, resourceCalculator,
           scheduler.getClusterResource(),
           scheduler.getMinimumResourceCapability(),
           scheduler.getMaximumResourceCapability(),

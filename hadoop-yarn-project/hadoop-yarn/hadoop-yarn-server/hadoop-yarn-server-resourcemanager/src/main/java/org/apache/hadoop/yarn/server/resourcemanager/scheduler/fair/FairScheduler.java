@@ -1396,6 +1396,10 @@ public class FairScheduler extends
     return RESOURCE_CALCULATOR;
   }
 
+  public ResourceCalculator getDominantResourceCalculator() {
+    return DOMINANT_RESOURCE_CALCULATOR;
+  }
+
   /**
    * Subqueue metrics might be a little out of date because fair shares are
    * recalculated at the update interval, but the root queue metrics needs to
