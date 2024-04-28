@@ -39,6 +39,9 @@ public class TestJobHistoryUtils {
   @Test
   @SuppressWarnings("unchecked")
   public void testGetHistoryDirsForCleaning() throws IOException {
+    String tail = "/*";
+    String subTail = tail.substring(2);
+
     Path pRoot = new Path(TEST_DIR, "org.apache.hadoop.mapreduce.v2.jobhistory."
             + "TestJobHistoryUtils.testGetHistoryDirsForCleaning");
     FileContext fc = FileContext.getFileContext();

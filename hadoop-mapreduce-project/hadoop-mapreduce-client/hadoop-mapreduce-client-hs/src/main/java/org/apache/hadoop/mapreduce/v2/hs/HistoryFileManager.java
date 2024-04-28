@@ -835,19 +835,8 @@ public class HistoryFileManager extends AbstractService {
   }
 
   protected List<FileStatus> scanDirectoryForHistoryFiles(Path path,
-      FileContext fc) throws IOException {
-    boolean scanUser = conf.getBoolean(MR_HISTORY_SCAN_INTERMEDIATE_DONE_DIR_WITH_USERNAME,
-            DEFAULT_MR_HISTORY_SCAN_INTERMEDIATE_DONE_DIR_WITH_USERNAME);
-    if (scanUser) {
-      List<FileStatus> fileStatusList = scanDirectory(path, fc);
-      List<FileStatus> pendingResult = new ArrayList<>();
-      for (FileStatus status : fileStatusList) {
-        pendingResult.addAll(scanDirectory(status.getPath(), fc, JobHistoryUtils.getHistoryFileFilter()));
-      }
-      return pendingResult;
-    } else {
-      return scanDirectory(path, fc, JobHistoryUtils.getHistoryFileFilter());
-    }
+                                                          FileContext fc) throws IOException {
+    return scanDirectory(path, fc, JobHistoryUtils.getHistoryFileFilter());
   }
   
   /**
@@ -874,11 +863,21 @@ public class HistoryFileManager extends AbstractService {
   void scanIntermediateDirectory() throws IOException {
     // TODO it would be great to limit how often this happens, except in the
     // case where we are looking for a particular job.
+    boolean scanUser = conf.getBoolean(MR_HISTORY_SCAN_INTERMEDIATE_DONE_DIR_WITH_USERNAME,
+            DEFAULT_MR_HISTORY_SCAN_INTERMEDIATE_DONE_DIR_WITH_USERNAME);
+    String tail = "";
+    if (scanUser) {
+      tail = "/*";
+    }
     List<FileStatus> userDirList = JobHistoryUtils.localGlobber(
-        intermediateDoneDirFc, intermediateDoneDirPath, "");
+            intermediateDoneDirFc, intermediateDoneDirPath, tail, path ->
+                    path.getName().startsWith("20") || path.getParent().getName().startsWith("20"));
     LOG.debug("Scanning intermediate dirs");
     for (FileStatus userDir : userDirList) {
       String name = userDir.getPath().getName();
+      if (scanUser) {
+        name = userDir.getPath().getParent().getName() + "/" + name;
+      }
       UserLogDir dir = userDirModificationTimeMap.get(name);
       if(dir == null) {
         dir = new UserLogDir();
