@@ -376,10 +376,8 @@ public class ContainerLaunch implements Callable<Integer> {
       }
     }
 
-    if (LOG.isDebugEnabled()) {
-      LOG.debug("Container " + containerIdStr + " completed with exit code "
-                + ret);
-    }
+    LOG.info("Container " + containerIdStr + " completed with exit code " + ret);
+
     if (ret == ExitCode.FORCE_KILLED.getExitCode()
         || ret == ExitCode.TERMINATED.getExitCode()) {
       // If the process was killed, Send container_cleanedup_after_kill and

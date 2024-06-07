@@ -227,6 +227,7 @@ public abstract class ContainerExecutor implements Configurable {
     while(isContainerAlive(livenessContext)) {
       Thread.sleep(1000);
     }
+    LOG.info("Container " + containerId + " with pid " + pid + " is not alive");
 
     // wait for exit code file to appear
     String exitCodeFile = ContainerLaunch.getExitCodeFile(pidPath.toString());
