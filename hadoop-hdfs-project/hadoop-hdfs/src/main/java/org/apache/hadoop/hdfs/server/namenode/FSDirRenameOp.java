@@ -19,6 +19,7 @@ package org.apache.hadoop.hdfs.server.namenode;
 
 import com.google.common.base.Preconditions;
 import org.apache.hadoop.fs.FileAlreadyExistsException;
+import org.apache.hadoop.fs.FileStat;
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.InvalidPathException;
 import org.apache.hadoop.fs.Options;
@@ -780,9 +781,18 @@ class FSDirRenameOp {
       INodesInPath dst, boolean filesDeleted,
       BlocksMapUpdateInfo collectedBlocks) throws IOException {
     boolean success = (dst != null);
-    FileStatus auditStat = success ? fsd.getAuditFileInfo(dst) : null;
+    FileStatusAndStat auditStat = success ? fsd.getAuditFileInfoWithSize(dst) : null;
     return new RenameResult(
-        success, auditStat, filesDeleted, collectedBlocks);
+        success,  filesDeleted, collectedBlocks, auditStat);
+  }
+
+  static class FileStatusAndStat {
+    FileStatus auditStat;
+    int blockNum;
+    FileStatusAndStat(FileStatus auditStat, int blockNum) {
+      this.auditStat = auditStat;
+      this.blockNum = blockNum;
+    }
   }
 
   static class RenameResult {
@@ -790,13 +800,20 @@ class FSDirRenameOp {
     final FileStatus auditStat;
     final boolean filesDeleted;
     final BlocksMapUpdateInfo collectedBlocks;
+    final FileStat fileStat;
 
-    RenameResult(boolean success, FileStatus auditStat,
-        boolean filesDeleted, BlocksMapUpdateInfo collectedBlocks) {
+    RenameResult(boolean success,
+        boolean filesDeleted, BlocksMapUpdateInfo collectedBlocks, FileStatusAndStat fileStatusAndStat) {
       this.success = success;
-      this.auditStat = auditStat;
+      this.auditStat = fileStatusAndStat != null ? fileStatusAndStat.auditStat : null;
       this.filesDeleted = filesDeleted;
       this.collectedBlocks = collectedBlocks;
+      fileStat = new FileStat();
+      if (auditStat != null) {
+        fileStat.setBlockNum(fileStatusAndStat.blockNum)
+                .setFileLen(auditStat.getLen())
+                .setReplication(auditStat.getReplication());
+      }
     }
   }
 }

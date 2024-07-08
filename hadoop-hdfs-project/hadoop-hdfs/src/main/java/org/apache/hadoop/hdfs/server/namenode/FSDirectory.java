@@ -1735,7 +1735,11 @@ public class FSDirectory implements Closeable {
     }
   }
 
-  FileStatus getAuditFileInfo(INodesInPath iip)
+  FileStatus getAuditFileInfo(INodesInPath iip) throws IOException {
+    return getAuditFileInfoWithSize(iip).auditStat;
+  }
+
+  FSDirRenameOp.FileStatusAndStat getAuditFileInfoWithSize(INodesInPath iip)
       throws IOException {
     if (!namesystem.isAuditEnabled() || !namesystem.isExternalInvocation()) {
       return null;
@@ -1751,18 +1755,20 @@ public class FSDirectory implements Closeable {
     long size = 0;     // length is zero for directories
     short replication = 0;
     long blocksize = 0;
+    int blockNum = 0;
 
     if (inode.isFile()) {
       final INodeFile fileNode = inode.asFile();
       size = fileNode.computeFileSize(snapshot);
       replication = fileNode.getFileReplication(snapshot);
       blocksize = fileNode.getPreferredBlockSize();
+      blockNum = fileNode.numBlocks();
     } else if (inode.isSymlink()) {
       symlink = new Path(
           DFSUtilClient.bytes2String(inode.asSymlink().getSymlink()));
     }
 
-    return new FileStatus(
+    FileStatus fileStatus =  new FileStatus(
         size,
         inode.isDirectory(),
         replication,
@@ -1774,6 +1780,8 @@ public class FSDirectory implements Closeable {
         inode.getGroupName(snapshot),
         symlink,
         new Path(iip.getPath()));
+
+    return new FSDirRenameOp.FileStatusAndStat(fileStatus, blockNum);
   }
 
   /**

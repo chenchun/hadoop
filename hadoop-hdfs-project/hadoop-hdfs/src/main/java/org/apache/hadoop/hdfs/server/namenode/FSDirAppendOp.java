@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.util.List;
 
 import org.apache.hadoop.fs.FileAlreadyExistsException;
+import org.apache.hadoop.fs.FileStat;
 import org.apache.hadoop.fs.StorageType;
 import org.apache.hadoop.fs.permission.FsAction;
 import org.apache.hadoop.hdfs.protocol.BlockStoragePolicy;
@@ -78,14 +79,15 @@ final class FSDirAppendOp {
    * @return the last block with status
    */
   static LastBlockWithStatus appendFile(final FSNamesystem fsn,
-      final String srcArg, final FSPermissionChecker pc, final String holder,
-      final String clientMachine, final boolean newBlock,
-      final boolean logRetryCache) throws IOException {
+                                        final String srcArg, final FSPermissionChecker pc, final String holder,
+                                        final String clientMachine, final boolean newBlock,
+                                        final boolean logRetryCache, FileStat fileStat) throws IOException {
     assert fsn.hasWriteLock();
 
     final LocatedBlock lb;
     final FSDirectory fsd = fsn.getFSDirectory();
     final INodesInPath iip;
+    int blockNum = 0;
     fsd.writeLock();
     try {
       iip = fsd.resolvePath(pc, srcArg, DirOp.WRITE);
@@ -133,6 +135,7 @@ final class FSDirAppendOp {
       }
       lb = prepareFileForAppend(fsn, iip, holder, clientMachine, newBlock,
           true, logRetryCache);
+      blockNum = file.numBlocks();
     } catch (IOException ie) {
       NameNode.stateChangeLog
           .warn("DIR* NameSystem.append: " + ie.getMessage());
@@ -148,6 +151,7 @@ final class FSDirAppendOp {
               + " size {}", srcArg, holder, clientMachine, lb.getBlock(), lb
               .getBlock().getNumBytes());
     }
+    fileStat.setFileLen(stat.getLen()).setReplication(stat.getReplication()).setBlockNum(blockNum);
     return new LastBlockWithStatus(lb, stat);
   }
 

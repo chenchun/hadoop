@@ -153,6 +153,7 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.crypto.CryptoProtocolVersion;
 import org.apache.hadoop.crypto.key.KeyProvider.Metadata;
 import org.apache.hadoop.crypto.key.KeyProviderCryptoExtension;
+import org.apache.hadoop.fs.FileStat;
 import org.apache.hadoop.hdfs.AddBlockFlag;
 import org.apache.hadoop.fs.BatchedRemoteIterator.BatchedListEntries;
 import org.apache.hadoop.fs.CacheFlag;
@@ -344,16 +345,26 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
         && !auditLoggers.isEmpty();
   }
 
+  void logAuditEvent(boolean succeeded, String cmd, String src, FileStat fileStat) throws IOException {
+    logAuditEvent(succeeded, cmd, src, null, null, fileStat);
+  }
+
   private void logAuditEvent(boolean succeeded, String cmd, String src)
       throws IOException {
     logAuditEvent(succeeded, cmd, src, null, null);
   }
+
+
+  private void logAuditEvent(boolean succeeded, String cmd, String src,
+                             String dst, FileStatus stat) throws IOException {
+    logAuditEvent(succeeded, cmd, src, dst, stat, null);
+  }
   
   private void logAuditEvent(boolean succeeded, String cmd, String src,
-      String dst, FileStatus stat) throws IOException {
+      String dst, FileStatus stat, FileStat fileStat) throws IOException {
     if (isAuditEnabled() && isExternalInvocation()) {
       logAuditEvent(succeeded, Server.getRemoteUser(), Server.getRemoteIp(),
-                    cmd, src, dst, stat);
+                    cmd, src, dst, stat, fileStat);
     }
   }
 
@@ -376,13 +387,13 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
 
   private void logAuditEvent(boolean succeeded,
       UserGroupInformation ugi, InetAddress addr, String cmd, String src,
-      String dst, FileStatus status) {
+      String dst, FileStatus status, FileStat fileStat) {
     final String ugiStr = ugi.toString();
     for (AuditLogger logger : auditLoggers) {
       if (logger instanceof HdfsAuditLogger) {
         HdfsAuditLogger hdfsLogger = (HdfsAuditLogger) logger;
         hdfsLogger.logAuditEvent(succeeded, ugiStr, addr, cmd, src, dst,
-            status, CallerContext.getCurrent(), ugi, dtSecretManager);
+            status, CallerContext.getCurrent(), ugi, dtSecretManager, fileStat);
       } else {
         logger.logAuditEvent(succeeded, ugiStr, addr, cmd, src, dst, status);
       }
@@ -2568,13 +2579,15 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
       boolean skipSync = false;
       LastBlockWithStatus lbs = null;
       final FSPermissionChecker pc = getPermissionChecker();
+      FileStat fileStat;
       checkOperation(OperationCategory.WRITE);
       writeLock();
       try {
         checkOperation(OperationCategory.WRITE);
         checkNameNodeSafeMode("Cannot append to file" + srcArg);
+        fileStat = new FileStat();
         lbs = FSDirAppendOp.appendFile(this, srcArg, pc, holder, clientMachine,
-            newBlock, logRetryCache);
+            newBlock, logRetryCache, fileStat);
       } catch (StandbyException se) {
         skipSync = true;
         throw se;
@@ -2586,7 +2599,7 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
           getEditLog().logSync();
         }
       }
-      logAuditEvent(true, operationName, srcArg);
+      logAuditEvent(true, operationName, srcArg, fileStat);
       return lbs;
     } catch (AccessControlException e) {
       logAuditEvent(false, operationName, srcArg);
@@ -2788,21 +2801,24 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
     throws IOException {
     boolean success = false;
     checkOperation(OperationCategory.WRITE);
+
     waitForLoadingFSImage();
     FSPermissionChecker pc = getPermissionChecker();
+    FileStat fileStat = null;
     writeLock();
     try {
       checkOperation(OperationCategory.WRITE);
       checkNameNodeSafeMode("Cannot complete file " + src);
+      fileStat = new FileStat();
       success = FSDirWriteFileOp.completeFile(this, pc, src, holder, last,
-                                              fileId);
+                                              fileId, fileStat);
     } finally {
       writeUnlock("completeFile");
     }
     getEditLog().logSync();
 
     if (success) {
-      logAuditEvent(true, "close", src);
+      logAuditEvent(true, "close", src, fileStat);
     }
     return success;
   }
@@ -2881,8 +2897,10 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
     boolean success = ret.success;
     if (success) {
       getEditLog().logSync();
+      logAuditEvent(success, operationName, src, dst, ret.auditStat, ret.fileStat);
+    } else {
+      logAuditEvent(success, operationName, src, dst, ret.auditStat);
     }
-    logAuditEvent(success, operationName, src, dst, ret.auditStat);
     return success;
   }
 
@@ -2914,7 +2932,7 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
     }
 
     logAuditEvent(true, operationName + " (options=" +
-        Arrays.toString(options) + ")", src, dst, res.auditStat);
+        Arrays.toString(options) + ")", src, dst, res.auditStat, res.fileStat);
   }
 
   /**
@@ -6252,7 +6270,7 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
     if (isAuditEnabled()) {
       logAuditEvent(true, getRemoteUser(),
                     remoteAddress,
-                    "fsck", src, null, null);
+                    "fsck", src, null, null, null);
     }
   }
   /**
@@ -7786,7 +7804,7 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
     public void logAuditEvent(boolean succeeded, String userName,
         InetAddress addr, String cmd, String src, String dst,
         FileStatus status, CallerContext callerContext, UserGroupInformation ugi,
-        DelegationTokenSecretManager dtSecretManager) {
+        DelegationTokenSecretManager dtSecretManager, FileStat fileStat) {
 
       if (auditLog.isDebugEnabled() ||
           (auditLog.isInfoEnabled() && !debugCmdSet.contains(cmd))) {
@@ -7848,6 +7866,10 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
             sb.append("\t").append("applicationId=")
                 .append(callerContext.get("applicationId"));
           }
+        }
+        if (fileStat != null) {
+          sb.append("\t").append("size=src:");
+          sb.append(fileStat);
         }
         logAuditMessage(sb.toString());
       }

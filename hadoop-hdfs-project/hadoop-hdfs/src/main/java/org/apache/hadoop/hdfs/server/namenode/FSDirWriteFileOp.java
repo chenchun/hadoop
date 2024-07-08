@@ -19,6 +19,7 @@ package org.apache.hadoop.hdfs.server.namenode;
 
 import com.google.common.base.Preconditions;
 import org.apache.hadoop.HadoopIllegalArgumentException;
+import org.apache.hadoop.fs.FileStat;
 import org.apache.hadoop.hdfs.AddBlockFlag;
 import org.apache.hadoop.fs.CreateFlag;
 import org.apache.hadoop.fs.FileAlreadyExistsException;
@@ -590,7 +591,7 @@ class FSDirWriteFileOp {
   }
 
   static boolean completeFile(FSNamesystem fsn, FSPermissionChecker pc,
-      final String srcArg, String holder, ExtendedBlock last, long fileId)
+      final String srcArg, String holder, ExtendedBlock last, long fileId, FileStat fileStat)
       throws IOException {
     String src = srcArg;
     if (NameNode.stateChangeLog.isDebugEnabled()) {
@@ -599,19 +600,30 @@ class FSDirWriteFileOp {
     }
     checkBlock(fsn, last);
     INodesInPath iip = fsn.dir.resolvePath(pc, src, fileId);
+
     boolean success = completeFileInternal(fsn, iip, holder,
                                            ExtendedBlock.getLocalBlock(last),
-                                           fileId);
+                                           fileId, fileStat);
     if (success) {
       NameNode.stateChangeLog.info("DIR* completeFile: " + srcArg
                                        + " is closed by " + holder);
     }
     return success;
+
+  }
+
+  private static void getFileDetail(INode lastInode, int snapshot, FileStat fileStat) {
+    if(fileStat != null && lastInode != null && lastInode.isFile()) {
+      INodeFile lastINodeFile = lastInode.asFile();
+      fileStat.setFileLen(lastINodeFile.computeFileSize(snapshot))
+              .setReplication(lastINodeFile.getFileReplication(snapshot))
+              .setBlockNum(lastINodeFile.numBlocks());
+    }
   }
 
   private static boolean completeFileInternal(
       FSNamesystem fsn, INodesInPath iip,
-      String holder, Block last, long fileId)
+      String holder, Block last, long fileId, FileStat fileStat)
       throws IOException {
     assert fsn.hasWriteLock();
     final String src = iip.getPath();
@@ -635,6 +647,7 @@ class FSDirWriteFileOp {
               "request from " + holder + " to complete inode " + fileId +
               "(" + src + ") which is already closed. But, it appears to be " +
               "an RPC retry. Returning success");
+          getFileDetail(inode, iip.getLatestSnapshotId(), fileStat);
           return true;
         }
       }
@@ -657,6 +670,7 @@ class FSDirWriteFileOp {
 
     fsn.finalizeINodeFileUnderConstruction(src, pendingFile,
         Snapshot.CURRENT_STATE_ID, true);
+    getFileDetail(inode, iip.getLatestSnapshotId(), fileStat);
     return true;
   }
 

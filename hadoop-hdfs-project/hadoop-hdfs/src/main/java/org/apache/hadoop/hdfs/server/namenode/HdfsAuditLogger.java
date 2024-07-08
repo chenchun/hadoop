@@ -21,6 +21,7 @@ import java.net.InetAddress;
 
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.classification.InterfaceStability;
+import org.apache.hadoop.fs.FileStat;
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.hdfs.security.token.delegation.DelegationTokenSecretManager;
 import org.apache.hadoop.ipc.CallerContext;
@@ -40,6 +41,11 @@ public abstract class HdfsAuditLogger implements AuditLogger {
     logAuditEvent(succeeded, userName, addr, cmd, src, dst, status,
         null /*callerContext*/, null /*ugi*/, null /*dtSecretManager*/);
   }
+
+  public abstract void logAuditEvent(boolean succeeded, String userName,
+                                     InetAddress addr, String cmd, String src, String dst,
+                                     FileStatus stat, CallerContext callerContext, UserGroupInformation ugi,
+                                     DelegationTokenSecretManager dtSecretManager, FileStat fileStat);
 
   /**
    * Same as
