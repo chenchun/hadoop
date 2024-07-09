@@ -1736,7 +1736,11 @@ public class FSDirectory implements Closeable {
   }
 
   FileStatus getAuditFileInfo(INodesInPath iip) throws IOException {
-    return getAuditFileInfoWithSize(iip).auditStat;
+    FSDirRenameOp.FileStatusAndStat result = getAuditFileInfoWithSize(iip);
+    if (result == null) {
+      return null;
+    }
+    return result.auditStat;
   }
 
   FSDirRenameOp.FileStatusAndStat getAuditFileInfoWithSize(INodesInPath iip)
