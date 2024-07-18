@@ -1820,7 +1820,7 @@ public abstract class Server {
     private void switchToSimple() throws AccessControlException {
       // if ip is not valid, throw exception to stop connection.
       if (checkRemoteIpNotValid()) {
-        throw new AccessControlException("SIMPLE not enabled for " + getHostAddress());
+        throw new AccessControlException("SIMPLE not enabled for " + getHostAddress() + " to access " + bindAddress);
       }
       // disable SASL and blank out any SASL server
       authProtocol = AuthProtocol.NONE;
