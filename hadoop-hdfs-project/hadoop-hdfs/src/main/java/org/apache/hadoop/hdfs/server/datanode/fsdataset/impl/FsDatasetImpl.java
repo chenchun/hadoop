@@ -1811,6 +1811,10 @@ class FsDatasetImpl implements FsDatasetSpi<FsVolumeImpl> {
         }
         newReplicaInfo.setLastPartialChunkChecksum(checksum);
 
+        if (replicaInfo instanceof ReplicaInPipeline) {
+          ((ReplicaInPipeline) replicaInfo).releaseReplicaInfoBytesReserved();
+        }
+
         if (v.isTransientStorage()) {
           releaseLockedMemory(
               replicaInfo.getOriginalBytesReserved()

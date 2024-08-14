@@ -304,6 +304,17 @@ class BlockReceiver implements Closeable {
     return replicaInfo;
   }
 
+  public void releaseAnyRemainingReservedSpace() {
+    if (replicaInfo != null && replicaInfo instanceof ReplicaInPipeline) {
+      if (((ReplicaInPipeline) replicaInfo).getBytesReserved() > 0) {
+        LOG.warn("Block {} has not released the reserved bytes. "
+                        + "Releasing {} bytes as part of close.", replicaInfo.getBlockId(),
+                ((ReplicaInPipeline) replicaInfo).getBytesReserved());
+        replicaInfo.releaseAllBytesReserved();
+      }
+    }
+  }
+
   /**
    * close files and release volume reference.
    */

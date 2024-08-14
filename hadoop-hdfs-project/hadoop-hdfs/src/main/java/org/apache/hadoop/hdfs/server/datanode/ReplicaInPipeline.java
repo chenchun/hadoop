@@ -165,6 +165,10 @@ public class ReplicaInPipeline extends ReplicaInfo
     bytesReserved = 0;
   }
 
+  public void releaseReplicaInfoBytesReserved() {
+    bytesReserved = 0;
+  }
+
   @Override // ReplicaInPipelineInterface
   public synchronized void setLastChecksumAndDataLen(long dataLength, byte[] lastChecksum) {
     this.bytesOnDisk = dataLength;
