@@ -201,6 +201,8 @@ class DataStreamer extends Daemon {
 
   static class BlockToWrite {
     private ExtendedBlock currentBlock;
+    private long beginOffset = 0;
+    private long startTime = 0;
 
     BlockToWrite(ExtendedBlock block) {
       setCurrentBlock(block);
@@ -217,6 +219,10 @@ class DataStreamer extends Daemon {
     synchronized void setCurrentBlock(ExtendedBlock block) {
       currentBlock = (block == null || block.getLocalBlock() == null) ?
           null : new ExtendedBlock(block);
+      if (currentBlock != null) {
+        startTime = System.nanoTime();
+        beginOffset = currentBlock.getNumBytes();
+      }
     }
 
     synchronized void setNumBytes(long numBytes) {
@@ -232,6 +238,15 @@ class DataStreamer extends Daemon {
     @Override
     public synchronized String toString() {
       return currentBlock == null ? "null" : currentBlock.toString();
+    }
+
+    public synchronized long getBeginOffset() {
+      return beginOffset;
+    }
+
+
+    public synchronized long getStartTime() {
+      return startTime;
     }
   }
 
@@ -642,6 +657,12 @@ class DataStreamer extends Daemon {
 
   protected void endBlock() {
     LOG.debug("Closing old block {}", block);
+    if (block != null && DFSClient.ClientTraceLog.isInfoEnabled()) {
+      long durationTime = System.nanoTime() - block.getStartTime();
+      long writeSize = block.getNumBytes() - block.getBeginOffset();
+      List<DatanodeInfo> tmpNodes = nodes == null ? null : Arrays.asList(nodes);
+      DFSClient.ClientTraceLog.info("{} {} HDFS_WRITE {} {}", block, tmpNodes, writeSize, durationTime);
+    }
     this.setName("DataStreamer for file " + src);
     closeResponder();
     closeStream();

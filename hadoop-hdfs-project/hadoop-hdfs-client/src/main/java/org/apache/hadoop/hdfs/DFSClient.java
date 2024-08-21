@@ -214,6 +214,8 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
     DataEncryptionKeyFactory {
   public static final Logger LOG = LoggerFactory.getLogger(DFSClient.class);
 
+  public static final Logger ClientTraceLog = LoggerFactory.getLogger(DFSClient.class.getName() + ".clienttrace");
+
   private final Configuration conf;
   private final Tracer tracer;
   private DfsClientConf dfsClientConf;

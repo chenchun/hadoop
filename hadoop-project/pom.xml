@@ -86,8 +86,6 @@
     <!-- Required for testing LDAP integration -->
     <apacheds.version>2.0.0-M15</apacheds.version>
 
-    <odfs.version>1.0.3</odfs.version>
-
     <!-- define the Java language version used by the compiler -->
     <javac.version>1.8</javac.version>
 

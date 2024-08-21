@@ -31,6 +31,7 @@ import java.util.UUID;
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.fs.ReadOption;
 import org.apache.hadoop.hdfs.BlockReader;
+import org.apache.hadoop.hdfs.DFSClient;
 import org.apache.hadoop.hdfs.PeerCache;
 import org.apache.hadoop.hdfs.net.Peer;
 import org.apache.hadoop.hdfs.protocol.DatanodeID;
@@ -114,6 +115,10 @@ public class BlockReaderRemote implements BlockReader {
    * at the beginning so that the read can begin on a chunk boundary.
    */
   private long bytesNeededToFinish;
+  private final long startSnapshotBytesNeededToFinish;
+
+  private final long startReadingTime;
+
 
   private final boolean verifyChecksum;
 
@@ -293,6 +298,8 @@ public class BlockReaderRemote implements BlockReader {
     // the beginning in order to chunk-align. Note that the DN may elect
     // to send more than this amount if the read starts/ends mid-chunk.
     this.bytesNeededToFinish = bytesToRead + (startOffset - firstChunkOffset);
+    this.startSnapshotBytesNeededToFinish = bytesNeededToFinish;
+    this.startReadingTime = System.nanoTime();
     bytesPerChecksum = this.checksum.getBytesPerChecksum();
     checksumSize = this.checksum.getChecksumSize();
     this.networkDistance = networkDistance;
@@ -304,13 +311,19 @@ public class BlockReaderRemote implements BlockReader {
     packetReceiver.close();
     startOffset = -1;
     checksum = null;
+    String remoteAddress = peer.getRemoteAddressString();
     if (peerCache != null && sentStatusCode) {
+      remoteAddress = datanodeID.getXferAddr();
       peerCache.put(datanodeID, peer);
     } else {
       peer.close();
     }
 
     // in will be closed when its Socket is closed.
+    if (DFSClient.ClientTraceLog.isInfoEnabled()) {
+      DFSClient.ClientTraceLog.info("blk_{} [{}] HDFS_READ {} {}", blockId, remoteAddress,
+              startSnapshotBytesNeededToFinish - bytesNeededToFinish, System.nanoTime() - startReadingTime);
+    }
   }
 
   /**
