@@ -9,7 +9,9 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FSDataInputStream;
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
+import org.apache.hadoop.fs.GlobFilter;
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.fs.RemoteIterator;
 import org.apache.hadoop.mapred.JobACLsManager;
 import org.apache.hadoop.mapred.JobID;
 import org.apache.hadoop.mapreduce.JobACL;
@@ -51,6 +53,8 @@ public class DirectHistoryProxy implements HSClientProtocol, Tool, Closeable {
   private boolean loadTasks;
   private RecordFactory recordFactory;
 
+  private boolean throwExceptionForIndex = false;
+
 
   public DirectHistoryProxy() {
   }
@@ -62,6 +66,7 @@ public class DirectHistoryProxy implements HSClientProtocol, Tool, Closeable {
     final int cacheNum = conf.getInt("tq.mapreduce.history.job.cache.num", 1024);
     this.searchDays = conf.getInt("tq.mapreduce.history.job.search.days", 7);
     this.loadTasks = conf.getBoolean("tq.mapreduce.history.job.load.tasks", false);
+    this.throwExceptionForIndex = conf.getBoolean("tq.mapreduce.history.job.index.throw.exception", false);
     this.jobCache = CacheBuilder.newBuilder().maximumSize(cacheNum).build(new CacheLoader<JobId, Job>() {
       @Override
       public Job load(JobId key) throws Exception {
@@ -115,17 +120,33 @@ public class DirectHistoryProxy implements HSClientProtocol, Tool, Closeable {
                 inputStream.close();
               }
             }
+          } else {
+            LOG.warn("Job index file not exists " + qualifiedIndexFile);
           }
         } catch (Exception e) {
           LOG.warn("Error reading job index file for " + qualifiedIndexFile + " : " + e.getMessage());
         }
+
+        if (throwExceptionForIndex) {
+          throw new IOException(qualifiedIndexFile + " not found for " + jobId);
+        }
       }
+
       //2. try global list
-      FileStatus[] fileStatuses = fs.globStatus(new Path(userDonePath,
-          jobId + "*" + JobHistoryUtils.JOB_HISTORY_FILE_EXTENSION));
-      if (fileStatuses != null && fileStatuses.length > 0) {
-        FileStatus fileStatus = fileStatuses[0];
-        return HistorySearchResult.of(fileStatus.getPath().getParent(), fileStatus.getPath().getName());
+      RemoteIterator<FileStatus> fileStatusRemoteIterator = fs.listStatusIterator(userDonePath);
+      GlobFilter globFilter = new GlobFilter(jobId + "*" + JobHistoryUtils.JOB_HISTORY_FILE_EXTENSION);
+      FileStatus result = null;
+      while (fileStatusRemoteIterator.hasNext()) {
+        FileStatus fileStatus = fileStatusRemoteIterator.next();
+        if (globFilter.accept(fileStatus.getPath())) {
+          // pass
+          result = fileStatus;
+          break;
+        }
+      }
+      if (result != null) {
+        result.setPath(new Path(userDonePath, result.getPath().getName()));
+        return HistorySearchResult.of(result.getPath().getParent(), result.getPath().getName());
       }
     }
 
