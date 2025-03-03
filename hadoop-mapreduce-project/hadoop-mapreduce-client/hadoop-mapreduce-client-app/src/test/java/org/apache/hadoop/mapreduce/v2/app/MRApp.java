@@ -304,6 +304,7 @@ public class MRApp extends MRAppMaster {
         TypeConverter.fromYarn(job.getID()));
     LOG.info("Writing job conf to " + jobFile);
     new File(jobFile).getParentFile().mkdirs();
+
     conf.writeXml(new FileOutputStream(jobFile));
 
     return job;

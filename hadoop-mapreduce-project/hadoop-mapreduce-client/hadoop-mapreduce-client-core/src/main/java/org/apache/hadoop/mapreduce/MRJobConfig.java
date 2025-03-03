@@ -466,6 +466,12 @@ public interface MRJobConfig {
 
   public static final String MR_PREFIX = "yarn.app.mapreduce.";
 
+  public static final String MR_SPECIAL_KEY_PREFIX = "yarn.container-only.";
+
+  public static final String MR_SPECIAL_KEY_ENABLED = "yarn.container-only-enabled";
+
+  public static final boolean DEFAULT_MR_SPECIAL_KEY_ENABLED = false;
+
   public static final String MR_AM_PREFIX = MR_PREFIX + "am.";
 
   /** The number of client retries to the AM - before reconnecting to the RM

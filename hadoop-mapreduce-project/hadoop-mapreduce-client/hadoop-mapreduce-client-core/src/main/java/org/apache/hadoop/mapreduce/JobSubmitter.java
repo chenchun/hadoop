@@ -300,6 +300,14 @@ public class JobSubmitter {
       FileSystem.create(jtFs, jobFile, 
                         new FsPermission(JobSubmissionFiles.JOB_FILE_PERMISSION));
     try {
+      // check some prefix, and rewrite it
+      if (conf.getBoolean(MRJobConfig.MR_SPECIAL_KEY_ENABLED, MRJobConfig.DEFAULT_MR_SPECIAL_KEY_ENABLED)) {
+        Map<String, String> specialKeys = conf.getPropsWithPrefix(MRJobConfig.MR_SPECIAL_KEY_PREFIX);
+        for (Map.Entry<String, String> item : specialKeys.entrySet()) {
+          LOG.info("Loading special " + item.getKey() + " -> " + item.getValue());
+          conf.set(item.getKey(), item.getValue());
+        }
+      }
       conf.writeXml(out);
     } finally {
       out.close();
