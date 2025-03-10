@@ -150,6 +150,8 @@ public class DfsClientConf {
 
   private final boolean dataTransferTcpNoDelay;
 
+  private final int stripedReadDnMaxAttempts;
+
   public DfsClientConf(Configuration conf) {
     // The hdfsTimeout is currently the same as the ipc timeout
     hdfsTimeout = Client.getRpcTimeout(conf);
@@ -280,6 +282,14 @@ public class DfsClientConf {
     Preconditions.checkArgument(stripedReadThreadpoolSize > 0, "The value of " +
         HdfsClientConfigKeys.StripedRead.THREADPOOL_SIZE_KEY +
         " must be greater than 0.");
+    stripedReadDnMaxAttempts =
+            conf.getInt(
+                    HdfsClientConfigKeys.StripedRead.DATANODE_MAX_ATTEMPTS,
+                    HdfsClientConfigKeys.StripedRead.DATANODE_MAX_ATTEMPTS_DEFAULT);
+    Preconditions.checkArgument(stripedReadDnMaxAttempts > 0, "The value of " +
+            HdfsClientConfigKeys.StripedRead.DATANODE_MAX_ATTEMPTS +
+            " must be greater than 0.");
+
     stripedReadWeakRefBufferPool = conf.getBoolean(
         HdfsClientConfigKeys.StripedRead.WEAK_REF_BUFFER_POOL_KEY,
         HdfsClientConfigKeys.StripedRead.WEAK_REF_BUFFER_POOL_DEFAULT);
@@ -469,6 +479,10 @@ public class DfsClientConf {
    */
   public boolean getDataTransferTcpNoDelay() {
     return dataTransferTcpNoDelay;
+  }
+
+  public int getStripedReadDnMaxAttempts() {
+    return stripedReadDnMaxAttempts;
   }
 
   /**

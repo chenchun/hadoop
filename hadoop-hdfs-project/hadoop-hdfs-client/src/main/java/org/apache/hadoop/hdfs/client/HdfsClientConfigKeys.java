@@ -427,6 +427,14 @@ public interface HdfsClientConfigKeys {
      */
     int     THREADPOOL_SIZE_DEFAULT = 18;
 
+    /**
+     * The number of times to reconnect to DN
+     * during the striped read process, the default
+     */
+    String DATANODE_MAX_ATTEMPTS = PREFIX +
+            "datanode.max.attempts";
+    int DATANODE_MAX_ATTEMPTS_DEFAULT = 1;
+
     String WEAK_REF_BUFFER_POOL_KEY = PREFIX + "bufferpool.weak.references.enabled";
     boolean WEAK_REF_BUFFER_POOL_DEFAULT = false;
   }
