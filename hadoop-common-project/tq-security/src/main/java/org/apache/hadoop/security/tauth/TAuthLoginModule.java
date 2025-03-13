@@ -211,11 +211,6 @@ public class TAuthLoginModule implements LoginModule {
       this.masterKey = masterKey;
       this.keyPath = keyPath;
       this.epoch = epoch;
-
-      localKeyManager = getLocalKeyManager();
-      if(localKeyManager != null) {
-        this.principal = localKeyManager.getKeyLoader().getSubject();
-      }
     }
 
     TAuthCredential(String principal, String masterKey, String keyPath) {

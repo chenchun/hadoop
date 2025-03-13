@@ -796,19 +796,11 @@ public class UserGroupInformation {
   private static UserGroupInformation createUserByToken(String user, String base64Key, String epoch) {
     UserGroupInformation result = CACHED_AUTH_UGIS.get(user);
     if (result == null) {
+      int epochInt = -1;
       if (epoch != null) {
-        try {
-          int epochInt = Integer.parseInt(epoch);
-          result = createUserByTAuthKey(user, new String(Base64.getDecoder().decode(base64Key)),
-                  epochInt);
-        } catch (Exception ex) {
-          LOG.debug("Exception caught", ex);
-        }
+        epochInt = Integer.parseInt(epoch);
       }
-      // if epoch is illegal, try to use default epoch.
-      if (result == null) {
-        result = createUserByTAuthKey(user, new String(Base64.getDecoder().decode(base64Key)));
-      }
+      result = createUserByTAuthKey(user, new String(Base64.getDecoder().decode(base64Key)), epochInt);
       CACHED_AUTH_UGIS.put(user, result);
     }
     return result;
