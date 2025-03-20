@@ -114,6 +114,7 @@ public class OfflineImageViewerPB {
     options.addOption("addr", true, "");
     options.addOption("delimiter", true, "");
     options.addOption("t", "temp", true, "");
+    options.addOption("printBlocks", false, "");
 
     return options;
   }
@@ -200,8 +201,9 @@ public class OfflineImageViewerPB {
           }
           break;
         case "Delimited":
+          boolean isPrintBlocks = cmd.hasOption("printBlocks");
           try (PBImageDelimitedTextWriter writer =
-              new PBImageDelimitedTextWriter(out, delimiter, tempPath)) {
+                       new PBImageDelimitedTextWriter(out, delimiter, tempPath, isPrintBlocks)) {
             writer.visit(new RandomAccessFile(inputFile, "r"));
           }
           break;

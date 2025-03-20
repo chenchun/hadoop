@@ -19,6 +19,7 @@ package org.apache.hadoop.hdfs.tools.offlineImageViewer;
 
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.fs.permission.PermissionStatus;
+import org.apache.hadoop.hdfs.protocol.proto.HdfsProtos;
 import org.apache.hadoop.hdfs.server.namenode.FsImageProto.INodeSection.INode;
 import org.apache.hadoop.hdfs.server.namenode.FsImageProto.INodeSection.INodeDirectory;
 import org.apache.hadoop.hdfs.server.namenode.FsImageProto.INodeSection.INodeFile;
@@ -27,7 +28,9 @@ import org.apache.hadoop.hdfs.server.namenode.FsImageProto.INodeSection.INodeSym
 import java.io.IOException;
 import java.io.PrintStream;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 
 /**
  * A PBImageDelimitedTextWriter generates a text representation of the PB fsimage,
@@ -50,15 +53,35 @@ public class PBImageDelimitedTextWriter extends PBImageTextWriter {
       new SimpleDateFormat(DATE_FORMAT);
 
   private final String delimiter;
+  private final boolean isPrintBlocks;
 
-  PBImageDelimitedTextWriter(PrintStream out, String delimiter, String tempPath)
+  PBImageDelimitedTextWriter(PrintStream out, String delimiter, String tempPath) throws IOException {
+    this(out, delimiter, tempPath, false);
+  }
+
+  PBImageDelimitedTextWriter(PrintStream out, String delimiter, String tempPath, boolean isPrintBlocks)
       throws IOException {
     super(out, tempPath);
     this.delimiter = delimiter;
+    this.isPrintBlocks = isPrintBlocks;
   }
 
   private String formatDate(long date) {
     return dateFormatter.format(new Date(date));
+  }
+
+  private String formatBlocks(List<HdfsProtos.BlockProto> blockProtos) {
+    StringBuilder sb = new StringBuilder();
+    boolean first = true;
+    for (HdfsProtos.BlockProto blockProto : blockProtos) {
+      if (!first) {
+        sb.append("|");
+      }
+      String blockId = "blk_" + blockProto.getBlockId() + "_" + blockProto.getGenStamp();
+      sb.append(blockId);
+      first = false;
+    }
+    return sb.toString();
   }
 
   private void append(StringBuffer buffer, int field) {
@@ -98,6 +121,9 @@ public class PBImageDelimitedTextWriter extends PBImageTextWriter {
       append(buffer, FSImageLoader.getFileSize(file));
       append(buffer, 0);  // NS_QUOTA
       append(buffer, 0);  // DS_QUOTA
+      if (isPrintBlocks) {
+        append(buffer, formatBlocks(file.getBlocksList()));
+      }
       break;
     case DIRECTORY:
       INodeDirectory dir = inode.getDirectory();
@@ -110,6 +136,9 @@ public class PBImageDelimitedTextWriter extends PBImageTextWriter {
       append(buffer, 0);  // Num bytes.
       append(buffer, dir.getNsQuota());
       append(buffer, dir.getDsQuota());
+      if (isPrintBlocks) {
+        append(buffer, "");
+      }
       isDir = true;
       break;
     case SYMLINK:
@@ -123,6 +152,9 @@ public class PBImageDelimitedTextWriter extends PBImageTextWriter {
       append(buffer, 0);  // Num bytes.
       append(buffer, 0);  // NS_QUOTA
       append(buffer, 0);  // DS_QUOTA
+      if (isPrintBlocks) {
+        append(buffer, "");
+      }
       break;
     default:
       break;
@@ -147,6 +179,9 @@ public class PBImageDelimitedTextWriter extends PBImageTextWriter {
     append(buffer, "FileSize");
     append(buffer, "NSQUOTA");
     append(buffer, "DSQUOTA");
+    if (isPrintBlocks) {
+      append(buffer, "Blocks");
+    }
     append(buffer, "Permission");
     append(buffer, "UserName");
     append(buffer, "GroupName");
