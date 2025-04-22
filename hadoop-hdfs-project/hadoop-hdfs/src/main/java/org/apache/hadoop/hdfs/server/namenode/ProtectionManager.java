@@ -22,10 +22,14 @@ import java.io.File;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.apache.commons.io.FileUtils;
+import org.apache.commons.io.LineIterator;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.hadoop.conf.Configuration;
@@ -93,6 +97,7 @@ public class ProtectionManager {
                                         "hadoop.tq.protect.data.enable";
   public static final boolean PROTECT_DATA_ENABLE_DEFAULT = false;
   public static final String FINAL_PATHS_KEY = "hadoop.tq.final.path";
+  public static final String FINAL_PATHS_CONF_PATH = "hadoop.tq.final.conf.path";
   public static final String WHITE_PATHS_KEY = "hadoop.tq.white.path";
   public static final String WHITE_IPS_KEY = "hadoop.tq.white.ipaddr";
   
@@ -107,6 +112,7 @@ public class ProtectionManager {
   private AtomicBoolean isProtectDataEnabled = new AtomicBoolean();
   private AtomicBoolean isHDFSEncryptionEnabled = new AtomicBoolean();
   private AtomicReference<List<String>> finalPaths = new AtomicReference<>();
+  private AtomicReference<Set<String>> finalPathsWithoutProtectChildren = new AtomicReference<>();
   private AtomicReference<List<String>> whitePaths = new AtomicReference<>();
   private AtomicReference<List<String>> whiteIPs = new AtomicReference<>();
   
@@ -124,6 +130,7 @@ public class ProtectionManager {
         CommonConfigurationKeysPublic.HADOOP_SECURITY_KEY_PROVIDER_PATH, "")
         .isEmpty());
     finalPaths.set(parseFinalPaths());
+    finalPathsWithoutProtectChildren.set(parsePathsFromConf(FINAL_PATHS_CONF_PATH));
     whitePaths.set(parseWhitePaths());
     whiteIPs.set(parseWhiteIPs());
   }
@@ -134,6 +141,28 @@ public class ProtectionManager {
   
   private List<String> parseWhitePaths() throws IOException {
     return parsePaths(WHITE_PATHS_KEY);
+  }
+
+  private Set<String> parsePathsFromConf(String pathNameKey) throws IOException {
+    Set<String> result = new HashSet<>();
+    String pathName = conf.get().get(pathNameKey);
+    try {
+      if (pathName != null) {
+        LineIterator it = FileUtils.lineIterator(new File(pathName), "UTF-8");
+        try {
+          while (it.hasNext()) {
+            String line = it.nextLine();
+            /// do something with line
+            result.add(line);
+          }
+        } finally {
+          LineIterator.closeQuietly(it);
+        }
+      }
+    } catch (Exception ex) {
+      LOG.warn("Cannot read path " + pathName, ex);
+    }
+    return result;
   }
   
   private List<String> parsePaths(String key) throws IOException {
@@ -196,6 +225,14 @@ public class ProtectionManager {
       ps.println(isProtectDataEnabled);
       ps.println();
 
+
+      // write final paths
+      ps.println("Final Paths from conf:");
+      for (String path : finalPathsWithoutProtectChildren.get()) {
+        ps.println(path);
+      }
+      ps.println();
+
       // write final paths
       ps.println("Final Paths:");
       for (String path : finalPaths.get()) {
@@ -244,8 +281,14 @@ public class ProtectionManager {
    *         any finalPath.
    */
   private void checkFinalPath(String src) throws IOException {
-    String parent = new Path(src).getParent().toString();
+    Path currentPath = new Path(src);
+    Set<String> checkPaths = finalPathsWithoutProtectChildren.get();
+    if (!checkPaths.isEmpty() && checkPaths.contains(currentPath.toString())) {
+      throw new AccessControlException(src + " cannot be modified due to a "
+              + "violation against finalPath from conf");
+    }
 
+    String parent = currentPath.getParent().toString();
     for (String finalPath : finalPaths.get()) {
       if (finalPath.equals(src)
           || finalPath.equals(parent)
