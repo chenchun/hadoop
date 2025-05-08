@@ -17,11 +17,16 @@
  */
 package org.apache.hadoop.security;
 
+import static org.apache.hadoop.fs.CommonConfigurationKeys.HADOOP_USER_GROUP_EXTRA_CONF;
+
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +40,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.apache.commons.io.FileUtils;
+import org.apache.commons.io.LineIterator;
 import org.apache.htrace.core.TraceScope;
 import org.apache.htrace.core.Tracer;
 import com.google.common.annotations.VisibleForTesting;
@@ -82,6 +89,7 @@ public class Groups {
   private final AtomicReference<Map<String, List<String>>> staticMapRef =
       new AtomicReference<>();
   private final int concurrencyLevel;
+  private final AtomicReference<Map<String, Set<String>>> extraMapRef = new AtomicReference<>();
   private final long cacheTimeout;
   private final long cahceExpireTimeout;
   private final long negativeCacheTimeout;
@@ -90,6 +98,8 @@ public class Groups {
   private Set<String> negativeCache;
   private final boolean reloadGroupsInBackground;
   private final int reloadGroupsThreadCount;
+
+  private final String extraGroupConf;
 
   private final AtomicLong backgroundRefreshSuccess =
       new AtomicLong(0);
@@ -138,7 +148,9 @@ public class Groups {
               HADOOP_SECURITY_GROUPS_CACHE_BACKGROUND_RELOAD_THREADS,
           CommonConfigurationKeys.
               HADOOP_SECURITY_GROUPS_CACHE_BACKGROUND_RELOAD_THREADS_DEFAULT);
+    extraGroupConf = conf.get(HADOOP_USER_GROUP_EXTRA_CONF);
     parseStaticMapping(conf);
+    parseExtraGroupMapping();
 
     this.timer = timer;
     this.cache = CacheBuilder.newBuilder().concurrencyLevel(concurrencyLevel)
@@ -164,6 +176,43 @@ public class Groups {
   @VisibleForTesting
   Set<String> getNegativeCache() {
     return negativeCache;
+  }
+
+  private void parseExtraGroupMapping() {
+    String extraMappingPath = extraGroupConf;
+    if (extraMappingPath != null) {
+      LineIterator lineIterator = null;
+      try {
+        lineIterator = FileUtils.lineIterator(new File(extraMappingPath), "UTF-8");
+        Map<String, Set<String>> extraGroupsFromConf = new HashMap<>();
+        while (lineIterator.hasNext()) {
+          String line = lineIterator.nextLine();
+          String[] partsArray = line.split("=", 2);
+          List<String> parts = Arrays.asList(partsArray);
+
+          String value = parts.get(0).trim();
+
+          List<String> keys = new ArrayList<>();
+          if (parts.size() > 1 && !parts.get(1).isEmpty()) {
+            String[] keysArray = parts.get(1).split(",");
+            for (String key : keysArray) {
+              keys.add(key.trim());
+            }
+          }
+          for (String key : keys) {
+            if (!extraGroupsFromConf.containsKey(key)) {
+              extraGroupsFromConf.put(key, new HashSet<>());
+            }
+            extraGroupsFromConf.get(key).add(value);
+          }
+        }
+        extraMapRef.set(extraGroupsFromConf);
+      } catch (Exception ex) {
+        LOG.warn("Failed to parse extra group mapping file: " + extraMappingPath, ex);
+      } finally {
+        LineIterator.closeQuietly(lineIterator);
+      }
+    }
   }
 
   /*
@@ -233,7 +282,20 @@ public class Groups {
     }
 
     try {
-      return cache.get(user);
+      Map<String, Set<String>> extraGroupsFromConf = extraMapRef.get();
+      List<String> result = cache.get(user);
+      if (extraGroupsFromConf != null) {
+        Set<String> groups = extraGroupsFromConf.get(user);
+        if (groups != null) {
+          List<String> tmpResult = new ArrayList<>(groups);
+          if (result != null) {
+            tmpResult.addAll(result);
+          }
+          return tmpResult;
+        }
+
+      }
+      return result;
     } catch (ExecutionException e) {
       throw (IOException)e.getCause();
     }
@@ -400,6 +462,16 @@ public class Groups {
       }
 
       return groupList;
+    }
+  }
+
+  public void refreshExtraGroups() {
+    LOG.info("Refreshing extra groups.");
+    try {
+      // read from local config file
+      parseExtraGroupMapping();
+    } catch (Exception e) {
+      LOG.warn("Error while refreshing extra groups.", e);
     }
   }
 

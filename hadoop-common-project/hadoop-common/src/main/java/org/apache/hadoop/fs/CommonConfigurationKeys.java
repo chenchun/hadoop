@@ -306,6 +306,8 @@ public class CommonConfigurationKeys extends CommonConfigurationKeysPublic {
   public static final String DEFAULT_HADOOP_HTTP_STATIC_USER =
     "dr.who";
 
+  public static final String HADOOP_USER_GROUP_EXTRA_CONF = "hadoop.user.group.extra.conf";
+
   /**
    * User->groups static mapping to override the groups lookup
    */

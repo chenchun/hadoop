@@ -245,6 +245,7 @@ import org.apache.hadoop.hdfs.server.namenode.NameNodeLayoutVersion.Feature;
 import org.apache.hadoop.hdfs.server.namenode.ha.EditLogTailer;
 import org.apache.hadoop.hdfs.server.namenode.ha.HAContext;
 import org.apache.hadoop.hdfs.server.namenode.ha.StandbyCheckpointer;
+import org.apache.hadoop.hdfs.server.namenode.handler.RefreshExtraGroupsHandler;
 import org.apache.hadoop.hdfs.server.namenode.handler.RefreshTokensHandler;
 import org.apache.hadoop.hdfs.server.namenode.metrics.FSNamesystemMBean;
 import org.apache.hadoop.hdfs.server.namenode.metrics.NameNodeMetrics;
@@ -916,7 +917,14 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
       
       this.dtSecretManager = createDelegationTokenSecretManager(conf);
       // register handler for refresh token
-      RefreshRegistry.defaultRegistry().register("tokens", new RefreshTokensHandler(this));
+      RefreshTokensHandler refreshTokensHandler = new RefreshTokensHandler(this);
+
+      // register handler for refresh token
+      RefreshRegistry.defaultRegistry().register("clearGlobalToken", refreshTokensHandler);
+      RefreshRegistry.defaultRegistry().register("reloadLocalToken", refreshTokensHandler);
+      // register handler for refresh extra groups
+      RefreshRegistry.defaultRegistry().register("reloadExtraGroups", new RefreshExtraGroupsHandler());
+
       this.dir = new FSDirectory(this, conf);
       this.snapshotManager = new SnapshotManager(dir);
       this.cacheManager = new CacheManager(this, conf, blockManager);
