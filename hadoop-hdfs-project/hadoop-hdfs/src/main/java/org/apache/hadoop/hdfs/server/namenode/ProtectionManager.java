@@ -100,7 +100,8 @@ public class ProtectionManager {
   public static final String FINAL_PATHS_CONF_PATH = "hadoop.tq.final.conf.path";
   public static final String WHITE_PATHS_KEY = "hadoop.tq.white.path";
   public static final String WHITE_IPS_KEY = "hadoop.tq.white.ipaddr";
-  
+  public static final String WHITE_IPS_ENABLE_LOCAL_ACCESS_KEY = "hadoop.tq.white.ipaddr.local.access.enable";
+  public static final boolean WHITE_IPS_ENABLE_LOCAL_ACCESS_DEFAULT = true;
   private static final Path CURRENT = new Path("Current");
   private static final Path TRASH = new Path(FileSystem.TRASH_PREFIX);
   private static final FsPermission PERMISSION =
@@ -184,7 +185,10 @@ public class ProtectionManager {
   private List<String> parseWhiteIPs() throws IOException {
     List<String> ips = new ArrayList<String>();
     // add NameNode RpcServer's IP address
-    ips.add(nameNodeRpcServer.getRpcAddress().getAddress().getHostAddress());
+    boolean enableLocalAccess = conf.get().getBoolean(WHITE_IPS_ENABLE_LOCAL_ACCESS_KEY, WHITE_IPS_ENABLE_LOCAL_ACCESS_DEFAULT);
+    if (enableLocalAccess) {
+      ips.add(nameNodeRpcServer.getRpcAddress().getAddress().getHostAddress());
+    }
 
     String value = resolveConfIndirection(WHITE_IPS_KEY);
     if (value != null) {
