@@ -328,8 +328,18 @@ class BlockSender implements java.io.Closeable {
             // storage and computes the checksum.
             if (!replica.isOnTransientStorage() &&
                 metaIn.getLength() >= BlockMetadataHeader.getHeaderSize()) {
+              // Buffer is too large for checksum if using IO_FILE_BUFFER_SIZE in column storage file.
+              // data length is usually 128 times larger than checksum size.
+              int bufferSize = Math.min(
+                      Math.min((int) metaIn.getLength(), (int) length),
+                      IO_FILE_BUFFER_SIZE);
+              // make sure buffer size is a valid argument.
+              if (bufferSize <= 0) {
+                bufferSize = IO_FILE_BUFFER_SIZE;
+              }
+
               checksumIn = new DataInputStream(new BufferedInputStream(
-                  metaIn, IO_FILE_BUFFER_SIZE));
+                  metaIn, bufferSize));
               // HDFS-11160/HDFS-11056
               DataNodeFaultInjector.get()
                   .waitForBlockSenderMetaInputStreamBeforeAppend();
