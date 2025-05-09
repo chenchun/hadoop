@@ -113,6 +113,7 @@ public class DirectHistoryProxy implements HSClientProtocol, Tool, Closeable {
           if (fs.exists(qualifiedIndexFile)) {
             FSDataInputStream inputStream = null;
             try {
+              LOG.info("Reading file is + " + qualifiedIndexFile);
               inputStream = fs.open(qualifiedIndexFile);
               return HistorySearchResult.of(userDonePath, inputStream.readUTF());
             } finally {
@@ -134,7 +135,7 @@ public class DirectHistoryProxy implements HSClientProtocol, Tool, Closeable {
 
       //2. try global list
       RemoteIterator<FileStatus> fileStatusRemoteIterator = fs.listStatusIterator(userDonePath);
-      GlobFilter globFilter = new GlobFilter(jobId + "*" + JobHistoryUtils.JOB_HISTORY_FILE_EXTENSION);
+      GlobFilter globFilter = new GlobFilter(jobId + "-*" + JobHistoryUtils.JOB_HISTORY_FILE_EXTENSION);
       FileStatus result = null;
       while (fileStatusRemoteIterator.hasNext()) {
         FileStatus fileStatus = fileStatusRemoteIterator.next();
@@ -146,6 +147,7 @@ public class DirectHistoryProxy implements HSClientProtocol, Tool, Closeable {
       }
       if (result != null) {
         result.setPath(new Path(userDonePath, result.getPath().getName()));
+        LOG.info("Reading file is " + result.getPath());
         return HistorySearchResult.of(result.getPath().getParent(), result.getPath().getName());
       }
     }
