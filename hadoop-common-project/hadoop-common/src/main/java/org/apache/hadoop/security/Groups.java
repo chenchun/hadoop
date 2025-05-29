@@ -257,6 +257,18 @@ public class Groups {
     return new IOException("No groups found for user " + user);
   }
 
+
+  private List<String> getExtraGroupMapping(String user) {
+    Map<String, Set<String>> extraGroupsFromConf = extraMapRef.get();
+    if (extraGroupsFromConf != null) {
+      Set<String> groups = extraGroupsFromConf.get(user);
+      if (groups != null) {
+          return new ArrayList<>(groups);
+      }
+    }
+    return new ArrayList<>();
+  }
+
   /**
    * Get the group memberships of a given user.
    * If the user's group is not cached, this method may block.
@@ -277,23 +289,20 @@ public class Groups {
     // Check the negative cache first
     if (isNegativeCacheEnabled()) {
       if (negativeCache.contains(user)) {
+        List<String> tmpGroups = getExtraGroupMapping(user);
+        if (!tmpGroups.isEmpty()) {
+          return tmpGroups;
+        }
         throw noGroupsForUser(user);
       }
     }
 
     try {
-      Map<String, Set<String>> extraGroupsFromConf = extraMapRef.get();
       List<String> result = cache.get(user);
-      if (extraGroupsFromConf != null) {
-        Set<String> groups = extraGroupsFromConf.get(user);
-        if (groups != null) {
-          List<String> tmpResult = new ArrayList<>(groups);
-          if (result != null) {
-            tmpResult.addAll(result);
-          }
-          return tmpResult;
-        }
-
+      List<String> tmpGroups = getExtraGroupMapping(user);
+      if (!tmpGroups.isEmpty()) {
+        tmpGroups.addAll(result);
+        return tmpGroups;
       }
       return result;
     } catch (ExecutionException e) {
