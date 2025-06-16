@@ -1031,8 +1031,12 @@ public class NameNodeRpcServer implements NamenodeProtocols {
         pathReflector.reflect(dst));
   }
 
-  // The original rename implementation in Apache Hadoop
   public boolean renameOriginal(String src, String dst) throws IOException {
+    return renameOriginal(src, dst, true);
+  }
+
+  // The original rename implementation in Apache Hadoop
+  public boolean renameOriginal(String src, String dst, boolean recursive) throws IOException {
     checkNNStartup();
     if(stateChangeLog.isDebugEnabled()) {
       stateChangeLog.debug("*DIR* NameNode.rename: " + src + " to " + dst);
@@ -1056,7 +1060,7 @@ public class NameNodeRpcServer implements NamenodeProtocols {
     }
     boolean ret = false;
     try {
-      ret = namesystem.renameTo(src, dst, cacheEntry != null);
+      ret = namesystem.renameTo(src, dst, cacheEntry != null, recursive);
     } finally {
       RetryCache.setState(cacheEntry, ret);
       RetryCache.setState(ctxCacheEntry, ret);

@@ -25,6 +25,7 @@ import org.apache.hadoop.fs.InvalidPathException;
 import org.apache.hadoop.fs.Options;
 import org.apache.hadoop.fs.ParentNotDirectoryException;
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.fs.PathIsNotEmptyDirectoryException;
 import org.apache.hadoop.fs.permission.FsAction;
 import org.apache.hadoop.hdfs.DistributedFileSystem;
 import org.apache.hadoop.hdfs.protocol.QuotaExceededException;
@@ -49,7 +50,7 @@ class FSDirRenameOp {
   @Deprecated
   static RenameResult renameToInt(
       FSDirectory fsd, final String src, final String dst,
-      boolean logRetryCache)
+      boolean logRetryCache, boolean recursive)
       throws IOException {
     if (NameNode.stateChangeLog.isDebugEnabled()) {
       NameNode.stateChangeLog.debug("DIR* NameSystem.renameTo: " + src +
@@ -62,7 +63,14 @@ class FSDirRenameOp {
     INodesInPath srcIIP = fsd.resolvePath(pc, src, DirOp.WRITE_LINK);
     INodesInPath dstIIP = fsd.resolvePath(pc, dst, DirOp.CREATE_LINK);
     dstIIP = dstForRenameTo(srcIIP, dstIIP);
-    return renameTo(fsd, pc, srcIIP, dstIIP, logRetryCache);
+    return renameTo(fsd, pc, srcIIP, dstIIP, logRetryCache, recursive);
+  }
+
+  @Deprecated
+  static RenameResult renameToInt(
+          FSDirectory fsd, final String src, final String dst,
+          boolean logRetryCache) throws IOException {
+    return renameToInt(fsd, src, dst, logRetryCache, true);
   }
 
   /**
@@ -466,7 +474,7 @@ class FSDirRenameOp {
    */
   @Deprecated
   private static RenameResult renameTo(FSDirectory fsd, FSPermissionChecker pc,
-      INodesInPath srcIIP, INodesInPath dstIIP, boolean logRetryCache)
+      INodesInPath srcIIP, INodesInPath dstIIP, boolean logRetryCache, boolean recursive)
           throws IOException {
     if (fsd.isPermissionEnabled()) {
       // Check write access to parent of src
@@ -485,6 +493,12 @@ class FSDirRenameOp {
     INodesInPath renameIIP;
     fsd.writeLock();
     try {
+      // if recursive is false, that means rename operation comes from delete protection and
+      // we need to check whether source path is empty.
+      if (!recursive && fsd.isNonEmptyDirectory(srcIIP)) {
+        throw new PathIsNotEmptyDirectoryException(
+                srcIIP.getPath() + " is non empty");
+      }
       renameIIP = unprotectedRenameTo(fsd, srcIIP, dstIIP, mtime);
     } finally {
       fsd.writeUnlock();

@@ -2881,12 +2881,12 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
   }
 
   /**
-   * Change the indicated filename. 
+   * Change the indicated filename.
    * @deprecated Use {@link #renameTo(String, String, boolean,
    * Options.Rename...)} instead.
    */
   @Deprecated
-  boolean renameTo(String src, String dst, boolean logRetryCache)
+  boolean renameTo(String src, String dst, boolean logRetryCache, boolean recursive)
       throws IOException {
     waitForLoadingFSImage();
     final String operationName = "rename";
@@ -2895,7 +2895,7 @@ public class FSNamesystem implements Namesystem, FSNamesystemMBean,
     try {
       checkOperation(OperationCategory.WRITE);
       checkNameNodeSafeMode("Cannot rename " + src);
-      ret = FSDirRenameOp.renameToInt(dir, src, dst, logRetryCache);
+      ret = FSDirRenameOp.renameToInt(dir, src, dst, logRetryCache, recursive);
     } catch (AccessControlException e)  {
       logAuditEvent(false, operationName, src, dst, null);
       throw e;

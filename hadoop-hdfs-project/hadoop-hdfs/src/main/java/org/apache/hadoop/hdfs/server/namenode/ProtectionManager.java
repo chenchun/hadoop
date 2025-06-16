@@ -388,7 +388,8 @@ public class ProtectionManager {
       if (checkWhitePath(src)) {
         return nameNodeRpcServer.deleteOriginal(src, recursive);
       } else {
-        return moveToTrashWithRetry(src);
+        // need to respect recursive checking before moving to trash.
+        return moveToTrashWithRetry(src, recursive);
       }
     }
 
@@ -436,10 +437,10 @@ public class ProtectionManager {
   }
 
   // try twice, in case checkpoint between the mkdirs() & rename()
-  private boolean moveToTrashWithRetry(String path) throws IOException {
+  private boolean moveToTrashWithRetry(String path, boolean recursive) throws IOException {
     for (int i = 0; i < 2; i++) {
       try {
-        moveToTrash(path);
+        moveToTrash(path, recursive);
         return true;
       } catch (IOException e) {
         if (i == 1) {
@@ -450,7 +451,7 @@ public class ProtectionManager {
     return false;
   }
 
-  private void moveToTrash(String path) throws IOException {
+  private void moveToTrash(String path, boolean recursive) throws IOException {
     String trashRoot = getTrashRoot(path);
     String trashCurrent = new Path(trashRoot, CURRENT).toString();
     String trashPath = Path.mergePaths(new Path(trashCurrent), new Path(path)).
@@ -479,7 +480,7 @@ public class ProtectionManager {
         trashPath = new Path(orig + Time.now()).toString();
       }
 
-      if (nameNodeRpcServer.renameOriginal(path, trashPath)) {
+      if (nameNodeRpcServer.renameOriginal(path, trashPath, recursive)) {
         return;
       } else {
         throw new IOException();
