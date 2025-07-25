@@ -21,6 +21,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.net.URI;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -210,6 +211,14 @@ abstract public class ReplicaInfo extends Block
    */
   public long getBytesReserved() {
     return 0;
+  }
+
+  public URI getMetadataURI() {
+    return getMetaFile().toURI();
+  }
+
+  public URI getBlockURI() {
+    return getBlockFile().toURI();
   }
 
   /**

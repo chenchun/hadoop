@@ -2934,6 +2934,22 @@ class FsDatasetImpl implements FsDatasetSpi<FsVolumeImpl> {
       }
     }
   }
+
+  @Override
+  public BlockLocalPathInfo getRandomBlockLocalPathInfo(String bpid) throws IOException {
+    ReplicaInfo replica;
+    try(AutoCloseableLock lock = datasetWriteLock.acquire()) {
+      replica = volumeMap.getRandomBlock(bpid);
+    }
+    LOG.info("Replica info is " + replica);
+    if (replica != null) {
+      File blockFile = new File(replica.getBlockURI());
+      File metaFile = new File(replica.getMetadataURI());
+        return new BlockLocalPathInfo(new ExtendedBlock(bpid, replica),
+              blockFile.getAbsolutePath(), metaFile.toString());
+    }
+    return null;
+  }
   
   @Override // FsDatasetSpi
   public BlockLocalPathInfo getBlockLocalPathInfo(ExtendedBlock block)

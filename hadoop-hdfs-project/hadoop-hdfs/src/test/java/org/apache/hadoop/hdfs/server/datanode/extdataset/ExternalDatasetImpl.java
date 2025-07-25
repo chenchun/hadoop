@@ -297,6 +297,10 @@ public class ExternalDatasetImpl implements FsDatasetSpi<ExternalVolumeImpl> {
     return new HdfsBlocksMetadata(null, null, null, null);
   }
 
+  public BlockLocalPathInfo getRandomBlockLocalPathInfo(String bpid) {
+    return null;
+  }
+
   @Override
   public void enableTrash(String bpid) {
 

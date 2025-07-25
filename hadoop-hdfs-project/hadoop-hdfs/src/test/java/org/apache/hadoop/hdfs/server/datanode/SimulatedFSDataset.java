@@ -1267,6 +1267,10 @@ public class SimulatedFSDataset implements FsDatasetSpi<FsVolumeSpi> {
     throw new UnsupportedOperationException();
   }
 
+  public BlockLocalPathInfo getRandomBlockLocalPathInfo(String bpid) {
+    throw new UnsupportedOperationException();
+  }
+
   @Override
   public void enableTrash(String bpid) {
     throw new UnsupportedOperationException();

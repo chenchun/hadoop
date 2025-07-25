@@ -154,6 +154,14 @@ public interface ClientDatanodeProtocol {
    */
   DatanodeLocalInfo getDatanodeInfo() throws IOException;
 
+  DataNodeRandomBlock getDatanodeRandomBlock() throws IOException;
+
+  /**
+   * Get volume report of datanode.
+   */
+  List<DatanodeVolumeInfo> getVolumeReport() throws IOException;
+
+
   /**
    * Asynchronously reload configuration on disk and apply changes.
    */

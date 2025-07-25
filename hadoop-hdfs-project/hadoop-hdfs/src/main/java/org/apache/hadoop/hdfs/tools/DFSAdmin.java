@@ -40,6 +40,10 @@ import com.google.common.base.Optional;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.apache.hadoop.ha.HAServiceProtocol;
+import org.apache.hadoop.hdfs.protocol.DataNodeRandomBlock;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.conf.ReconfigurationTaskStatus;
@@ -454,6 +458,7 @@ public class DFSAdmin extends FsShell {
     "\t[-disallowSnapshot <snapshotDir>]\n" +
     "\t[-shutdownDatanode <datanode_host:ipc_port> [upgrade]]\n" +
     "\t[-evictWriters <datanode_host:ipc_port>]\n" +
+    "\t[-getDataNodeRandomBlock <datanode_host:ipc_port>]\n" +
     "\t[-getDatanodeInfo <datanode_host:ipc_port>]\n" +
     "\t[-metasave filename]\n" +
     "\t[-triggerBlockReport [-incremental] <datanode_host:ipc_port>]\n" +
@@ -1138,6 +1143,9 @@ public class DFSAdmin extends FsShell {
         + "\tMake the datanode evict all clients that are writing a block.\n"
         + "\tThis is useful if decommissioning is hung due to slow writers.\n";
 
+    String getDataNodeRandomBlock = "-getDataNodeRandomBlock <datanode_host:ipc_port>\n"
+            + "\tget random datanode block and read it.\n";
+
     String getDatanodeInfo = "-getDatanodeInfo <datanode_host:ipc_port>\n"
         + "\tGet the information about the given datanode. This command can\n"
         + "\tbe used for checking if a datanode is alive.\n";
@@ -1216,6 +1224,8 @@ public class DFSAdmin extends FsShell {
       System.out.println(shutdownDatanode);
     } else if ("evictWriters".equalsIgnoreCase(cmd)) {
       System.out.println(evictWriters);
+    } else if ("getDataNodeRandomBlock".equals(cmd)) {
+      System.out.println(getDataNodeRandomBlock);
     } else if ("getDatanodeInfo".equalsIgnoreCase(cmd)) {
       System.out.println(getDatanodeInfo);
     } else if ("listOpenFiles".equalsIgnoreCase(cmd)) {
@@ -2153,6 +2163,8 @@ public class DFSAdmin extends FsShell {
         exitCode = shutdownDatanode(argv, i);
       } else if ("-evictWriters".equals(cmd)) {
         exitCode = evictWriters(argv, i);
+      } else if ("-getDataNodeRandomBlock".equals(cmd)) {
+        exitCode = getDataNodeRandomBlock(argv, i);
       } else if ("-getDatanodeInfo".equals(cmd)) {
         exitCode = getDatanodeInfo(argv, i);
       } else if ("-reconfig".equals(cmd)) {
@@ -2295,6 +2307,17 @@ public class DFSAdmin extends FsShell {
     try {
       dnProxy.evictWriters();
       System.out.println("Requested writer eviction to datanode " + dn);
+    } catch (IOException ioe) {
+      throw new IOException("Datanode unreachable. " + ioe, ioe);
+    }
+    return 0;
+  }
+
+  private int getDataNodeRandomBlock(String[] argv, int i) throws IOException {
+    ClientDatanodeProtocol dnProxy = getDataNodeProxy(argv[i]);
+    try {
+      DataNodeRandomBlock dnBlockInfo = dnProxy.getDatanodeRandomBlock();
+      System.out.println("datanode:" + argv[i] + ", " + dnBlockInfo.getBlockDetailReport());
     } catch (IOException ioe) {
       throw new IOException("Datanode unreachable. " + ioe, ioe);
     }

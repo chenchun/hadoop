@@ -19,6 +19,7 @@ package org.apache.hadoop.hdfs.server.datanode.fsdataset.impl;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.concurrent.locks.ReadWriteLock;
 
@@ -27,6 +28,7 @@ import org.apache.hadoop.hdfs.protocol.Block;
 import org.apache.hadoop.hdfs.server.datanode.ReplicaInfo;
 import org.apache.hadoop.util.LightWeightResizableGSet;
 import org.apache.hadoop.util.AutoCloseableLock;
+import org.apache.hadoop.util.RandomUtils;
 
 /**
  * Maintains the replica map. 
@@ -126,6 +128,28 @@ class ReplicaMap {
       }
       return  m.put(replicaInfo);
     }
+  }
+
+  ReplicaInfo getRandomBlock(String bpid) {
+    checkBlockPool(bpid);
+    int nextCount = RandomUtils.nextInt(1, 12);
+    int currentCount = 0;
+    ReplicaInfo info = null;
+    try (AutoCloseableLock l = readLock.acquire()) {
+      LightWeightResizableGSet<Block, ReplicaInfo> m = map.get(bpid);
+      if (m == null) {
+        return null;
+      }
+      Iterator<ReplicaInfo> iterator = m.iterator();
+      while (currentCount < nextCount && iterator.hasNext()) {
+        ReplicaInfo currentInfo = iterator.next();
+        if (currentInfo != null) {
+          info = currentInfo;
+        }
+        currentCount++;
+      }
+    }
+    return info;
   }
 
   /**

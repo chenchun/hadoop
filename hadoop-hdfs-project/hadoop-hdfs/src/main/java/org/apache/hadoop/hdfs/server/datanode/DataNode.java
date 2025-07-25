@@ -51,6 +51,13 @@ import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_DATANODE_STARTUP_KEY;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_MAX_NUM_BLOCKS_TO_LOG_DEFAULT;
 import static org.apache.hadoop.hdfs.DFSConfigKeys.DFS_MAX_NUM_BLOCKS_TO_LOG_KEY;
 import static org.apache.hadoop.util.ExitUtil.terminate;
+
+import java.util.Map.Entry;
+import org.apache.hadoop.fs.CommonConfigurationKeysPublic;
+import org.apache.hadoop.fs.FileSystem;
+import org.apache.hadoop.fs.LocalFileSystem;
+import org.apache.hadoop.hdfs.protocol.DataNodeRandomBlock;
+import org.apache.hadoop.hdfs.protocol.DatanodeVolumeInfo;
 import org.apache.hadoop.hdfs.protocol.proto.ReconfigurationProtocolProtos.ReconfigurationProtocolService;
 
 import java.io.BufferedOutputStream;
@@ -72,6 +79,8 @@ import java.net.URI;
 import java.net.UnknownHostException;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.security.PrivilegedExceptionAction;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -105,9 +114,6 @@ import org.apache.hadoop.conf.ReconfigurableBase;
 import org.apache.hadoop.conf.ReconfigurationException;
 import org.apache.hadoop.conf.ReconfigurationTaskStatus;
 import org.apache.hadoop.fs.CommonConfigurationKeys;
-import org.apache.hadoop.fs.CommonConfigurationKeysPublic;
-import org.apache.hadoop.fs.FileSystem;
-import org.apache.hadoop.fs.LocalFileSystem;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.fs.StorageType;
 import org.apache.hadoop.fs.permission.FsPermission;
@@ -208,6 +214,7 @@ import org.apache.hadoop.util.DiskChecker.DiskErrorException;
 import org.apache.hadoop.util.GenericOptionsParser;
 import org.apache.hadoop.util.InvalidChecksumSizeException;
 import org.apache.hadoop.util.JvmPauseMonitor;
+import org.apache.hadoop.util.RandomUtils;
 import org.apache.hadoop.util.ServicePlugin;
 import org.apache.hadoop.util.StringUtils;
 import org.apache.hadoop.util.Time;
@@ -3077,6 +3084,53 @@ public class DataNode extends ReconfigurableBase
     long uptime = ManagementFactory.getRuntimeMXBean().getUptime()/1000;
     return new DatanodeLocalInfo(VersionInfo.getVersion(),
         confVersion, uptime);
+  }
+
+  @Override
+  public DataNodeRandomBlock getDatanodeRandomBlock() throws IOException {
+    DatanodeLocalInfo localInfo = getDatanodeInfo();
+    String blockPoolId = blockPoolManager.getRandomBlockPool();
+    if (blockPoolId != null) {
+      BlockLocalPathInfo blockLocalPathInfo = getFSDataset().getRandomBlockLocalPathInfo(blockPoolId);
+      if (blockLocalPathInfo != null) {
+        java.nio.file.Path metaPath = Paths.get(blockLocalPathInfo.getMetaPath());
+        long fileSize = Files.size(metaPath);
+        try (InputStream is = Files.newInputStream(metaPath)) {
+          int randomSize = Math.min(RandomUtils.nextInt(0, (int) fileSize), 200);
+          byte[] dataChunk = new byte[randomSize];
+          is.read(dataChunk, 0, randomSize);
+          return new DataNodeRandomBlock(localInfo, blockLocalPathInfo.getBlock().getLocalBlock(), dataChunk);
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Get volume report of datanode.
+   */
+  @Override
+  public List<DatanodeVolumeInfo> getVolumeReport() throws IOException {
+    checkSuperuserPrivilege();
+    Map<String, Object> volumeInfoMap = data.getVolumeInfoMap();
+    if (volumeInfoMap == null) {
+      LOG.warn("DataNode volume info not available.");
+      return new ArrayList<>(0);
+    }
+    List<DatanodeVolumeInfo> volumeInfoList = new ArrayList<>();
+    for (Entry<String, Object> volume : volumeInfoMap.entrySet()) {
+      @SuppressWarnings("unchecked")
+      Map<String, Object> volumeInfo = (Map<String, Object>) volume.getValue();
+      DatanodeVolumeInfo dnStorageInfo = new DatanodeVolumeInfo(
+              volume.getKey(), (Long) volumeInfo.get("usedSpace"),
+              (Long) volumeInfo.get("freeSpace"),
+              (Long) volumeInfo.get("reservedSpace"),
+              (Long) volumeInfo.get("reservedSpaceForReplicas"),
+              (Long) volumeInfo.get("numBlocks"),
+              (StorageType) volumeInfo.get("storageType"));
+      volumeInfoList.add(dnStorageInfo);
+    }
+    return volumeInfoList;
   }
 
   @Override // ClientDatanodeProtocol & ReconfigurationProtocol

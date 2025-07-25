@@ -280,4 +280,16 @@ class BlockPoolManager {
       List<InetSocketAddress> lifelineNnAddrs) {
     return new BPOfferService(nameserviceId, nnAddrs, lifelineNnAddrs, dn);
   }
+
+  public String getRandomBlockPool() {
+    Set<String> blockPoolIds = bpByBlockPoolId.keySet();
+    if (!blockPoolIds.isEmpty()) {
+      return blockPoolIds.iterator().next();
+    }
+    return null;
+  }
+
+  Map<String, BPOfferService> getBpByNameserviceId() {
+    return bpByNameserviceId;
+  }
 }
