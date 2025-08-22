@@ -44,7 +44,11 @@ public class AutoRefreshRMFailoverProxyProvider<T>
 
   @Override
   public synchronized void performFailover(T currentProxy) {
-    RPC.stopProxy(currentProxy);
+    try {
+      RPC.stopProxy(currentProxy);
+    } catch (Exception e) {
+      LOG.warn("error closing current rm proxy", e);
+    }
 
     //clears out all keys that map to currentProxy
     Set<String> rmIds = new HashSet<>();
